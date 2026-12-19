@@ -118,7 +118,7 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 #code-tabs button { padding: 5px 12px; border: 0; border-radius: 999px; background: none; color: var(--ink-soft); font-weight: 600; }
 #code-tabs button.active { background: #fff; color: var(--blue); box-shadow: 0 1px 3px rgba(31, 38, 51, 0.12); }
 #code-tabs button.soon { color: var(--ink-faint); }
-#run-code { margin-left: auto; padding: 7px 16px; border: 0; border-radius: 999px; background: var(--green); color: #fff; font-weight: 800; box-shadow: 0 3px 0 #1f9a57; }
+#run-code { margin-left: auto; padding: 7px 16px; white-space: nowrap; border: 0; border-radius: 999px; background: var(--green); color: #fff; font-weight: 800; box-shadow: 0 3px 0 #1f9a57; }
 #run-code.running { background: var(--red); box-shadow: 0 3px 0 #d63c41; }
 #blocks-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 #blockly-area { flex: 1; min-height: 0; }

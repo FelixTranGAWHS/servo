@@ -2,12 +2,13 @@ import type { Assembly, Part, Wheel } from '../parts/assembly'
 import { CATALOG, LAYER, STUD, WHEEL } from '../parts/catalog'
 import { PHYSICS } from '../physics/config'
 import type { BuildTool } from './build-tool'
+import { physicalPin } from '../parts/servo-pi'
 
 /** GPIO numbers a motor can be wired to (the general-purpose pins on a 40-pin header). */
 const GPIO = Array.from({ length: 26 }, (_, i) => i + 2) // 2–27
 
 /** Right-click menu on a part (Properties, Hide, Delete), like SolidWorks, plus the Properties panel it opens. */
-export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProperties: (id: number) => void } {
+export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProperties: (id: number) => void; refresh: () => void } {
   const menu = document.getElementById('part-menu')!
   const panel = document.getElementById('properties')!
   const close = () => (menu.hidden = true)
@@ -51,7 +52,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProper
     } else {
       rows.push(['Size', `${item.w} × ${item.d} studs, ${item.h} layer${item.h > 1 ? 's' : ''} (${mm(item.w * STUD)} × ${mm(item.d * STUD)} × ${mm(item.h * LAYER)})`])
       rows.push(['Mass', grams(item.w * STUD * item.h * LAYER * item.d * STUD * PHYSICS.partDensity)])
-      rows.push(['Position', `x ${item.x}, z ${item.z} studs, layer ${item.y}`])
+      rows.push(['Position', `x ${item.x}, z ${item.z} studs, layer ${item.y}, turned ${(item.rot ?? 0) * 90}°`])
       const mates = assembly.mates.filter((m) => m.a === id || m.b === id)
         .map((m) => `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, m.a === id ? m.b : m.a)}`)
       rows.push(['Mates', mates.join('\n') || 'None (resting on the floor)'])
@@ -59,6 +60,12 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProper
         rows.push(['Forward pin', pinPicker(item, 'forward')])
         rows.push(['Backward pin', pinPicker(item, 'backward')])
         rows.push(['In code', `Motor(forward=${item.pins.forward}, backward=${item.pins.backward})`])
+        const wire = (end: 'forward' | 'backward') => `${end === 'forward' ? 'Red' : 'Black'} wire → ` + (
+          assembly.wireOn(item, end) ? `GPIO ${item.pins![end]} (pin ${physicalPin(item.pins![end])})`
+          : !assembly.piEndIn(item, end) ? 'unplugged from the Servo Pi'
+          : 'unplugged from the motor')
+        rows.push(['Wires', !assembly.hasPi() ? 'Add a Servo Pi to plug this motor in.'
+          : `${wire('forward')}\n${wire('backward')}${assembly.isPlugged(item) ? '' : '\nThis motor needs both wires plugged in at both ends to run. Hover a loose plug and click it to pick it up.'}`])
       }
       if (item.type === 'pi') rows.push(['About', 'The computer that runs your program. Motors and sensors connect to its GPIO pins (2–27).'])
     }
@@ -76,11 +83,14 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProper
   function pinPicker(motor: Part, which: 'forward' | 'backward'): HTMLElement {
     const select = document.createElement('select')
     for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, motor.pins![which] === n))
-    select.addEventListener('change', () => { motor.pins![which] = Number(select.value); showProperties(motor.id) })
+    select.addEventListener('change', () => { assembly.plugWire(motor, which, Number(select.value)); showProperties(motor.id) })
     return select
   }
 
-  return { showProperties }
+  /** Redraws the Properties panel if it's open, e.g. after a wire moved. */
+  function refresh(): void { if (!panel.hidden && shownId !== null && find(assembly, shownId)) showProperties(shownId) }
+
+  return { showProperties, refresh }
 
   function closeButton(): HTMLElement {
     const b = Object.assign(document.createElement('button'), { className: 'prop-close', textContent: 'Close' })

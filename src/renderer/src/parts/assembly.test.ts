@@ -96,3 +96,63 @@ test('each new motor gets its own pair of GPIO pins; deleting a motor frees its 
   a.remove(m1.id)
   assert.deepEqual(a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!.pins, { forward: 17, backward: 18 })
 })
+
+test('a motor is plugged in only when the build has a Servo Pi and both its wires are in', () => {
+  const a = new Assembly()
+  const motor = a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  assert.equal(a.isPlugged(motor), false) // no Pi yet
+  const pi = a.place('pi', { x: 3, y: 0, z: 0, w: 3, h: 2, d: 2 })!
+  assert.equal(a.isPlugged(motor), true)
+  a.unplugWire(motor, 'backward')
+  assert.equal(a.isPlugged(motor), false) // one wire alone can't make a circuit
+  assert.equal(a.wireOn(motor, 'forward'), true)
+  a.plugWire(motor, 'backward', 18)
+  a.remove(pi.id)
+  assert.equal(a.isPlugged(motor), false)
+  assert.equal(a.isPlugged(a.place('plate', plateAt(8, 0))!), false) // only motors have cables
+})
+
+const motorAt = (a: Assembly, x: number) => a.place('motor', { x, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+
+test('plugging a wire onto a taken pin knocks the old wire loose', () => {
+  const a = new Assembly()
+  a.place('pi', { x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 })
+  const m1 = motorAt(a, 0), m2 = motorAt(a, 2) // 17/18 and 22/23
+  a.plugWire(m2, 'forward', 17)
+  assert.equal(m2.pins!.forward, 17)
+  assert.equal(a.wireOn(m1, 'forward'), false) // m1's red wire got pushed off pin 17
+  assert.deepEqual(a.wireAt(17), { motor: m2, end: 'forward' })
+  assert.equal(a.wireAt(22), null) // m2's red wire left pin 22
+})
+
+test('each wire unplugs at either end; the motor runs only when every end is in', () => {
+  const a = new Assembly()
+  a.place('pi', { x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 })
+  const m1 = motorAt(a, 0)
+  a.detachWire(m1, 'forward') // pulled out at the motor: it still sits on pin 17
+  assert.equal(a.isPlugged(m1), false)
+  assert.deepEqual(a.wireAt(17), { motor: m1, end: 'forward' })
+  a.attachWire(m1, 'forward')
+  assert.equal(a.isPlugged(m1), true)
+  // A wire knocked off its pin while its motor end is out falls back onto its motor (it can't hang from nothing).
+  a.detachWire(m1, 'backward')
+  const m2 = motorAt(a, 2)
+  a.plugWire(m2, 'forward', 18)
+  assert.equal(a.piEndIn(m1, 'backward'), false)
+  assert.equal(a.motorEndIn(m1, 'backward'), true)
+})
+
+test('new motors take the first pin pair no plugged-in wire is using', () => {
+  const a = new Assembly()
+  a.place('pi', { x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 })
+  const m1 = motorAt(a, 0)
+  a.unplugWire(m1, 'forward'); a.unplugWire(m1, 'backward')
+  assert.deepEqual(motorAt(a, 2).pins, { forward: 17, backward: 18 }) // 17/18 are free while m1's wires are out
+})
+
+test('a part remembers its quarter turns (0–3); odd turns come with swapped width and depth', () => {
+  const a = new Assembly()
+  assert.equal(a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!.rot, undefined) // not turned
+  assert.equal(a.place('motor', { x: 3, y: 0, z: 0, w: 1, h: 2, d: 2 }, 2)!.rot, 2) // half turn: same footprint, facing back
+  assert.equal(a.place('motor', { x: 6, y: 0, z: 0, w: 2, h: 2, d: 1 }, 7)!.rot, 3) // wraps around: 7 quarter turns = 3
+})

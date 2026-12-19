@@ -82,6 +82,9 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     startPhysics()
     setRunning(true)
     log('Running…', 'info')
+    for (const m of assembly.parts) {
+      if (m.type === 'motor' && !assembly.isPlugged(m)) log(`TT Motor #${m.id} has an unplugged wire, so it won't move. Click the loose plug to pick it up, then click where it goes.`, 'error')
+    }
     runner.run(code, {
       print: (text) => log(text),
       error: (text) => { setRunning(false); log(text, 'error') },

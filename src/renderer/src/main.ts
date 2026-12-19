@@ -10,6 +10,8 @@ import { resetRunButton, setupCodePanel } from './ui/code-panel'
 import { buildLibrary } from './ui/part-library'
 import { createBuildTree } from './ui/build-tree'
 import { setupPortHover } from './ui/port-hover'
+import { Cables } from './electricity/cables'
+import type { Part } from './parts/assembly'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -30,18 +32,18 @@ const tree = createBuildTree(document.getElementById('build-tree')!, assembly, t
 changed()
 
 // Picking a part card or the Delete tool: highlight it and switch the build tool.
-function pickTool(next: Tool): void {
+function pickTool(next: Tool, clicked = true): void {
+  if (clicked && next === tool.tool) next = 'select' // clicking the chosen part or tool again unselects it
   tool.setTool(next)
   document.querySelectorAll<HTMLElement>('[data-part]').forEach((el) => el.classList.toggle('active', el.dataset.part === next))
 }
 buildLibrary(document.getElementById('library')!, pickTool)
 for (const t of ['delete', 'select'] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
-pickTool('select')
+pickTool('select', false)
 tool.onSelect = menu.showProperties
 
 // Play / Stop: physics runs only while playing. Stopping puts every part back where it was built.
 let sim: Simulation | null = null
-setupPortHover(view.scene, view.camera, view.renderer.domElement, assembly, meshes, () => !sim && tool.tool === 'select')
 const playButton = document.getElementById('play')!
 function togglePlay(): void {
   if (sim) {
@@ -49,7 +51,10 @@ function togglePlay(): void {
     sim = null
     runner.stop() // a program can't keep running once its robot is put back
     resetRunButton()
-  } else sim = new Simulation(assembly, meshes)
+  } else {
+    cables.carry = null // a wire in your hand stays loose
+    sim = new Simulation(assembly, meshes)
+  }
   tool.setEnabled(!sim)
   document.getElementById('hint')!.hidden = !sim || assembly.looseMotors().length === 0
   playButton.classList.toggle('running', !!sim)
@@ -57,7 +62,13 @@ function togglePlay(): void {
   playButton.querySelector('.label')!.textContent = sim ? 'Stop' : 'Play'
 }
 playButton.addEventListener('click', togglePlay)
-document.getElementById('rotate')!.addEventListener('click', () => tool.rotate())
+const rotateButton = document.getElementById('rotate')!
+/** Turns the next part a quarter turn; the button shows the angle (a plate looks the same at 0° and 180°). */
+function rotate(): void {
+  tool.rotate()
+  rotateButton.textContent = tool.turns ? `⟳ ${tool.turns * 90}°` : '⟳ Rotate'
+}
+rotateButton.addEventListener('click', rotate)
 document.getElementById('reset-view')!.addEventListener('click', view.resetView)
 document.getElementById('toggle-code')!.addEventListener('click', (e) => {
   (e.currentTarget as HTMLElement).classList.toggle('active', document.getElementById('code-panel')!.hidden === true) // runs before the panel toggles itself
@@ -70,18 +81,26 @@ addEventListener('keydown', (e) => {
   // Typing code (or in a menu) must not start the physics or rotate a part.
   if ((e.target as Element).closest?.('#code-panel, #properties, input, textarea, select')) return
   if (e.code === 'Space') { e.preventDefault(); togglePlay() }
-  if (e.code === 'KeyR') tool.rotate()
-  if (e.code === 'Delete' || e.code === 'Backspace') pickTool('delete')
-  if (e.code === 'Escape') pickTool('select')
+  if (e.code === 'KeyR') rotate()
+  if (e.code === 'Delete' || e.code === 'Backspace') pickTool('delete', false)
+  if (e.code === 'Escape') pickTool('select', false)
 })
 
+const cables = new Cables(view.scene, assembly, meshes)
+const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, assembly, meshes, cables,
+  () => !sim && tool.tool === 'select', () => menu.refresh())
+tool.onClick = pi.click
+tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables } })
+// A motor only gets power from the program while it's plugged into the Servo Pi.
+const powerOf = (motor: Part) => (sim && assembly.isPlugged(motor) ? runner.motorPower(motor) : 0)
 
 const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
-  sim?.setMotorPowers((motor) => runner.motorPower(motor))
+  sim?.setMotorPowers(powerOf)
   sim?.step(dt)
+  cables.update(powerOf)
   view.render()
 })

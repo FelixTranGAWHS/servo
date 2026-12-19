@@ -71,7 +71,7 @@ const outline = (geo: THREE.BufferGeometry) => new THREE.LineSegments(new THREE.
  * (the build tool raycasts without `recursive`, so studs and details never get in the way).
  * Pass a material to draw it as a ghost.
  */
-export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material): THREE.Mesh {
+export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot = 0): THREE.Mesh {
   const W = b.w * STUD, H = b.h * LAYER, D = b.d * STUD
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
@@ -81,7 +81,8 @@ export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material): TH
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost) : piModel(ghost)
     const turned = type === 'pi' ? b.w < b.d : shaftAxis(b) === 'z'
-    if (turned) model.rotation.y = Math.PI / 2
+    // The box's shape says if it's turned 90°; rot ≥ 2 adds a half turn, so it faces the other way (e.g. motor wires at the front).
+    model.rotation.y = (turned ? Math.PI / 2 : 0) + (rot >= 2 ? Math.PI : 0)
     mesh.add(model)
   } else {
     const material = ghost ?? partMaterial(type)
@@ -183,6 +184,8 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
     put(g, new THREE.BoxGeometry(0.0025, 0.005, 0.0016), mat(copper), x, yMid + 0.004, canBack - 0.0012)
     put(g, alongZ(new THREE.CylinderGeometry(0.0012, 0.0012, 0.008, 8)), mat(wire), x, yMid + 0.006, canBack - 0.005)
   }
+  // Where the red (forward) and black (backward) wire stubs end: cables to the Servo Pi start here.
+  g.userData.terminals = { forward: new THREE.Vector3(-0.0055, yMid + 0.006, canBack - 0.009), backward: new THREE.Vector3(0.0055, yMid + 0.006, canBack - 0.009) }
 
   // White plastic D-shaft out of both sides.
   const shaftLen = SHAFT_REACH - boxW / 2

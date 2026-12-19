@@ -13,7 +13,8 @@ const CLICK_PX = 5 // a press that moves farther than this is a camera drag, not
 /** Shows a ghost where the chosen part would snap, and places it on click. */
 export class BuildTool {
   tool: Tool = 'select'
-  rotated = false
+  /** Quarter turns (0–3) for the next part placed: R steps 0° → 90° → 180° → 270° → 0°. */
+  turns = 0
   private enabled = true
   private ghost: THREE.Object3D = new THREE.Object3D()
   private target: Box | null = null
@@ -24,6 +25,10 @@ export class BuildTool {
   private raycaster = new THREE.Raycaster()
   /** Called on a right-click (not a right-drag, which pans): the part or wheel under the cursor, or null. */
   onContextMenu: (id: number | null, x: number, y: number) => void = () => {}
+  /** True while something else (a plug, a Pi port) is lit up under the mouse: then parts don't light up too. */
+  hoverTaken: () => boolean = () => false
+  /** Gets every left click first; return true to say it was handled (e.g. picking up a wire). */
+  onClick: (e: PointerEvent) => boolean = () => false
   /** Left click on a part with the Select tool. */
   onSelect: (id: number) => void = () => {}
 
@@ -43,14 +48,14 @@ export class BuildTool {
     dom.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }))
     dom.addEventListener('pointerup', (e) => {
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) >= CLICK_PX) return // a camera drag
-      if (e.button === 0) this.place()
+      if (e.button === 0 && !(this.enabled && this.onClick(e))) this.place()
       if (e.button === 2 && this.enabled) this.onContextMenu(this.pick(e), e.clientX, e.clientY)
     })
     dom.addEventListener('contextmenu', (e) => e.preventDefault()) // no browser menu: we show our own
   }
 
   setTool(tool: Tool): void { this.tool = tool; this.rebuildGhost() }
-  rotate(): void { this.rotated = !this.rotated; this.rebuildGhost() }
+  rotate(): void { this.turns = (this.turns + 1) % 4; this.rebuildGhost() }
   /** The id of the visible part or wheel under the cursor, or null. Recursive, so wheels and model details count. */
   pick(e: PointerEvent): number | null {
     this.cast(e)
@@ -92,7 +97,7 @@ export class BuildTool {
 
   private size(type: PartType): Pick<Box, 'w' | 'h' | 'd'> {
     const { w, h, d } = CATALOG[type]
-    return this.rotated ? { w: d, h, d: w } : { w, h, d }
+    return this.turns % 2 ? { w: d, h, d: w } : { w, h, d }
   }
 
   private rebuildGhost(): void {
@@ -100,7 +105,7 @@ export class BuildTool {
     if (this.ghost instanceof THREE.Mesh) this.ghost.geometry.dispose()
     this.ghost = this.tool === 'delete' || this.tool === 'select' ? new THREE.Object3D()
       : this.tool === 'wheel' ? makeWheelMesh('x', okMat)
-      : makePartMesh(this.tool, { x: 0, y: 0, z: 0, ...this.size(this.tool) }, okMat)
+      : makePartMesh(this.tool, { x: 0, y: 0, z: 0, ...this.size(this.tool) }, okMat, this.turns)
     this.ghost.visible = false
     this.scene.add(this.ghost)
     if (this.lastMove) this.aim(this.lastMove)
@@ -123,7 +128,7 @@ export class BuildTool {
     if (this.tool === 'select') {
       // Inspect only: light up the part under the mouse. The Servo Pi lights up its ports instead (see port-hover.ts).
       const id = this.pick(e)
-      if (id !== null && this.assembly.parts.find((p) => p.id === id)?.type !== 'pi') this.glow.show(this.meshes.get(id)!)
+      if (id !== null && !this.hoverTaken() && this.assembly.parts.find((p) => p.id === id)?.type !== 'pi') this.glow.show(this.meshes.get(id)!)
       return
     }
     if (this.tool === 'delete') {
@@ -175,15 +180,15 @@ export class BuildTool {
     } else if (this.wheelTarget) {
       this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side)
     } else if (this.target) {
-      this.addPart(this.tool as PartType, this.target)
+      this.addPart(this.tool as PartType, this.target, this.turns)
     }
   }
 
   /** Places a part and its mesh, if it fits. Also how a saved or starter build gets loaded. */
-  addPart(type: PartType, box: Box): Part | null {
-    const part = this.assembly.place(type, box)
+  addPart(type: PartType, box: Box, rot = 0): Part | null {
+    const part = this.assembly.place(type, box, rot)
     if (!part) return null
-    const mesh = makePartMesh(part.type, part)
+    const mesh = makePartMesh(part.type, part, undefined, part.rot)
     mesh.userData.part = part
     this.add(part.id, mesh)
     return part

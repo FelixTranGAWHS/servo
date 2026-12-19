@@ -8,7 +8,21 @@ export type PartType = 'plate' | 'beam' | 'motor' | 'axle' | 'pi' | 'caster'
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
 /** GPIO pins a motor is driven by: like gpiozero's Motor(forward=17, backward=18). */
 export interface MotorPins { forward: number; backward: number }
-export interface Part extends Box { id: number; type: PartType; pins?: MotorPins }
+/** A motor's two wires: red goes to its forward pin, black to its backward pin. */
+export type WireEnd = keyof MotorPins
+/**
+ * Each motor wire has two ends: one plugs into the motor, one into a Servo Pi pin.
+ * pins: the pin each wire's Pi end is plugged into (or was last plugged into, if it's out now).
+ * loose: wires whose Pi end is pulled out (they hang from the motor).
+ * detached: wires whose motor end is pulled out (they hang from the Pi).
+ * A motor runs only with both wires plugged in at both ends.
+ */
+export interface Part extends Box {
+  id: number; type: PartType; pins?: MotorPins
+  /** Quarter turns around the vertical axis (0–3). Odd turns swap w and d; 2 turns face the part the other way. */
+  rot?: number
+  loose?: Partial<Record<WireEnd, boolean>>; detached?: Partial<Record<WireEnd, boolean>>
+}
 
 /** Pin pairs handed to new motors in order, as on many real Pi motor boards. */
 export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6], [12, 13], [19, 26], [20, 21], [16, 27]]
@@ -42,18 +56,57 @@ export class Assembly {
   }
 
   /** Adds the part and a fixed mate to every part it rests on. Returns null if it doesn't fit. */
-  place(type: PartType, box: Box): Part | null {
+  place(type: PartType, box: Box, rot = 0): Part | null {
     if (!this.canPlace(box)) return null
     const part: Part = { id: this.nextId++, type, ...box }
+    if (rot % 4) part.rot = rot % 4
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
     for (const s of this.supportsOf(box)) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
     this.parts.push(part)
     return part
   }
 
-  /** The first pin pair no motor uses yet (or the first pair, if all are taken: then two motors share pins). */
+  hasPi(): boolean { return this.parts.some((p) => p.type === 'pi') }
+
+  /** Is this wire's Pi end in a Servo Pi pin? */
+  piEndIn(motor: Part, end: WireEnd): boolean { return !!motor.pins && !motor.loose?.[end] && this.hasPi() }
+  /** Is this wire's motor end in the motor? */
+  motorEndIn(motor: Part, end: WireEnd): boolean { return !!motor.pins && !motor.detached?.[end] }
+  /** Is this wire connected at both ends, so current can flow through it? */
+  wireOn(motor: Part, end: WireEnd): boolean { return this.piEndIn(motor, end) && this.motorEndIn(motor, end) }
+
+  /** A motor gets power from the code only with both wires plugged in: current goes out one pin and back the other. */
+  isPlugged(motor: Part): boolean { return motor.type === 'motor' && this.wireOn(motor, 'forward') && this.wireOn(motor, 'backward') }
+
+  /** The wire plugged into this GPIO pin, if any. */
+  wireAt(gpio: number): { motor: Part; end: WireEnd } | null {
+    for (const motor of this.parts) {
+      for (const end of ['forward', 'backward'] as const) if (motor.pins?.[end] === gpio && this.piEndIn(motor, end)) return { motor, end }
+    }
+    return null
+  }
+
+  /** Plugs a wire's Pi end into a GPIO pin. One pin holds one plug, so a wire already there gets knocked out. */
+  plugWire(motor: Part, end: WireEnd, gpio: number): void {
+    const there = this.wireAt(gpio)
+    if (there && (there.motor !== motor || there.end !== end)) {
+      this.unplugWire(there.motor, there.end)
+      this.attachWire(there.motor, there.end) // a wire can't hang from nothing: it falls back onto its motor
+    }
+    motor.pins![end] = gpio
+    if (motor.loose) delete motor.loose[end]
+  }
+
+  /** Pulls a wire's Pi end out of its pin. */
+  unplugWire(motor: Part, end: WireEnd): void { motor.loose = { ...motor.loose, [end]: true } }
+  /** Pulls a wire's motor end out of the motor. */
+  detachWire(motor: Part, end: WireEnd): void { motor.detached = { ...motor.detached, [end]: true } }
+  /** Plugs a wire's motor end back into the motor. */
+  attachWire(motor: Part, end: WireEnd): void { if (motor.detached) delete motor.detached[end] }
+
+  /** The first pin pair no plugged-in wire uses (or the first pair, if all are taken: then two motors share pins). */
   freeMotorPins(): MotorPins {
-    const used = new Set(this.parts.flatMap((p) => (p.pins ? [p.pins.forward, p.pins.backward] : [])))
+    const used = new Set(this.parts.flatMap((p) => (['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])))
     return MOTOR_PIN_PAIRS.find((p) => !used.has(p.forward) && !used.has(p.backward)) ?? MOTOR_PIN_PAIRS[0]
   }
 

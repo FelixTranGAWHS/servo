@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import type { Box, PartType } from './assembly'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { shaftAxis, type Box, type PartType } from './assembly'
 
 export const STUD = 0.04 // m between stud centers
 export const LAYER = STUD * 0.4 // m, one plate's thickness (same ratio as LEGO)
@@ -8,25 +9,238 @@ export const LAYER = STUD * 0.4 // m, one plate's thickness (same ratio as LEGO)
 export const CATALOG: Record<PartType, { w: number; h: number; d: number; color: number }> = {
   plate: { w: 4, h: 1, d: 6, color: 0x3a7bd5 },
   beam: { w: 1, h: 3, d: 4, color: 0xff8833 },
+  // Motor and axle are short enough (2 layers), with the shaft at their center, that they can't touch the floor
+  // however they turn on a wheel.
+  motor: { w: 1, h: 2, d: 2, color: 0xf2c200 }, // yellow TT-style gear motor, shaft out both sides
+  axle: { w: 1, h: 2, d: 2, color: 0x9aa3ad }, // pillow-block bearings holding a free-spinning rod
 }
+
+/** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
+export const WHEEL = { radius: 0.045, width: 0.025, gap: 0.003 }
 
 /** World position of a box's center, in meters. */
 export function partCenter(b: Box): THREE.Vector3 {
   return new THREE.Vector3((b.x + b.w / 2) * STUD, (b.y + b.h / 2) * LAYER, (b.z + b.d / 2) * STUD)
 }
 
-const studGeo = new THREE.CylinderGeometry(STUD * 0.3, STUD * 0.3, STUD * 0.2, 16)
+export const axisVector = (axis: 'x' | 'z') => new THREE.Vector3(axis === 'x' ? 1 : 0, 0, axis === 'z' ? 1 : 0)
 
-/** Block mesh with studs on top. Studs are children, so raycasts without `recursive` only hit the block. */
-export function makePartMesh(b: Box, material: THREE.Material): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w * STUD, b.h * LAYER, b.d * STUD), material)
-  for (let i = 0; i < b.w; i++) {
-    for (let k = 0; k < b.d; k++) {
-      const stud = new THREE.Mesh(studGeo, material)
-      stud.position.set((i + 0.5 - b.w / 2) * STUD, (b.h * LAYER) / 2 + STUD * 0.1, (k + 0.5 - b.d / 2) * STUD)
-      mesh.add(stud)
-    }
+/** Where a wheel's center sits on one end of a motor's or axle's shaft, in meters. */
+export function wheelCenter(motor: Box, side: 1 | -1): THREE.Vector3 {
+  const axis = shaftAxis(motor)
+  const half = ((axis === 'x' ? motor.w : motor.d) * STUD) / 2
+  return partCenter(motor).addScaledVector(axisVector(axis), side * (half + WHEEL.gap + WHEEL.width / 2))
+}
+
+// ---- Looks only. Physics uses plain boxes and cylinders, so none of this changes how parts behave. ----
+
+const plastic = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.42 })
+export const partMaterial = (type: PartType) => plastic(CATALOG[type].color)
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x1d232b, transparent: true, opacity: 0.3 })
+const metal = new THREE.MeshStandardMaterial({ color: 0xc4cad1, metalness: 0.9, roughness: 0.3 })
+const darkMetal = new THREE.MeshStandardMaterial({ color: 0x6b7078, metalness: 0.8, roughness: 0.4 })
+const whitePlastic = plastic(0xf4f4f0)
+const mountGray = plastic(0xd5d9de)
+const copper = new THREE.MeshStandardMaterial({ color: 0xc87533, metalness: 0.8, roughness: 0.35 })
+const wireRed = plastic(0xd8282b)
+const wireBlack = plastic(0x222222)
+const rubber = new THREE.MeshStandardMaterial({ color: 0x202224, roughness: 0.85, side: THREE.DoubleSide })
+const darker = (m: THREE.Material) => plastic((m as THREE.MeshStandardMaterial).color.clone().multiplyScalar(0.45).getHex())
+/** Motors and axles are drawn as detailed models; this invisible box is what clicks hit. */
+const hitBoxMat = new THREE.MeshBasicMaterial({ visible: false })
+
+const GAP = 0.0006 // parts are drawn this much smaller than their grid cell, so neighbors read as separate pieces
+const studGeo = new THREE.CylinderGeometry(STUD * 0.3, STUD * 0.3, STUD * 0.2, 20)
+
+/** Dark CAD-style outline of a shape's hard edges, like SolidWorks' "shaded with edges" view. */
+const outline = (geo: THREE.BufferGeometry) => new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeMat)
+
+/**
+ * A part's mesh. Its own geometry is the part's whole grid box, which is what raycasts hit
+ * (the build tool raycasts without `recursive`, so studs and details never get in the way).
+ * Pass a material to draw it as a ghost.
+ */
+export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material): THREE.Mesh {
+  const W = b.w * STUD, H = b.h * LAYER, D = b.d * STUD
+  const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
+  let mesh: THREE.Mesh
+  if (type === 'motor' || type === 'axle') {
+    mesh = new THREE.Mesh(blockGeo, hitBoxMat)
+    mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
+    // Models are built with the shaft along x and the length along z; turn them if the shaft runs along z.
+    const model = type === 'motor' ? motorModel(ghost) : axleModel(ghost)
+    if (shaftAxis(b) === 'z') model.rotation.y = Math.PI / 2
+    mesh.add(model)
+  } else {
+    const material = ghost ?? partMaterial(type)
+    mesh = new THREE.Mesh(blockGeo, material)
+    mesh.add(outline(blockGeo), studsFor(b, H, material))
+    if (type === 'beam') addBeamHoles(mesh, b, material)
   }
   mesh.position.copy(partCenter(b))
   return mesh
+}
+
+/** All studs merged into one mesh: fewer draw calls than one mesh per stud. */
+function studsFor(b: Box, H: number, material: THREE.Material): THREE.Mesh {
+  const studs: THREE.BufferGeometry[] = []
+  for (let i = 0; i < b.w; i++) {
+    for (let k = 0; k < b.d; k++) {
+      studs.push(studGeo.clone().translate((i + 0.5 - b.w / 2) * STUD, H / 2 + STUD * 0.1, (k + 0.5 - b.d / 2) * STUD))
+    }
+  }
+  const geo = mergeGeometries(studs)
+  const mesh = new THREE.Mesh(geo, material)
+  mesh.add(outline(geo))
+  return mesh
+}
+
+/** Technic-style round pin holes through the beam's long sides, between the studs. */
+function addBeamHoles(mesh: THREE.Mesh, b: Box, material: THREE.Material): void {
+  const alongX = b.w > b.d
+  const length = alongX ? b.w : b.d
+  const halfThick = ((alongX ? b.d : b.w) * STUD) / 2 + 0.0002
+  const holes: THREE.BufferGeometry[] = []
+  const rims: THREE.BufferGeometry[] = []
+  for (let k = 1; k < length; k++) {
+    const t = (k - length / 2) * STUD
+    for (const side of [1, -1]) {
+      const ring = new THREE.RingGeometry(STUD * 0.17, STUD * 0.24, 24)
+      const hole = new THREE.CircleGeometry(STUD * 0.17, 24)
+      for (const g of [ring, hole]) {
+        if (alongX) g.rotateY(side < 0 ? Math.PI : 0).translate(t, 0, side * halfThick)
+        else g.rotateY((side * Math.PI) / 2).translate(side * halfThick, 0, t)
+      }
+      holes.push(hole)
+      rims.push(ring)
+    }
+  }
+  if (holes.length) mesh.add(new THREE.Mesh(mergeGeometries(holes), darker(material)), new THREE.Mesh(mergeGeometries(rims), material))
+}
+
+// The motor and axle cell is 40 mm (x, shaft) × 32 mm (y) × 80 mm (z, length), centered on the shaft.
+const CELL_BOTTOM = -LAYER // y of the cell's bottom face
+const MOUNT_TOP = CELL_BOTTOM + STUD * 0.2 + 0.0005 // a hair thicker than a stud is tall, so studs hide inside it without flicker
+const SHAFT_REACH = STUD / 2 + WHEEL.gap + 0.004 // from the center to just inside the wheel's hub
+
+/** Adds a mesh (and optional outline) to a group, in one call. */
+function put(group: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, edges = false): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat)
+  m.position.set(x, y, z)
+  if (edges) m.add(outline(geo))
+  group.add(m)
+  return m
+}
+const alongX = (g: THREE.BufferGeometry) => g.rotateZ(Math.PI / 2) // stand-up cylinder → lying along x
+const alongZ = (g: THREE.BufferGeometry) => g.rotateX(Math.PI / 2) // stand-up cylinder → lying along z
+
+/** Light gray stud mount under motors and axles, so they snap onto studs like any other part. */
+function addMount(g: THREE.Group, ghost?: THREE.Material): void {
+  const h = MOUNT_TOP - CELL_BOTTOM
+  put(g, new THREE.BoxGeometry(STUD - 0.002, h, 2 * STUD - 0.002), ghost ?? mountGray, 0, CELL_BOTTOM + h / 2, 0, true)
+}
+
+/** Yellow TT gear motor: gearbox with a rounded nose, silver motor can with a strap, terminals and wires, white D-shaft. */
+function motorModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const yellow = mat(partMaterial('motor'))
+  addMount(g, ghost)
+
+  // Gearbox: a box, rounded at the front by a cylinder. The shaft (y = 0, z = 0) runs through it.
+  const boxW = 0.026, top = 0.014, bottom = MOUNT_TOP, r = (top - bottom) / 2, yMid = (top + bottom) / 2
+  const back = -0.012, nose = 0.036 - r
+  put(g, new THREE.BoxGeometry(boxW, top - bottom, nose - back), yellow, 0, yMid, (nose + back) / 2, true)
+  put(g, alongX(new THREE.CylinderGeometry(r, r, boxW, 28)), yellow, 0, yMid, nose, true)
+  // Screw heads on both sides of the gearbox.
+  for (const side of [1, -1]) {
+    for (const z of [back + 0.005, nose]) put(g, alongX(new THREE.CylinderGeometry(0.0018, 0.0018, 0.001, 10)), mat(darkMetal), side * (boxW / 2 + 0.0004), yMid, z)
+  }
+
+  // Motor can sticking out the back, with a white strap around it and a dark end cap.
+  const canR = 0.0105, canBack = -0.037
+  put(g, alongZ(new THREE.CylinderGeometry(canR, canR, back - canBack, 28)), mat(metal), 0, yMid, (back + canBack) / 2, true)
+  put(g, alongZ(new THREE.CylinderGeometry(canR + 0.0007, canR + 0.0007, 0.004, 28)), mat(whitePlastic), 0, yMid, -0.024)
+  put(g, alongZ(new THREE.CylinderGeometry(0.007, 0.007, 0.0015, 20)), mat(darkMetal), 0, yMid, canBack - 0.0007)
+
+  // Copper terminal tabs with a red and a black wire.
+  for (const [x, wire] of [[-0.0055, wireRed], [0.0055, wireBlack]] as const) {
+    put(g, new THREE.BoxGeometry(0.0025, 0.005, 0.0016), mat(copper), x, yMid + 0.004, canBack - 0.0012)
+    put(g, alongZ(new THREE.CylinderGeometry(0.0012, 0.0012, 0.008, 8)), mat(wire), x, yMid + 0.006, canBack - 0.005)
+  }
+
+  // White plastic D-shaft out of both sides.
+  const shaftLen = SHAFT_REACH - boxW / 2
+  for (const side of [1, -1]) {
+    put(g, alongX(new THREE.CylinderGeometry(0.0028, 0.0028, shaftLen, 12)), mat(whitePlastic), side * (boxW / 2 + shaftLen / 2), 0, 0)
+  }
+  return g
+}
+
+/** Axle: two gray pillow-block bearings on a stud mount, with a metal rod through both. */
+function axleModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const gray = mat(partMaterial('axle'))
+  addMount(g, ghost)
+  const blockW = 0.008, blockD = 0.024, r = 0.0105
+  for (const side of [1, -1]) {
+    const x = side * 0.012
+    // Pillow block: a box from the mount up to the rod, with a rounded top around the rod.
+    put(g, new THREE.BoxGeometry(blockW, -MOUNT_TOP, blockD), gray, x, MOUNT_TOP / 2, 0, true)
+    put(g, alongX(new THREE.CylinderGeometry(r, r, blockW, 28)), gray, x, 0, 0, true)
+    put(g, alongX(new THREE.CylinderGeometry(0.006, 0.006, blockW + 0.001, 20)), mat(metal), x, 0, 0) // bearing ring
+    // Bolts holding the block to the mount.
+    for (const z of [-0.0085, 0.0085]) put(g, new THREE.CylinderGeometry(0.0018, 0.0018, 0.0012, 10), mat(darkMetal), x, MOUNT_TOP + 0.0006, z)
+  }
+  put(g, alongX(new THREE.CylinderGeometry(0.003, 0.003, 2 * SHAFT_REACH, 12)), mat(metal), 0, 0, 0) // the rod
+  return g
+}
+
+/** Lay a cylinder (which Three.js makes standing up) along the x or z axis. */
+export function orient(o: THREE.Object3D, axis: 'x' | 'z'): void {
+  o.rotation.set(axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0)
+}
+
+/** Rubber tire: rounded profile spun into a ring (a lathe), plus tread lugs around the outside. */
+function tireGeometry(): THREE.BufferGeometry {
+  const { radius: R, width: Wd } = WHEEL
+  const inner = R * 0.68, c = 0.006 // c: how rounded the tire's shoulders are
+  const profile: THREE.Vector2[] = [new THREE.Vector2(inner, -Wd / 2)]
+  for (let i = 0; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); profile.push(new THREE.Vector2(R - 0.002 - c + Math.sin(a) * c, -Wd / 2 + c - Math.cos(a) * c)) }
+  for (let i = 0; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); profile.push(new THREE.Vector2(R - 0.002 - c + Math.cos(a) * c, Wd / 2 - c + Math.sin(a) * c)) }
+  profile.push(new THREE.Vector2(inner, Wd / 2))
+  const parts: THREE.BufferGeometry[] = [new THREE.LatheGeometry(profile, 48)]
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2
+    parts.push(new THREE.BoxGeometry(0.004, Wd * 0.75, 0.006).rotateY(-a).translate(Math.cos(a) * (R - 0.0015), 0, Math.sin(a) * (R - 0.0015)))
+  }
+  return mergeGeometries(parts.map((g) => g.toNonIndexed()))
+}
+
+/** Yellow hub: a thin web, a center boss, five spokes and an outer rim, like the TT wheel in the photo. */
+function hubGeometry(): THREE.BufferGeometry {
+  const { radius: R, width: Wd } = WHEEL
+  const inner = R * 0.68
+  const parts: THREE.BufferGeometry[] = [
+    new THREE.CylinderGeometry(inner, inner, Wd * 0.35, 32), // web
+    new THREE.CylinderGeometry(inner, inner, Wd * 0.9, 32, 1, true), // rim, open-ended tube
+    new THREE.CylinderGeometry(R * 0.2, R * 0.2, Wd * 1.0, 20), // boss around the shaft
+  ]
+  for (let i = 0; i < 5; i++) {
+    parts.push(new THREE.BoxGeometry(inner * 0.95, Wd * 0.8, 0.005).translate(inner * 0.475, 0, 0).rotateY((i / 5) * Math.PI * 2))
+  }
+  return mergeGeometries(parts.map((g) => g.toNonIndexed()))
+}
+
+const tireGeo = tireGeometry()
+const hubGeo = hubGeometry()
+const hubMat = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.4, side: THREE.DoubleSide })
+
+/** Wheel: tire and hub, as children of an empty group so physics can rotate the group freely. Pass a material to draw a ghost. */
+export function makeWheelMesh(axis: 'x' | 'z', ghost?: THREE.Material): THREE.Group {
+  const group = new THREE.Group()
+  group.add(new THREE.Mesh(tireGeo, ghost ?? rubber), new THREE.Mesh(hubGeo, ghost ?? hubMat))
+  group.children.forEach((c) => orient(c, axis))
+  return group
 }

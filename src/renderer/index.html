@@ -11,16 +11,27 @@
       #toolbar button:hover { background: #f2f4f7; }
       #toolbar button.active { background: #3a7bd5; border-color: #3a7bd5; color: #fff; }
       #toolbar span { margin-left: 8px; }
+      #hint { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); max-width: 560px; padding: 12px 16px;
+              background: #fff8e1; border: 1px solid #f2c200; border-radius: 8px; color: #3d3420; line-height: 1.4; }
     </style>
   </head>
   <body>
     <div id="toolbar">
       <button data-part="plate" class="active">Plate 4×6</button>
       <button data-part="beam">Beam 1×4</button>
+      <button data-part="motor">Motor</button>
+      <button data-part="axle">Axle</button>
+      <button data-part="wheel">Wheel</button>
+      <button data-part="delete">Delete</button>
       <button id="rotate">Rotate (R)</button>
       <button id="play">▶ Play (Space)</button>
       <span id="status"></span>
-      <span>· Click to place · drag to orbit</span>
+      <span>· Click to place · drag to orbit · ↑↓ run motors</span>
+    </div>
+    <div id="hint" hidden>
+      <b>Your motor is spinning itself.</b> When a motor turns a wheel, the wheel pushes back on the motor just as hard.
+      With nothing holding it, the motor's body rolls around instead of the robot moving forward.
+      Fix: put the motor on a plate, and give the plate more wheels (on axles or other motors) so it rests on the ground.
     </div>
     <script type="module" src="./src/main.ts"></script>
   </body>

@@ -3,6 +3,8 @@
 ## What Servo is
 Servo is a beginner-friendly **virtual robotics lab**. Students build robots from snap-together parts, wire electronics (controller, sensors, motors, power), and program them with **block coding or Python**, all in a 3D physics simulation.
 
+**Main focus:** a general engineering-project builder (like Tinkercad, plus electronics and code). Robotics is one feature, not the whole app. The **Raspberry Pi** is the centerpiece: most projects start from a Pi and connect parts to it (sensors, screens, LEDs, buzzers, motors). Keep part, wiring and coding systems general. Don't build them around "a robot that drives".
+
 **Mission:** close the gap between aspiring engineers and lack of resources. No hardware is needed, there are unlimited saves, and nobody has to take a robot apart to build the next one.
 
 **First audience:** a high school engineering class running a one-period (45–55 min) standalone activity.
@@ -23,6 +25,12 @@ Servo is a beginner-friendly **virtual robotics lab**. Students build robots fro
 
 Keep the stack as listed. Don't add frameworks (React and so on) unless asked.
 
+### Brands and copying
+Servo's parts are inspired by real kits (LEGO, VEX, Raspberry Pi) but are our own designs:
+- No brand names or logos on parts or in the UI (no "VEX", "LEGO", Raspberry Pi logo). Use our own names, e.g. "Servo Pi board".
+- Never import a company's CAD files or 3D models as parts. Model our own.
+- Generic ideas are fine: stud grid, hole-grid metal channel, omni wheels, gears, a Pi-like pin layout and gpiozero-style code.
+
 ### Keep a lighter version possible
 A lighter build may come later (a browser version, or a slimmer desktop shell for weaker computers). To keep that cheap:
 - Only `src/main/` may use Electron or Node. Everything in `src/renderer/` (parts, physics, coding, UI) must be plain browser code.
@@ -33,7 +41,8 @@ A lighter build may come later (a browser version, or a slimmer desktop shell fo
 
 ### Parts
 Every part has a mesh, mass, center of mass, collider, and connection points. Part categories:
-- **Structure:** chassis plates, beams, brackets (stud grid, LEGO-like)
+- **Structure:** chassis plates, beams, brackets (stud grid, LEGO-like). Later: VEX-style metal C-channel with a hole grid, gears, chain and sprockets, lift arms, claws.
+- **Wheels and axles:** motor-driven wheels, free-spinning axles, later omni wheels. A motor alone spins its own body around the wheel (reaction torque), so a drivable robot needs a chassis touching the ground at 3+ points.
 - **Controller:** student picks a board: Raspberry Pi-like, Arduino-like, or a generic board, each with numbered pins. All are coded in Python or blocks.
 - **Electronics:** breadboard, voltage regulator (buck converter with a voltage display), OLED screen. These mount onto stud plates like in a real LEGO + Pi robot.
 - **Actuators:** DC motors (with torque limit, e.g. yellow TT gear motor), servos, wheels, robot arms

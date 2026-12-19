@@ -37,3 +37,51 @@ test('a beam bridging two plates mates to both, joining them', () => {
   assert.equal(a.mates.length, 2)
   assert.equal(a.groups().length, 1)
 })
+
+test('a wheel attaches once per shaft end, only to motors, and spins freely (not in the rigid group)', () => {
+  const a = new Assembly()
+  const plate = a.place('plate', plateAt(0, 0))!
+  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  assert.ok(a.attachWheel(motor.id, -1))
+  assert.equal(a.attachWheel(motor.id, -1), null) // that end is taken
+  assert.ok(a.attachWheel(motor.id, 1))
+  assert.equal(a.attachWheel(plate.id, 1), null) // plates have no shaft
+  const axle = a.place('axle', { x: 0, y: 1, z: 4, w: 1, h: 2, d: 2 })!
+  assert.ok(a.attachWheel(axle.id, -1)) // axles take wheels too
+  assert.equal(a.mates.filter((m) => m.kind === 'concentric').length, 3)
+  assert.equal(a.groups().length, 1) // plate + motor + axle; wheels are separate bodies on hinges
+})
+
+test('a wheeled motor with no plate or beam is flagged as loose; one on a plate is not', () => {
+  const a = new Assembly()
+  const lone = a.place('motor', { x: 10, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  a.place('plate', plateAt(0, 0))
+  const mounted = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  assert.deepEqual(a.looseMotors(), []) // no wheels yet, so nothing to warn about
+  a.attachWheel(lone.id, 1)
+  a.attachWheel(mounted.id, -1)
+  assert.deepEqual(a.looseMotors().map((p) => p.id), [lone.id])
+})
+
+test('deleting a part also removes what only it held up, and wheels on deleted motors', () => {
+  const a = new Assembly()
+  const left = a.place('plate', plateAt(0, 0))!
+  const right = a.place('plate', plateAt(4, 0))!
+  const bridge = a.place('beam', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })! // rests on both plates
+  const motor = a.place('motor', { x: 0, y: 1, z: 4, w: 1, h: 2, d: 2 })! // only on the left plate
+  const wheel = a.attachWheel(motor.id, -1)!
+  assert.deepEqual(a.remove(left.id).sort(), [left.id, motor.id, wheel.id].sort())
+  assert.deepEqual(a.parts.map((p) => p.id), [right.id, bridge.id]) // the bridge still rests on the right plate
+  assert.deepEqual(a.wheels, [])
+  assert.deepEqual(a.mates, [{ kind: 'fixed', a: bridge.id, b: right.id }])
+  assert.deepEqual(a.remove(bridge.id), [bridge.id])
+})
+
+test('deleting just a wheel leaves its motor', () => {
+  const a = new Assembly()
+  const motor = a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  const wheel = a.attachWheel(motor.id, 1)!
+  assert.deepEqual(a.remove(wheel.id), [wheel.id])
+  assert.equal(a.parts.length, 1)
+  assert.ok(a.canAttachWheel(motor.id, 1)) // that shaft end is free again
+})

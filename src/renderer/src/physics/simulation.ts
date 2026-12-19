@@ -1,26 +1,35 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { PHYSICS } from './config'
-import { LAYER, STUD, partCenter } from '../parts/catalog'
-import type { Assembly } from '../parts/assembly'
+import { LAYER, STUD, WHEEL, axisVector, partCenter, wheelCenter } from '../parts/catalog'
+import { shaftAxis, type Assembly } from '../parts/assembly'
 
 await RAPIER.init()
 
-interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3 }
+/** A mesh that follows a body. offset is the mesh's spot in the body's frame; home is where it was built. */
+interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3; home: THREE.Vector3 }
 
 /** A physics run built from the assembly when Play is pressed; disposed on Stop. */
 export class Simulation {
   private world = new RAPIER.World({ x: 0, y: PHYSICS.gravity, z: 0 })
   private links: Link[] = []
+  private motors: RAPIER.RevoluteImpulseJoint[] = []
+  private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
+    this.world.timestep = PHYSICS.timestep
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(10, 0.1, 10).setTranslation(0, -0.1, 0).setFriction(PHYSICS.floorFriction)
     )
+    // Wheels can reach below the floor while building; raise everything so the lowest wheel just touches it.
+    const lowest = Math.min(0, ...assembly.wheels.map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - WHEEL.radius))
+    const lift = 0.001 - lowest
+
     // Fixed-mated parts become ONE rigid body with a collider per part, not separate bodies held by joints:
     // it can't jitter apart, and Rapier works out the combined mass and center of mass itself.
+    const bodyOf = new Map<number, RAPIER.RigidBody>()
     for (const group of assembly.groups()) {
-      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic())
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, lift, 0).setCanSleep(false))
       for (const p of group) {
         const c = partCenter(p)
         const collider = RAPIER.ColliderDesc.cuboid((p.w * STUD) / 2, (p.h * LAYER) / 2, (p.d * STUD) / 2)
@@ -29,14 +38,64 @@ export class Simulation {
           .setFriction(PHYSICS.partFriction)
           .setRestitution(PHYSICS.restitution)
         this.world.createCollider(collider, body)
-        this.links.push({ mesh: meshes.get(p.id)!, body, offset: c })
+        this.links.push({ mesh: meshes.get(p.id)!, body, offset: c, home: c })
+        bodyOf.set(p.id, body)
+      }
+    }
+
+    // Each wheel is its own body on a hinge (revolute joint) along its motor's or axle's shaft.
+    for (const w of assembly.wheels) {
+      const motor = partOf(assembly, w.motorId)
+      const c = wheelCenter(motor, w.side)
+      const axis = axisVector(shaftAxis(motor))
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x, c.y + lift, c.z).setCanSleep(false))
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis) // Rapier cylinders stand on y
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cylinder(WHEEL.width / 2, WHEEL.radius)
+          .setRotation(q)
+          .setDensity(PHYSICS.partDensity)
+          .setFriction(PHYSICS.wheelFriction)
+          .setRestitution(PHYSICS.restitution),
+        body
+      )
+      // The chassis body's origin is the world origin (raised by lift), so the build-space point c is its local anchor.
+      const joint = this.world.createImpulseJoint(
+        RAPIER.JointData.revolute(c, { x: 0, y: 0, z: 0 }, axis), bodyOf.get(motor.id)!, body, true
+      ) as RAPIER.RevoluteImpulseJoint
+      joint.setContactsEnabled(false) // a wheel never collides with the robot it's mounted on
+      joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
+      if (motor.type === 'motor') this.motors.push(joint) // axle wheels spin freely
+      this.links.push({ mesh: meshes.get(w.id)!, body, offset: new THREE.Vector3(), home: c })
+    }
+    this.setMotorPower(0)
+  }
+
+  /**
+   * Sets every motor's power, from -1 (full reverse) to 1 (full forward).
+   * Damping = stall / no-load speed gives a real DC motor's torque–speed line:
+   * full torque when stalled, falling to zero at top speed.
+   * Positive power spins clockwise seen from the shaft's +x (or +z) end, which rolls away from the default camera.
+   */
+  setMotorPower(power: number): void {
+    for (const joint of this.motors) {
+      if (power === 0) {
+        // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction.
+        joint.setMotorMaxForce(PHYSICS.motorGearFriction)
+        joint.configureMotorVelocity(0, 1)
+      } else {
+        joint.setMotorMaxForce(PHYSICS.motorStallTorque)
+        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed, PHYSICS.motorStallTorque / PHYSICS.motorNoLoadSpeed)
       }
     }
   }
 
-  // shortcut: one physics step per frame (assumes 60 fps; a 144 Hz monitor runs it 2.4x fast), add a fixed-timestep accumulator before milestone 3's drive tests.
-  step(): void {
-    this.world.step()
+  /** Advances physics by dt seconds of real time, in fixed steps so speed doesn't depend on the monitor. */
+  step(dt: number): void {
+    this.leftover += Math.min(dt, 0.1) // after a pause or a slow frame, don't try to catch up all at once
+    while (this.leftover >= PHYSICS.timestep) {
+      this.world.step()
+      this.leftover -= PHYSICS.timestep
+    }
     for (const { mesh, body, offset } of this.links) {
       const q = body.rotation()
       mesh.quaternion.set(q.x, q.y, q.z, q.w)
@@ -46,10 +105,12 @@ export class Simulation {
 
   /** Frees the physics world and puts every part back where it was built. */
   dispose(): void {
-    for (const { mesh, offset } of this.links) {
-      mesh.position.copy(offset)
+    for (const { mesh, home } of this.links) {
+      mesh.position.copy(home)
       mesh.quaternion.identity()
     }
     this.world.free()
   }
 }
+
+const partOf = (a: Assembly, id: number) => a.parts.find((p) => p.id === id)!

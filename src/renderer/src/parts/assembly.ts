@@ -2,12 +2,17 @@
 // so snapping and overlap checks are exact, with no floating-point fuzz.
 // No Three.js or Rapier here, so this file can be unit tested on its own.
 
-export type PartType = 'plate' | 'beam'
+export type PartType = 'plate' | 'beam' | 'motor' | 'axle'
 
 /** An axis-aligned block: min corner (x, y, z) and size (w, h, d), all integers. */
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
 export interface Part extends Box { id: number; type: PartType }
-export interface Mate { kind: 'fixed'; a: number; b: number }
+export interface Mate { kind: 'fixed' | 'concentric'; a: number; b: number }
+/** A wheel on one end of a motor's or axle's shaft. side is +1 or -1 along the shaft axis. */
+export interface Wheel { id: number; motorId: number; side: 1 | -1 }
+
+/** A motor's (or axle's) shaft runs across its short horizontal side, so rotating the motor turns the shaft too. */
+export const shaftAxis = (b: Box): 'x' | 'z' => (b.w <= b.d ? 'x' : 'z')
 
 const spans = (a0: number, aLen: number, b0: number, bLen: number) => a0 < b0 + bLen && b0 < a0 + aLen
 const footprintsOverlap = (a: Box, b: Box) => spans(a.x, a.w, b.x, b.w) && spans(a.z, a.d, b.z, b.d)
@@ -16,6 +21,7 @@ const overlaps = (a: Box, b: Box) => footprintsOverlap(a, b) && spans(a.y, a.h, 
 export class Assembly {
   parts: Part[] = []
   mates: Mate[] = []
+  wheels: Wheel[] = []
   private nextId = 1
 
   /** Parts whose top face touches this box's bottom face: the parts it would snap onto. */
@@ -38,11 +44,54 @@ export class Assembly {
     return part
   }
 
+  /** A wheel fits on a motor's or axle's shaft end if that end is free. */
+  canAttachWheel(motorId: number, side: 1 | -1): boolean {
+    const motor = this.parts.find((p) => p.id === motorId)
+    return (motor?.type === 'motor' || motor?.type === 'axle') && !this.wheels.some((w) => w.motorId === motorId && w.side === side)
+  }
+
+  /** Adds a wheel and a concentric mate to its motor. Returns null if that shaft end is taken. */
+  attachWheel(motorId: number, side: 1 | -1): Wheel | null {
+    if (!this.canAttachWheel(motorId, side)) return null
+    const wheel: Wheel = { id: this.nextId++, motorId, side }
+    this.wheels.push(wheel)
+    this.mates.push({ kind: 'concentric', a: wheel.id, b: motorId })
+    return wheel
+  }
+
+  /**
+   * Deletes a part or wheel. Parts left floating (nothing under them any more) go too, and so do wheels on
+   * deleted motors or axles, so the build always stays valid. Returns every id removed.
+   */
+  remove(id: number): number[] {
+    const gone = new Set([id])
+    this.parts = this.parts.filter((p) => p.id !== id)
+    for (let changed = true; changed; ) {
+      changed = false
+      for (const p of this.parts) {
+        if (p.y > 0 && this.supportsOf(p).length === 0) { gone.add(p.id); changed = true }
+      }
+      this.parts = this.parts.filter((p) => !gone.has(p.id))
+    }
+    for (const w of this.wheels) if (gone.has(w.motorId)) gone.add(w.id)
+    this.wheels = this.wheels.filter((w) => !gone.has(w.id))
+    this.mates = this.mates.filter((m) => !gone.has(m.a) && !gone.has(m.b))
+    return [...gone]
+  }
+
+  /** Motors not mounted on any structure (plate or beam). On Play they roll their own body around their wheels. */
+  looseMotors(): Part[] {
+    return this.groups()
+      .filter((g) => !g.some((p) => p.type === 'plate' || p.type === 'beam'))
+      .flat()
+      .filter((p) => p.type === 'motor' && this.wheels.some((w) => w.motorId === p.id))
+  }
+
   /** Parts joined by fixed mates, directly or through other parts. Each group moves as one rigid body. */
   groups(): Part[][] {
     const root = new Map(this.parts.map((p) => [p.id, p.id]))
     const find = (id: number): number => (root.get(id) === id ? id : find(root.get(id)!))
-    for (const m of this.mates) root.set(find(m.a), find(m.b))
+    for (const m of this.mates) if (m.kind === 'fixed') root.set(find(m.a), find(m.b))
     const out = new Map<number, Part[]>()
     for (const p of this.parts) out.set(find(p.id), [...(out.get(find(p.id)) ?? []), p])
     return [...out.values()]

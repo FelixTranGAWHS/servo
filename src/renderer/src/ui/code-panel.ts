@@ -41,6 +41,8 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     trashcan: false,
     zoom: { wheel: true, startScale: 0.8 },
   })
+  workspace.addChangeListener(Blockly.Events.disableOrphans) // blocks outside "when program starts" turn gray and don't run
+  Blockly.serialization.blocks.append({ type: 'servo_on_start', x: 24, y: 24 }, workspace) // every program starts here
   const blocksAsPython = () => pythonGenerator.workspaceToCode(workspace)
   workspace.addChangeListener(() => { if (language === 'blocks') pythonView.textContent = blocksAsPython() })
 
@@ -75,6 +77,10 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     if (runner.running) { runner.stop(); setRunning(false); log('Stopped.', 'info'); return }
     if (!assembly.parts.some((p) => p.type === 'pi')) {
       log('Add a Servo Pi first: it is the computer that runs your program.', 'error')
+      return
+    }
+    if (language === 'blocks' && !workspace.getBlocksByType('servo_on_start').some((b) => b.getInputTargetBlock('DO'))) {
+      log('Nothing to run yet: snap your blocks inside "when program starts" (Start category).', 'error')
       return
     }
     const code = language === 'blocks' ? javascriptGenerator.workspaceToCode(workspace) : jsEditor.value

@@ -17,6 +17,16 @@ export function defineServoBlocks(motors: () => Part[]): void {
   }
 
   Blockly.common.defineBlocks({
+    // Like Scratch's green flag: a program is the blocks under this hat. Loose blocks don't run (they turn gray).
+    servo_on_start: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('when program starts')
+        this.appendStatementInput('DO')
+        this.hat = 'cap' // the rounded "hat" top that says: programs start here
+        this.setColour(20)
+        this.setTooltip('Press Run and the blocks inside run from top to bottom.')
+      },
+    },
     servo_motor_run: {
       init(this: Blockly.Block) {
         this.appendDummyInput()
@@ -95,6 +105,10 @@ export function defineServoBlocks(motors: () => Part[]): void {
       if (!js) defs(gen)['import_sleep'] = 'from time import sleep'
       return js ? `await sleep(${Number(block.getFieldValue('SECONDS'))});\n` : `sleep(${Number(block.getFieldValue('SECONDS'))})\n`
     }
+    gen.forBlock.servo_on_start = (block: Blockly.Block) => {
+      const first = block.getInputTargetBlock('DO')
+      return first ? (gen.blockToCode(first) as string) : '' // the inside, not indented: it's the program's top level
+    }
     gen.forBlock.servo_forever = (block: Blockly.Block) => {
       const body = gen.statementToCode(block, 'DO') || (js ? '' : gen.INDENT + 'pass\n')
       // The tiny sleep lets Stop and other messages through even if the loop has no wait block.
@@ -109,6 +123,9 @@ export function defineServoBlocks(motors: () => Part[]): void {
 export const TOOLBOX = {
   kind: 'categoryToolbox',
   contents: [
+    { kind: 'category', name: 'Start', colour: '20', contents: [
+      { kind: 'block', type: 'servo_on_start' },
+    ] },
     { kind: 'category', name: 'Motors', colour: '45', contents: [
       { kind: 'block', type: 'servo_motor_run' },
       { kind: 'block', type: 'servo_motor_stop' },

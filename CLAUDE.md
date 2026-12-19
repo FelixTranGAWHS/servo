@@ -23,20 +23,27 @@ Servo is a beginner-friendly **virtual robotics lab**. Students build robots fro
 
 Keep the stack as listed. Don't add frameworks (React and so on) unless asked.
 
+### Keep a lighter version possible
+A lighter build may come later (a browser version, or a slimmer desktop shell for weaker computers). To keep that cheap:
+- Only `src/main/` may use Electron or Node. Everything in `src/renderer/` (parts, physics, coding, UI) must be plain browser code.
+- Desktop-only features (file save/load, the second window) go through one small platform file in the renderer, so a lighter build can swap in browser versions (download/upload, docked panels).
+- Settings that cost performance (pixel ratio, antialiasing, shadows, physics substeps) live in one place so they can be turned down.
+
 ## Core concepts
 
 ### Parts
 Every part has a mesh, mass, center of mass, collider, and connection points. Part categories:
 - **Structure:** chassis plates, beams, brackets (stud grid, LEGO-like)
-- **Controller:** a Pi-like board with numbered GPIO pins
-- **Actuators:** DC motors (with torque limit), servos, wheels
+- **Controller:** student picks a board: Raspberry Pi-like, Arduino-like, or a generic board, each with numbered pins. All are coded in Python or blocks.
+- **Electronics:** breadboard, voltage regulator (buck converter with a voltage display), OLED screen. These mount onto stud plates like in a real LEGO + Pi robot.
+- **Actuators:** DC motors (with torque limit, e.g. yellow TT gear motor), servos, wheels, robot arms
 - **Sensors:** distance, color, button, sound, camera (later)
 - **Power:** battery packs (voltage + capacity), solar panel, wind turbine (later)
 - **Output:** LED, buzzer
 
 ### Mates (connections)
 Use SolidWorks-style names, since students already know SolidWorks:
-- **Fixed / coincident:** rigid snap on the stud grid
+- **Fixed / coincident:** rigid snap on the stud grid, on any face (plates can stand upright, like a vertical baseplate holding the electronics)
 - **Hinge / revolute:** rotates on one axis (motor shafts, arms)
 - **Concentric:** wheel on axle
 Show a ghost preview where a part will snap. Mates become Rapier joints when simulation runs.

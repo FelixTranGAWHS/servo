@@ -1,43 +1,71 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import RAPIER from '@dimforge/rapier3d-compat'
+import { Assembly, type PartType } from './parts/assembly'
+import { Simulation } from './physics/simulation'
+import { BuildTool } from './ui/build-tool'
 
-await RAPIER.init()
+// Settings that cost performance, in one place so a lighter build can turn them down.
+const GRAPHICS = { antialias: true, maxPixelRatio: 2 }
 
-const renderer = new THREE.WebGLRenderer({ antialias: true })
-renderer.setPixelRatio(devicePixelRatio)
+const renderer = new THREE.WebGLRenderer({ antialias: GRAPHICS.antialias })
+renderer.setPixelRatio(Math.min(devicePixelRatio, GRAPHICS.maxPixelRatio))
 renderer.setSize(innerWidth, innerHeight)
 document.body.appendChild(renderer.domElement)
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(0x20232a)
+const BACKGROUND = 0xffffff
+scene.background = new THREE.Color(BACKGROUND)
 scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5))
 const sun = new THREE.DirectionalLight(0xffffff, 2)
 sun.position.set(5, 10, 5)
 scene.add(sun)
 
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100)
-camera.position.set(6, 5, 8)
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 50)
+camera.position.set(0.5, 0.45, 0.6)
 const controls = new OrbitControls(camera, renderer.domElement)
-controls.target.set(0, 0.5, 0)
 controls.update()
 
-const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
-
-// Floor: 20x20 plane, collider is a thin static cuboid with its top at y=0.
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: 0x556677 }))
+// Floor is unlit and the same white as the background, so it reads as a clean, endless slate.
+// It still exists so the build tool can click on it.
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ color: BACKGROUND }))
 floor.rotation.x = -Math.PI / 2
 scene.add(floor)
-scene.add(new THREE.GridHelper(20, 20, 0x888888, 0x666666))
-world.createCollider(RAPIER.ColliderDesc.cuboid(10, 0.1, 10).setTranslation(0, -0.1, 0))
+const studGrid = new THREE.GridHelper(2, 50, 0xe4e7eb, 0xe4e7eb) // 2 m / 50 = one cell per stud
+const majorGrid = new THREE.GridHelper(2, 5, 0xc3c8cf, 0xc3c8cf) // a darker line every 10 studs
+studGrid.position.y = 0.0005 // just above the floor so it doesn't flicker
+majorGrid.position.y = 0.0006
+scene.add(studGrid, majorGrid)
 
-// Falling box, 1x1x1, dropped from 5m with a slight tilt so the landing is visible.
-const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xff8833 }))
-scene.add(box)
-const boxBody = world.createRigidBody(
-  RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 5, 0).setRotation({ x: 0.2, y: 0, z: 0.1, w: 0.97 })
+const assembly = new Assembly()
+const meshes = new Map<number, THREE.Mesh>()
+const status = document.getElementById('status')!
+const showStatus = () => (status.textContent = `Parts: ${assembly.parts.length} · Mates: ${assembly.mates.length}`)
+const tool = new BuildTool(scene, camera, renderer.domElement, floor, assembly, meshes, showStatus)
+showStatus()
+
+const partButtons = document.querySelectorAll<HTMLButtonElement>('[data-part]')
+partButtons.forEach((b) =>
+  b.addEventListener('click', () => {
+    tool.setType(b.dataset.part as PartType)
+    partButtons.forEach((o) => o.classList.toggle('active', o === b))
+  })
 )
-world.createCollider(RAPIER.ColliderDesc.cuboid(0.5, 0.5, 0.5), boxBody)
+
+let sim: Simulation | null = null
+const playButton = document.getElementById('play')!
+function togglePlay(): void {
+  if (sim) { sim.dispose(); sim = null } else sim = new Simulation(assembly, meshes)
+  tool.setEnabled(!sim)
+  playButton.textContent = sim ? '■ Stop (Space)' : '▶ Play (Space)'
+}
+playButton.addEventListener('click', togglePlay)
+document.getElementById('rotate')!.addEventListener('click', () => tool.rotate())
+// Unfocus buttons after a click, so Space doesn't also "press" the last clicked button.
+document.getElementById('toolbar')!.addEventListener('click', () => (document.activeElement as HTMLElement).blur())
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space') togglePlay()
+  if (e.code === 'KeyR') tool.rotate()
+})
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight
@@ -45,11 +73,8 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight)
 })
 
-// shortcut: one physics step per frame (assumes ~60fps), use a fixed-timestep accumulator when timing matters.
 renderer.setAnimationLoop(() => {
-  world.step()
-  box.position.copy(boxBody.translation())
-  box.quaternion.copy(boxBody.rotation())
+  sim?.step()
   controls.update()
   renderer.render(scene, camera)
 })

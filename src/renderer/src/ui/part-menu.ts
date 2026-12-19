@@ -28,8 +28,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
           ...(count === 1 ? [['Properties', () => showProperties(id)] as [string, () => void]] : []),
           ['Hide', () => { edit.hide(); refresh() }],
           ['Copy', edit.copy],
-          ['Cut', () => { edit.cut(); refresh() }],
-          ['Delete', () => { edit.remove(); refresh() }],
+          ['Cut', () => edit.cut().then(refresh)],
+          ['Delete', () => edit.remove().then(refresh)],
         ]
     if (items.length === 0) return // nothing to offer on empty space
     menu.replaceChildren(

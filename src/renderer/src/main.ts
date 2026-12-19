@@ -12,9 +12,12 @@ import { createBuildTree } from './ui/build-tree'
 import { setupPortHover } from './ui/port-hover'
 import { Cables } from './electricity/cables'
 import { setupFlyKeys } from './ui/fly-keys'
+import { createMotorLabels } from './ui/motor-labels'
+import { GLOW, Glow } from './ui/glow'
 import type { Part } from './parts/assembly'
 import { History } from './parts/history'
 import { createEditActions } from './ui/edit-actions'
+import { confirmDelete } from './ui/confirm-delete'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -22,6 +25,7 @@ const view = createScene(viewport)
 const assembly = new Assembly()
 const meshes = new Map<number, THREE.Object3D>()
 const runner = new ProgramRunner()
+const labels = createMotorLabels(assembly, meshes) // name tags over the motors, shown with the code panel
 const history = new History(assembly) // for Ctrl+Z
 
 const status = document.getElementById('status')!
@@ -29,11 +33,15 @@ const changed = () => {
   const count = assembly.parts.length + assembly.wheels.length
   status.textContent = `${count} part${count === 1 ? '' : 's'} · ${assembly.mates.length} mate${assembly.mates.length === 1 ? '' : 's'}`
   tree?.refresh()
+  labels.sync()
   history.record()
 }
 const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
 const edit = createEditActions(tool, assembly, history, (t, clicked) => pickTool(t, clicked))
-const menu = setupPartMenu(tool, assembly, edit, () => history.record())
+tool.confirmDelete = (ids) => confirmDelete(assembly, ids)
+/** A wire moved: it can change where a motor sits in the tree (wired motors sit under the Servo Pi). */
+const rewired = () => { history.record(); menu.refresh(); tree.refresh() }
+const menu = setupPartMenu(tool, assembly, edit, rewired)
 const tree = createBuildTree(document.getElementById('build-tree')!, assembly, tool, { open: menu.showProperties })
 changed()
 
@@ -62,6 +70,7 @@ function togglePlay(): void {
     sim = new Simulation(assembly, meshes)
   }
   tool.setEnabled(!sim)
+  codeGlow.clear() // glow shells don't follow moving parts
   document.getElementById('hint')!.hidden = !sim || assembly.looseMotors().length === 0
   playButton.classList.toggle('running', !!sim)
   playButton.querySelector('.icon')!.textContent = sim ? '■' : '▶'
@@ -81,11 +90,14 @@ document.getElementById('toggle-code')!.addEventListener('click', (e) => {
 })
 // Unfocus buttons after a click, so Space doesn't also "press" the last clicked button.
 addEventListener('click', (e) => { if ((e.target as Element).closest?.('#topbar, #sidebar')) (document.activeElement as HTMLElement).blur() })
-const workspace = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay() })
+const codeGlow = new Glow(view.scene)
+const workspace = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay() },
+  (ids) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected)) // no glow shells while parts move
+const codePanel = document.getElementById('code-panel')!
 
 addEventListener('keydown', (e) => {
   // Typing code (or in a menu) must not start the physics or rotate a part.
-  if ((e.target as Element).closest?.('#code-panel, #properties, input, textarea, select')) return
+  if ((e.target as Element).closest?.('#code-panel, #properties, dialog, input, textarea, select')) return
   if (e.code === 'F5') { e.preventDefault(); togglePlay() } // Space flies the camera up (see fly-keys.ts)
   if (e.code === 'KeyR') rotate()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
@@ -93,18 +105,19 @@ addEventListener('keydown', (e) => {
   if (ctrl && e.code === 'KeyZ') { undo(); return }
   if (sim) return // copy, paste and delete are for building, not while the robot runs
   if (ctrl && e.code === 'KeyC') edit.copy()
-  if (ctrl && e.code === 'KeyX') { edit.cut(); menu.refresh() }
+  if (ctrl && e.code === 'KeyX') edit.cut().then(menu.refresh)
   if (ctrl && e.code === 'KeyV') edit.paste()
   if (ctrl) return
   if (e.code === 'Delete' || e.code === 'Backspace') {
-    if (tool.selected.size) { edit.remove(); menu.refresh() } else pickTool('delete', false)
+    if (tool.selected.size) edit.remove().then(menu.refresh)
+    else pickTool('delete', false)
   }
   if (e.code === 'Escape') { pickTool('select', false); tool.select([]) }
 })
 
 const cables = new Cables(view.scene, assembly, meshes)
 const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, assembly, meshes, cables,
-  () => !sim && tool.tool === 'select', () => { history.record(); menu.refresh() })
+  () => !sim && tool.tool === 'select', rewired)
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
@@ -125,6 +138,7 @@ const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
   fly(dt)
+  labels.setVisible(!codePanel.hidden)
   sim?.setMotorPowers(powerOf)
   sim?.step(dt)
   cables.update(powerOf)

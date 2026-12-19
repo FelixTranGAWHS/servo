@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly'
 import { javascriptGenerator } from 'blockly/javascript'
 import { pythonGenerator } from 'blockly/python'
-import { TOOLBOX, defineServoBlocks } from '../coding/blocks'
+import { TOOLBOX, defineServoBlocks, motorIdsOf } from '../coding/blocks'
 import type { ProgramRunner } from '../coding/runner'
 import type { Assembly } from '../parts/assembly'
 
@@ -20,7 +20,7 @@ print('done!')
  * The code panel docked on the right: write the Servo Pi's program as blocks or JavaScript
  * (Python and C++ come next), then Run it. Running also starts the physics, so the robot moves.
  */
-export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startPhysics: () => void): Blockly.WorkspaceSvg {
+export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startPhysics: () => void, highlight: (motorIds: number[]) => void): Blockly.WorkspaceSvg {
   const panel = document.getElementById('code-panel')!
   const output = document.getElementById('code-output')!
   const pythonView = document.getElementById('python-view')!
@@ -31,6 +31,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   document.getElementById('toggle-code')!.addEventListener('click', () => {
     panel.hidden = !panel.hidden
     if (!panel.hidden) Blockly.svgResize(workspace) // Blockly measures its box, which is 0×0 while hidden
+    else highlight([])
   })
 
   defineServoBlocks(() => assembly.parts.filter((p) => p.type === 'motor'))
@@ -43,6 +44,23 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   })
   workspace.addChangeListener(Blockly.Events.disableOrphans) // blocks outside "when program starts" turn gray and don't run
   Blockly.serialization.blocks.append({ type: 'servo_on_start', x: 24, y: 24 }, workspace) // every program starts here
+  // Which motor is which: the motor a block picks lights up in the 3D view while that block is selected, when its
+  // dropdown changes, and while you hover an option in the open dropdown.
+  const motorsList = () => assembly.parts.filter((p) => p.type === 'motor')
+  const light = (value: string | null) => highlight(value ? motorIdsOf(value, motorsList).map(Number).filter((n) => !isNaN(n)) : [])
+  const selectedValue = () => (Blockly.getSelected() as Blockly.Block | null)?.getField?.('MOTOR')?.getValue() as string | null ?? null
+  workspace.addChangeListener((e) => {
+    if (e.type === Blockly.Events.SELECTED) light(selectedValue())
+    if (e.type === Blockly.Events.BLOCK_CHANGE && (e as Blockly.Events.BlockChange).name === 'MOTOR') light((e as Blockly.Events.BlockChange).newValue as string)
+  })
+  addEventListener('pointerover', (e) => {
+    const item = (e.target as Element).closest?.('.blocklyDropDownDiv .blocklyMenuItem')
+    if (!item) return
+    const text = item.textContent ?? ''
+    light(text === 'All motors' ? 'all' : (text.match(/#(\d+)/)?.[1] ?? null))
+  })
+  addEventListener('pointerout', (e) => { if ((e.target as Element).closest?.('.blocklyDropDownDiv .blocklyMenuItem')) light(selectedValue()) })
+
   const blocksAsPython = () => pythonGenerator.workspaceToCode(workspace)
   workspace.addChangeListener(() => { if (language === 'blocks') pythonView.textContent = blocksAsPython() })
 
@@ -89,6 +107,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     setRunning(true)
     log('Running…', 'info')
     for (const m of assembly.parts) {
+      if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) log(`TT Motor #${m.id} doesn't turn any wheel, so it can't move the robot. Put a Wheel on the end of its white shaft, or line an Axle up end-to-end with the shaft (a wheel on that axle then turns too).`, 'error')
       if (m.type === 'motor' && !assembly.isPlugged(m)) log(`TT Motor #${m.id} has an unplugged wire, so it won't move. Click the loose plug to pick it up, then click where it goes.`, 'error')
     }
     runner.run(code, {

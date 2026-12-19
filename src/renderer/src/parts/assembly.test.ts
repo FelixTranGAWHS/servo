@@ -187,3 +187,45 @@ test('copy and paste: the copy lands where asked, with its wheels and its own pi
   assert.ok(a.wheels.some((w) => w.motorId === m2.id && w.side === -1))
   assert.equal(a.copy([]), null)
 })
+
+test('build tree: the Servo Pi is on top, wired motors under it, wheels under their motor, the rest under what holds it', () => {
+  const a = new Assembly()
+  const plate = a.place('plate', plateAt(0, 0))!
+  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const wheel = a.attachWheel(motor.id, -1)!
+  const caster = a.place('caster', { x: 2, y: 1, z: 5, w: 1, h: 1, d: 1 })!
+  assert.equal(a.parentOf(motor.id), plate.id) // no Pi yet: the motor sits under its plate
+  const pi = a.place('pi', { x: 1, y: 1, z: 0, w: 3, h: 2, d: 2 })!
+  assert.equal(a.parentOf(pi.id), null)
+  assert.equal(a.parentOf(motor.id), pi.id)
+  assert.equal(a.parentOf(wheel.id), motor.id)
+  assert.equal(a.parentOf(caster.id), plate.id)
+  assert.equal(a.parentOf(plate.id), null)
+  a.unplugWire(motor, 'forward'); a.unplugWire(motor, 'backward')
+  assert.equal(a.parentOf(motor.id), plate.id) // unplugged from the Pi: back under its plate
+})
+
+test('removalOf lists what a delete would take along, without deleting anything', () => {
+  const a = new Assembly()
+  const plate = a.place('plate', plateAt(0, 0))!
+  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const wheel = a.attachWheel(motor.id, -1)!
+  assert.deepEqual(a.removalOf([plate.id]).sort(), [plate.id, motor.id, wheel.id].sort())
+  assert.deepEqual(a.removalOf([wheel.id]), [wheel.id])
+  assert.equal(a.parts.length, 2) // nothing was actually deleted
+})
+
+test('an axle lined up end-to-end with a motor shaft is driven by it, also through a second axle; an offset one is not', () => {
+  const a = new Assembly()
+  a.place('plate', { x: 0, y: 0, z: 0, w: 8, h: 1, d: 6 })
+  const motor = a.place('motor', { x: 2, y: 1, z: 0, w: 1, h: 2, d: 2 })! // shaft along x
+  const axle = a.place('axle', { x: 3, y: 1, z: 0, w: 1, h: 2, d: 2 })! // right next to it, same line
+  const axle2 = a.place('axle', { x: 4, y: 1, z: 0, w: 1, h: 2, d: 2 })! // and one more after that
+  const offset = a.place('axle', { x: 1, y: 1, z: 1, w: 1, h: 2, d: 2 })! // touching, but one stud off the line
+  const apart = a.place('axle', { x: 6, y: 1, z: 0, w: 1, h: 2, d: 2 })! // on the line but with a gap
+  assert.equal(a.driverOf(axle.id)?.id, motor.id)
+  assert.equal(a.driverOf(axle2.id)?.id, motor.id)
+  assert.equal(a.driverOf(offset.id), null)
+  assert.equal(a.driverOf(apart.id), null)
+  assert.equal(a.parentOf(axle.id), motor.id) // the build tree hangs a driven axle off its motor
+})

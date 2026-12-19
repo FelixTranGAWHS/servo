@@ -35,6 +35,8 @@ export class BuildTool {
   hoverTaken: () => boolean = () => false
   /** Gets every left click first; return true to say it was handled (e.g. picking up a wire). */
   onClick: (e: PointerEvent) => boolean = () => false
+  /** Asked before the Delete tool deletes; resolve false to cancel (e.g. the student said no to deleting what's mounted on it). */
+  confirmDelete: (ids: number[]) => Promise<boolean> = async () => true
   /** Left click on a part with the Select tool. */
   onSelect: (id: number) => void = () => {}
 
@@ -239,7 +241,8 @@ export class BuildTool {
       return
     }
     if (this.deleteTarget !== null) {
-      this.deletePart(this.deleteTarget)
+      const id = this.deleteTarget
+      this.confirmDelete([id]).then((ok) => { if (ok && this.meshes.has(id)) this.deletePart(id) })
     } else if (this.pasteTarget && this.pasteClip) {
       // Stays in Paste, so you can place more copies; Esc or Select stops.
       const ids = this.assembly.paste(this.pasteClip, this.pasteTarget.x, this.pasteTarget.y, this.pasteTarget.z)

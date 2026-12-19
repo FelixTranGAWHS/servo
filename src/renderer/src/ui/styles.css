@@ -79,7 +79,15 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 .tree-empty { padding: 8px 6px; color: var(--ink-faint); font-size: 12.5px; }
 .tree-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
 .tree-row:hover { background: var(--bg); }
-.tree-row.child { padding-left: 26px; }
+.tree-row { gap: 6px; padding: 4px 6px 4px 2px; }
+/* Children hang off a guide line, like a file tree: each row gets a short tick from the line. */
+.tree-children { margin-left: 11px; padding-left: 8px; border-left: 1px solid var(--line); }
+.tree-children > .tree-node > .tree-row { position: relative; }
+.tree-children > .tree-node > .tree-row::before { content: ''; position: absolute; left: -8px; top: 50%; width: 7px; border-top: 1px solid var(--line); }
+.tree-row .fold { width: 15px; height: 15px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink-soft); font: 700 11px/1 var(--mono); cursor: pointer; }
+.tree-row .fold:disabled { visibility: hidden; }
+.tree-row .tree-detail { color: var(--ink-faint); font-size: 11.5px; }
+.tree-row .tree-detail.warn { color: #d63c41; }
 .tree-row .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .tree-row .tree-name { flex: 1; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree-row.hidden-part .tree-name { color: var(--ink-faint); text-decoration: line-through; }
@@ -135,3 +143,14 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 #code-output { height: 140px; overflow: auto; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--bg); }
 #code-output .info { color: var(--ink-faint); }
 #code-output .error { color: #d63c41; }
+
+/* "Delete these too?" dialog */
+dialog.confirm { max-width: 380px; padding: 18px 20px; border: 0; border-radius: 16px; box-shadow: 0 18px 48px rgba(31, 38, 51, 0.25); color: var(--ink); }
+dialog.confirm::backdrop { background: rgba(31, 38, 51, 0.25); }
+dialog.confirm h3 { margin: 0 0 8px; font-size: 17px; }
+dialog.confirm p { margin: 6px 0; font-size: 13.5px; }
+dialog.confirm ul { margin: 4px 0 8px; padding-left: 20px; max-height: 160px; overflow: auto; font-size: 13.5px; }
+dialog.confirm .hint { color: var(--ink-faint); font-size: 12.5px; }
+.confirm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.confirm-buttons button { padding: 7px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-weight: 700; cursor: pointer; }
+.confirm-buttons button.danger { border-color: var(--red); background: var(--red); color: #fff; }

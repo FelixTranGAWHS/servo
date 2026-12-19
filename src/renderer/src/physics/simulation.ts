@@ -90,7 +90,10 @@ export class Simulation {
       ) as RAPIER.RevoluteImpulseJoint
       joint.setContactsEnabled(false) // a wheel never collides with the robot it's mounted on
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
-      if (motor.type === 'motor') this.motors.push({ joint, motor })
+      // A wheel on a motor is driven by it; so is a wheel on an axle coupled to a motor's shaft (see Assembly.driverOf).
+      // shortcut: each driven wheel gets the motor's full torque, so a motor driving 3 wheels is 3× too strong; split it when tuning to the real robot.
+      const driver = motor.type === 'motor' ? motor : assembly.driverOf(motor.id)
+      if (driver) this.motors.push({ joint, motor: driver })
       else {
         // Axle wheels spin freely, but a real bearing has a little friction: without it a bump rolls the robot forever.
         joint.setMotorMaxForce(PHYSICS.axleFriction)

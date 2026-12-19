@@ -11,7 +11,7 @@ const SPEED = 1.2 // in camera-distances per second: zoomed in moves slowly for 
 export function setupFlyKeys(camera: THREE.Camera, controls: OrbitControls): (dt: number) => void {
   const held = new Set<string>()
   // Typing code or a number must not move the camera.
-  const typing = (e: KeyboardEvent) => !!(e.target as Element).closest?.('#code-panel, #properties, input, textarea, select')
+  const typing = (e: KeyboardEvent) => !!(e.target as Element).closest?.('#code-panel, #properties, dialog, input, textarea, select')
   addEventListener('keydown', (e) => { if (KEYS.includes(e.code) && !typing(e)) { held.add(e.code); if (e.code === 'Space') e.preventDefault() } })
   addEventListener('keyup', (e) => held.delete(e.code))
   addEventListener('blur', () => held.clear()) // keys let go in another window would otherwise stay "held"

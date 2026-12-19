@@ -12,7 +12,7 @@ export function defineServoBlocks(motors: () => Part[]): void {
   const motorOptions = (): [string, string][] => {
     const list = motors()
     return list.length
-      ? list.map((m) => [`${CATALOG.motor.name} #${m.id} (pins ${m.pins!.forward}/${m.pins!.backward})`, String(m.id)])
+      ? [...list.map((m): [string, string] => [`${CATALOG.motor.name} #${m.id} (pins ${m.pins!.forward}/${m.pins!.backward})`, String(m.id)]), ['All motors', 'all']]
       : [['(add a motor first)', 'none']]
   }
 
@@ -74,9 +74,11 @@ export function defineServoBlocks(motors: () => Part[]): void {
   // Lines placed once at the top of the program (imports, motor setup). Blockly keeps this list internal, so reach it via a cast.
   const defs = (gen: object) => (gen as unknown as { definitions_: Record<string, string> }).definitions_
 
+  /** Variable names of the motors a block's dropdown picks (one, or every motor for "All motors"), each declared once at the top. */
+  const motorVars = (block: Blockly.Block, gen: typeof javascriptGenerator | typeof pythonGenerator): string[] =>
+    motorIdsOf(block.getFieldValue('MOTOR'), motors).flatMap((id) => motorVar(id, gen) ?? [])
   /** Variable name for a motor, declared once at the top of the program. */
-  const motorVar = (block: Blockly.Block, gen: typeof javascriptGenerator | typeof pythonGenerator): string | null => {
-    const id = block.getFieldValue('MOTOR')
+  const motorVar = (id: string, gen: typeof javascriptGenerator | typeof pythonGenerator): string | null => {
     const motor = motors().find((m) => String(m.id) === id)
     if (!motor?.pins) return null
     const name = `motor_${motor.id}`
@@ -92,14 +94,14 @@ export function defineServoBlocks(motors: () => Part[]): void {
   for (const gen of [javascriptGenerator, pythonGenerator] as const) {
     const js = gen === javascriptGenerator
     gen.forBlock.servo_motor_run = (block: Blockly.Block) => {
-      const name = motorVar(block, gen)
-      if (!name) return missing(gen)
+      const names = motorVars(block, gen)
+      if (!names.length) return missing(gen)
       const speed = Number(block.getFieldValue('SPEED')) / 100
-      return `${name}.${block.getFieldValue('DIR')}(${speed})${js ? ';' : ''}\n`
+      return names.map((name) => `${name}.${block.getFieldValue('DIR')}(${speed})${js ? ';' : ''}\n`).join('')
     }
     gen.forBlock.servo_motor_stop = (block: Blockly.Block) => {
-      const name = motorVar(block, gen)
-      return name ? `${name}.stop()${js ? ';' : ''}\n` : missing(gen)
+      const names = motorVars(block, gen)
+      return names.length ? names.map((name) => `${name}.stop()${js ? ';' : ''}\n`).join('') : missing(gen)
     }
     gen.forBlock.servo_wait = (block: Blockly.Block) => {
       if (!js) defs(gen)['import_sleep'] = 'from time import sleep'
@@ -117,6 +119,11 @@ export function defineServoBlocks(motors: () => Part[]): void {
   }
   // Blockly's "print" block normally shows a browser alert; ours writes to the program output instead.
   javascriptGenerator.forBlock.text_print = (block) => `print(${javascriptGenerator.valueToCode(block, 'TEXT', JsOrder.NONE) || "''"});\n`
+}
+
+/** The motor ids a motor dropdown value stands for: one motor, or all of them for "all". */
+export function motorIdsOf(value: string, motors: () => Part[]): string[] {
+  return value === 'all' ? motors().map((m) => String(m.id)) : [value]
 }
 
 /** The block palette, grouped into categories like Scratch. */

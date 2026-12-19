@@ -7,32 +7,59 @@ export interface TreeActions {
 }
 
 /**
- * The build tree, like SolidWorks' FeatureManager: every part in the build, with its wheels under it.
- * Click a row for Properties, right-click for the part menu, the eye to hide or show it. Hovering a row lights up the part.
+ * The build tree, like SolidWorks' FeatureManager: a hierarchy with the Servo Pi on top, the motors wired to it under it,
+ * wheels under their motor, and every other part under the part it's mounted on (see Assembly.parentOf).
+ * ⊟/⊞ folds a branch. Click a row for Properties, right-click for the part menu, the eye to hide or show it.
+ * Hovering a row lights up the part.
  */
 export function createBuildTree(container: HTMLElement, assembly: Assembly, tool: BuildTool, actions: TreeActions) {
+  const folded = new Set<number>() // branches the student closed; kept across refreshes
+
   const refresh = () => {
     if (assembly.parts.length === 0) {
       container.replaceChildren(Object.assign(document.createElement('div'), { className: 'tree-empty', textContent: 'Nothing built yet. Pick a part above, then click the floor.' }))
       return
     }
     const hidden = new Set(tool.hiddenIds())
-    const rows: HTMLElement[] = []
-    for (const part of assembly.parts) {
-      rows.push(row(part.id, `${CATALOG[part.type].name} #${part.id}`, CATALOG[part.type].color, false, hidden.has(part.id)))
-      for (const w of assembly.wheels.filter((w) => w.motorId === part.id)) rows.push(row(w.id, `Wheel #${w.id}`, 0x202224, true, hidden.has(w.id)))
+    const kids = new Map<number | null, number[]>()
+    const ids = [...assembly.parts.map((p) => p.id), ...assembly.wheels.map((w) => w.id)]
+    for (const id of ids) {
+      const parent = assembly.parentOf(id)
+      kids.set(parent, [...(kids.get(parent) ?? []), id])
     }
-    container.replaceChildren(...rows)
+    const isPi = (id: number) => assembly.parts.find((p) => p.id === id)?.type === 'pi'
+    const roots = (kids.get(null) ?? []).sort((a, b) => Number(isPi(b)) - Number(isPi(a)) || a - b) // the Pi first
+
+    const node = (id: number): HTMLElement => {
+      const children = kids.get(id) ?? []
+      const el = Object.assign(document.createElement('div'), { className: 'tree-node' })
+      el.append(row(id, children.length > 0, hidden.has(id)))
+      if (children.length && !folded.has(id)) {
+        el.append(Object.assign(document.createElement('div'), { className: 'tree-children' }))
+        el.lastElementChild!.append(...children.map(node))
+      }
+      return el
+    }
+    container.replaceChildren(...roots.map(node))
   }
 
-  function row(id: number, name: string, color: number, child: boolean, isHidden: boolean): HTMLElement {
+  function row(id: number, hasChildren: boolean, isHidden: boolean): HTMLElement {
+    const part = assembly.parts.find((p) => p.id === id)
     const el = document.createElement('div')
-    el.className = `tree-row${child ? ' child' : ''}${isHidden ? ' hidden-part' : ''}`
+    el.className = `tree-row${isHidden ? ' hidden-part' : ''}`
+    const fold = Object.assign(document.createElement('button'), { className: 'fold', textContent: hasChildren ? (folded.has(id) ? '+' : '−') : '', title: folded.has(id) ? 'Show the parts under it' : 'Fold away the parts under it' })
+    if (hasChildren) fold.addEventListener('click', (e) => { e.stopPropagation(); if (!folded.delete(id)) folded.add(id); refresh() })
+    else fold.disabled = true
     const dot = Object.assign(document.createElement('span'), { className: 'dot' })
-    dot.style.background = `#${color.toString(16).padStart(6, '0')}`
+    dot.style.background = `#${(part ? CATALOG[part.type].color : 0x202224).toString(16).padStart(6, '0')}`
+    const name = Object.assign(document.createElement('span'), { className: 'tree-name', textContent: `${part ? CATALOG[part.type].name : 'Wheel'} #${id}` })
+    if (part?.type === 'motor' && part.pins) {
+      const wired = assembly.isPlugged(part)
+      name.append(Object.assign(document.createElement('span'), { className: `tree-detail${wired ? '' : ' warn'}`, textContent: wired ? ` GPIO ${part.pins.forward}/${part.pins.backward}` : ' unplugged' }))
+    }
     const eye = Object.assign(document.createElement('button'), { className: 'eye', innerHTML: isHidden ? EYE_OFF : EYE, title: isHidden ? 'Show' : 'Hide' })
     eye.addEventListener('click', (e) => { e.stopPropagation(); tool.setHidden(id, !isHidden); refresh() })
-    el.append(dot, Object.assign(document.createElement('span'), { className: 'tree-name', textContent: name }), eye)
+    el.append(fold, dot, name, eye)
     el.addEventListener('click', () => actions.open(id))
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); tool.onContextMenu(id, e.clientX, e.clientY) })
     el.addEventListener('pointerenter', () => tool.glowPart(id))

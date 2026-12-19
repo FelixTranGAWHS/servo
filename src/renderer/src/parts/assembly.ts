@@ -37,6 +37,14 @@ export const shaftAxis = (b: Box): 'x' | 'z' => (b.w <= b.d ? 'x' : 'z')
 const spans = (a0: number, aLen: number, b0: number, bLen: number) => a0 < b0 + bLen && b0 < a0 + aLen
 const footprintsOverlap = (a: Box, b: Box) => spans(a.x, a.w, b.x, b.w) && spans(a.z, a.d, b.z, b.d)
 const overlaps = (a: Box, b: Box) => footprintsOverlap(a, b) && spans(a.y, a.h, b.y, b.h)
+/** Two shafts (motor or axle) on one line with their boxes touching end to end: one spins the other. */
+function shaftsMeet(a: Box, b: Box): boolean {
+  const axis = shaftAxis(a)
+  if (shaftAxis(b) !== axis || 2 * a.y + a.h !== 2 * b.y + b.h) return false // shafts sit at mid-height: same height
+  return axis === 'x'
+    ? 2 * a.z + a.d === 2 * b.z + b.d && (a.x + a.w === b.x || b.x + b.w === a.x)
+    : 2 * a.x + a.w === 2 * b.x + b.w && (a.z + a.d === b.z || b.z + b.d === a.z)
+}
 
 /** Everything in a build, as plain data: for undo (and later, save files). */
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
@@ -88,6 +96,57 @@ export class Assembly {
     }
     const wheels = clip.wheels.map((w) => this.attachWheel(placed[w.part].id, w.side)!.id)
     return [...placed.map((p) => p.id), ...wheels]
+  }
+
+  /**
+   * Parent in the build tree, or null for a top-level part. The Servo Pi is the brain, so it's always on top; a motor
+   * wired to it sits under it; a wheel sits under its motor or axle; anything else sits under the part it's mounted on.
+   */
+  parentOf(id: number): number | null {
+    const wheel = this.wheels.find((w) => w.id === id)
+    if (wheel) return wheel.motorId
+    const part = this.parts.find((p) => p.id === id)
+    if (!part || part.type === 'pi') return null
+    const pi = this.parts.find((p) => p.type === 'pi')
+    if (pi && part.type === 'motor' && (['forward', 'backward'] as const).some((e) => this.piEndIn(part, e))) return pi.id
+    if (part.type === 'axle') { const motor = this.driverOf(part.id); if (motor) return motor.id } // a driven axle hangs off its motor
+    return this.supportsOf(part)[0]?.id ?? null // support is always lower down, so this never loops
+  }
+
+  /**
+   * The motor that turns this axle, or null if it spins freely. An axle is driven when its rod lines up end-to-end with a
+   * motor's shaft (same direction, same height and line, boxes touching), like a shaft coupler; a line of axles passes it on.
+   */
+  driverOf(axleId: number): Part | null {
+    const seen = new Set<number>([axleId])
+    let frontier = this.parts.filter((p) => p.id === axleId && p.type === 'axle')
+    while (frontier.length) {
+      const next: Part[] = []
+      for (const a of frontier) {
+        for (const b of this.parts) {
+          if (seen.has(b.id) || (b.type !== 'motor' && b.type !== 'axle') || !shaftsMeet(a, b)) continue
+          if (b.type === 'motor') return b
+          seen.add(b.id)
+          next.push(b)
+        }
+      }
+      frontier = next
+    }
+    return null
+  }
+
+  /** Wheels a motor turns: on its own shaft, or on axles coupled to it. */
+  wheelsTurnedBy(motorId: number): Wheel[] {
+    return this.wheels.filter((w) => w.motorId === motorId || this.driverOf(w.motorId)?.id === motorId)
+  }
+
+  /** Everything deleting these would remove (see remove), without changing the build. */
+  removalOf(ids: Iterable<number>): number[] {
+    const trial = new Assembly()
+    trial.load(this.snapshot())
+    const gone = new Set<number>()
+    for (const id of ids) if (!gone.has(id)) trial.remove(id).forEach((g) => gone.add(g))
+    return [...gone]
   }
 
   /** Parts whose top face touches this box's bottom face: the parts it would snap onto. */

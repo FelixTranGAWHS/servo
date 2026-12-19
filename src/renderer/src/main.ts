@@ -31,7 +31,7 @@ const changed = () => {
   history.record()
 }
 const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
-const edit = createEditActions(tool, assembly, history)
+const edit = createEditActions(tool, assembly, history, (t, clicked) => pickTool(t, clicked))
 const menu = setupPartMenu(tool, assembly, edit, () => history.record())
 const tree = createBuildTree(document.getElementById('build-tree')!, assembly, tool, { open: menu.showProperties })
 changed()

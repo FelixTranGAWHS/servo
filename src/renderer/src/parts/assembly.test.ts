@@ -168,13 +168,17 @@ test('snapshot and load put a build back exactly, ids included', () => {
   assert.equal(a.place('plate', plateAt(9, 0))!.id, 2) // ids carry on from where the snapshot was
 })
 
-test('copy and paste: the copy lands on the nearest free spot, with its wheels and its own pins', () => {
+test('copy and paste: the copy lands where asked, with its wheels and its own pins, but never inside a part', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
   const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }, 2)!
   a.attachWheel(motor.id, -1)
   const clip = a.copy([plate.id, motor.id])!
-  const ids = a.paste(clip)!
+  assert.equal(a.canPaste(clip, 2, 0, 0), false) // would overlap the original
+  assert.equal(a.paste(clip, 2, 0, 0), null)
+  assert.equal(a.parts.length, 2) // a failed paste leaves nothing behind
+  assert.equal(a.canPaste(clip, 4, 3, 0), false) // floating in the air
+  const ids = a.paste(clip, 4, 0, 0)!
   assert.equal(ids.length, 3) // plate, motor, wheel
   const [p2, m2] = ids.map((id) => a.parts.find((p) => p.id === id)!)
   assert.deepEqual([p2.x, p2.y, p2.z], [4, 0, 0]) // right next to the original (it's 4 studs wide)

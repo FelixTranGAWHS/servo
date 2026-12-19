@@ -41,8 +41,8 @@ const overlaps = (a: Box, b: Box) => footprintsOverlap(a, b) && spans(a.y, a.h, 
 /** Everything in a build, as plain data: for undo (and later, save files). */
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
 
-/** Copied parts, with positions relative to the copy's lowest corner (origin: where that corner was), plus the wheels on copied motors. */
-export interface Clip { origin: { x: number; z: number }; parts: { type: PartType; box: Box; rot?: number }[]; wheels: { part: number; side: 1 | -1 }[] }
+/** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
+export interface Clip { parts: { type: PartType; box: Box; rot?: number }[]; wheels: { part: number; side: 1 | -1 }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -65,32 +65,25 @@ export class Assembly {
     if (!parts.length) return null
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
-      origin: { x: min.x, z: min.z },
       parts: parts.map((p) => ({ type: p.type, rot: p.rot, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
       wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side })),
     }
   }
 
-  /**
-   * Pastes a copy next to the original: the nearest free spot (searching outward from where it was copied), with
-   * the copy's lowest part on the floor. Returns the new parts' and wheels' ids, or null if there's no room.
-   */
-  paste(clip: Clip, near = clip.origin): number[] | null {
-    for (let step = 0; step <= 60; step++) {
-      for (const [dx, dz] of step ? [[step, 0], [0, step], [-step, 0], [0, -step]] : [[0, 0]]) {
-        const trial = new Assembly()
-        trial.load(this.snapshot())
-        if (trial.pasteAt(clip, near.x + dx, near.z + dz)) return this.pasteAt(clip, near.x + dx, near.z + dz)
-      }
-    }
-    return null
+  /** Would the copy fit with its lowest corner here: every part resting on something, none inside another part? */
+  canPaste(clip: Clip, x: number, y: number, z: number): boolean {
+    const trial = new Assembly()
+    trial.load(this.snapshot())
+    return trial.paste(clip, x, y, z) !== null
   }
 
-  private pasteAt(clip: Clip, x: number, z: number): number[] | null {
+  /** Pastes the copy with its lowest corner at x, y, z. Returns the new parts' and wheels' ids, or null (and changes nothing) if it doesn't fit. */
+  paste(clip: Clip, x: number, y: number, z: number): number[] | null {
+    const before = this.snapshot()
     const placed: Part[] = []
     for (const c of clip.parts) {
-      const part = this.place(c.type, { ...c.box, x: c.box.x + x, z: c.box.z + z }, c.rot)
-      if (!part) return null
+      const part = this.place(c.type, { ...c.box, x: c.box.x + x, y: c.box.y + y, z: c.box.z + z }, c.rot)
+      if (!part) { this.load(before); return null }
       placed.push(part)
     }
     const wheels = clip.wheels.map((w) => this.attachWheel(placed[w.part].id, w.side)!.id)

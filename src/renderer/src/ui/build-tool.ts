@@ -1,10 +1,10 @@
 import * as THREE from 'three'
-import { shaftAxis, type Assembly, type Box, type Part, type PartType, type Wheel } from '../parts/assembly'
-import { CATALOG, STUD, makePartMesh, makeWheelMesh, orient, partCenter, wheelCenter } from '../parts/catalog'
+import { shaftAxis, type Assembly, type Box, type Clip, type Part, type PartType, type Wheel } from '../parts/assembly'
+import { CATALOG, LAYER, STUD, makePartMesh, makeWheelMesh, orient, partCenter, wheelCenter } from '../parts/catalog'
 import { GLOW, Glow } from './glow'
 import { castShadows } from './scene'
 
-export type Tool = PartType | 'wheel' | 'delete' | 'select'
+export type Tool = PartType | 'wheel' | 'delete' | 'select' | 'paste'
 
 const okMat = new THREE.MeshStandardMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, depthWrite: false })
 const badMat = new THREE.MeshStandardMaterial({ color: 0xff5a5f, transparent: true, opacity: 0.5, depthWrite: false })
@@ -23,6 +23,9 @@ export class BuildTool {
   private target: Box | null = null
   private wheelTarget: { motorId: number; side: 1 | -1 } | null = null
   private deleteTarget: number | null = null
+  /** What the Paste tool places: a hologram of it follows the mouse. */
+  pasteClip: Clip | null = null
+  private pasteTarget: { x: number; y: number; z: number } | null = null
   private glow: Glow
   private lastMove: PointerEvent | null = null
   private raycaster = new THREE.Raycaster()
@@ -136,11 +139,25 @@ export class BuildTool {
     this.scene.remove(this.ghost)
     if (this.ghost instanceof THREE.Mesh) this.ghost.geometry.dispose()
     this.ghost = this.tool === 'delete' || this.tool === 'select' ? new THREE.Object3D()
+      : this.tool === 'paste' ? this.clipGhost(this.pasteClip!)
       : this.tool === 'wheel' ? makeWheelMesh('x', okMat)
       : makePartMesh(this.tool, { x: 0, y: 0, z: 0, ...this.size(this.tool) }, okMat, this.turns)
     this.ghost.visible = false
     this.scene.add(this.ghost)
     if (this.lastMove) this.aim(this.lastMove)
+  }
+
+  /** A see-through copy of everything in the clip, laid out from its lowest corner (the group's origin). */
+  private clipGhost(clip: Clip): THREE.Group {
+    const group = new THREE.Group()
+    for (const c of clip.parts) group.add(makePartMesh(c.type, c.box, okMat, c.rot))
+    for (const w of clip.wheels) {
+      const motor = clip.parts[w.part].box
+      const wheel = makeWheelMesh(shaftAxis(motor), okMat)
+      wheel.position.copy(wheelCenter(motor, w.side))
+      group.add(wheel)
+    }
+    return group
   }
 
   private showGhost(at: THREE.Vector3, ok: boolean): void {
@@ -153,7 +170,7 @@ export class BuildTool {
 
   private aim(e: PointerEvent): void {
     this.lastMove = e
-    this.target = this.wheelTarget = this.deleteTarget = null
+    this.target = this.wheelTarget = this.deleteTarget = this.pasteTarget = null
     this.ghost.visible = false
     this.glow.clear()
     if (!this.enabled) return
@@ -190,6 +207,16 @@ export class BuildTool {
 
     // Snap the part's footprint to the stud grid under the cursor, on the floor or a part's top face.
     if (hit.object !== this.floor && n.y < 0.5) return
+    if (this.tool === 'paste') {
+      // The same, for the whole copy: its footprint centered on the cursor. Red where any part would end up inside another.
+      const boxes = this.pasteClip!.parts.map((c) => c.box)
+      const w = Math.max(...boxes.map((b) => b.x + b.w)), d = Math.max(...boxes.map((b) => b.z + b.d))
+      const at = { x: Math.round(hit.point.x / STUD - w / 2), y: part ? part.y + part.h : 0, z: Math.round(hit.point.z / STUD - d / 2) }
+      const ok = this.assembly.canPaste(this.pasteClip!, at.x, at.y, at.z)
+      if (ok) this.pasteTarget = at
+      this.showGhost(new THREE.Vector3(at.x * STUD, at.y * LAYER, at.z * STUD), ok)
+      return
+    }
     const { w, h, d } = this.size(this.tool)
     this.target = {
       x: Math.round(hit.point.x / STUD - w / 2),
@@ -213,6 +240,11 @@ export class BuildTool {
     }
     if (this.deleteTarget !== null) {
       this.deletePart(this.deleteTarget)
+    } else if (this.pasteTarget && this.pasteClip) {
+      // Stays in Paste, so you can place more copies; Esc or Select stops.
+      const ids = this.assembly.paste(this.pasteClip, this.pasteTarget.x, this.pasteTarget.y, this.pasteTarget.z)
+      if (ids) { this.reload(); this.select(ids) }
+      if (this.lastMove) this.aim(this.lastMove)
     } else if (this.wheelTarget) {
       this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side)
     } else if (this.target) {

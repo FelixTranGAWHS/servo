@@ -108,7 +108,7 @@ const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, ass
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, get sim() { return sim } } })
 // A motor only gets power from the program while it's plugged into the Servo Pi.
 const powerOf = (motor: Part) => (sim && assembly.isPlugged(motor) ? runner.motorPower(motor) : 0)
 

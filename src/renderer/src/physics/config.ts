@@ -2,6 +2,10 @@
 export const PHYSICS = {
   gravity: -9.81, // m/s²
   timestep: 1 / 120, // s per physics step, the same on every monitor; smaller is steadier for joints, but slower
+  // How Rapier solves joints and contacts each step. Its default (4 iterations × 1 pass) makes a loaded wheel creep
+  // around by itself, about 5°/s with no power (a solver artifact, not a real force). 2 × 4 stops that and drives the same.
+  solverIterations: 2,
+  solverPasses: 4,
   partDensity: 600, // kg/m³: average for hollow plastic parts (solid ABS is about 1050)
   partFriction: 0.6,
   floorFriction: 0.8,

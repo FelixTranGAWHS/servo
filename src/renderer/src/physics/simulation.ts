@@ -6,6 +6,15 @@ import { shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
+/**
+ * The tire as a 128-sided solid, standing on y like Rapier's cylinders. Rapier's own cylinder touches a flat floor slightly
+ * off-center, which keeps nudging a wheel round: a motor balanced on two wheels would roll away by itself.
+ */
+const TIRE = new Float32Array(Array.from({ length: 128 }, (_, i) => {
+  const a = (i / 128) * Math.PI * 2
+  return [-1, 1].flatMap((y) => [Math.cos(a) * WHEEL.radius, (y * WHEEL.width) / 2, Math.sin(a) * WHEEL.radius])
+}).flat())
+
 /** A mesh that follows a body. offset is the mesh's spot in the body's frame; home is where it was built. */
 interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3; home: THREE.Vector3 }
 
@@ -18,6 +27,8 @@ export class Simulation {
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
     this.world.timestep = PHYSICS.timestep
+    this.world.integrationParameters.numSolverIterations = PHYSICS.solverIterations
+    this.world.integrationParameters.numInternalPgsIterations = PHYSICS.solverPasses
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(10, 0.1, 10).setTranslation(0, -0.1, 0).setFriction(PHYSICS.floorFriction)
     )
@@ -66,7 +77,7 @@ export class Simulation {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x, c.y + lift, c.z).setCanSleep(false))
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis) // Rapier cylinders stand on y
       this.world.createCollider(
-        RAPIER.ColliderDesc.cylinder(WHEEL.width / 2, WHEEL.radius)
+        RAPIER.ColliderDesc.convexHull(TIRE)!
           .setRotation(q)
           .setDensity(PHYSICS.partDensity)
           .setFriction(PHYSICS.wheelFriction)

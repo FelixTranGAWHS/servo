@@ -42,6 +42,8 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     trashcan: false,
     zoom: { wheel: true, startScale: 0.8 },
   })
+  new ResizeObserver(() => { if (!panel.hidden) Blockly.svgResize(workspace) }).observe(document.getElementById('blockly-area')!)
+  makeResizable(panel)
   workspace.addChangeListener(Blockly.Events.disableOrphans) // blocks outside "when program starts" turn gray and don't run
   Blockly.serialization.blocks.append({ type: 'servo_on_start', x: 24, y: 24 }, workspace) // every program starts here
   // Which motor is which: the motor a block picks lights up in the 3D view while that block is selected, when its
@@ -122,6 +124,36 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     output.scrollTop = output.scrollHeight
   }
   return workspace
+}
+
+const WIDTH_KEY = 'servo.codePanelWidth' // remembered between sessions, on this computer
+
+/** Drag the panel's left edge to make it wider or narrower (double-click the edge to reset). */
+function makeResizable(panel: HTMLElement): void {
+  const handle = Object.assign(document.createElement('div'), { className: 'resize-handle', title: 'Drag to resize the code panel (double-click to reset)' })
+  panel.prepend(handle)
+  const setWidth = (px: number) => {
+    const w = Math.round(Math.max(320, Math.min(px, innerWidth - 560))) // always leave room for the parts list and the 3D view
+    panel.style.width = `${w}px`
+    return w
+  }
+  const saved = Number(localStorage.getItem(WIDTH_KEY))
+  if (saved) setWidth(saved)
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault()
+    handle.setPointerCapture(e.pointerId)
+    const startX = e.clientX, startW = panel.offsetWidth
+    document.body.classList.add('resizing')
+    const move = (m: PointerEvent) => setWidth(startW + startX - m.clientX)
+    const up = () => {
+      handle.removeEventListener('pointermove', move)
+      document.body.classList.remove('resizing')
+      localStorage.setItem(WIDTH_KEY, String(panel.offsetWidth))
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', up, { once: true })
+  })
+  handle.addEventListener('dblclick', () => { panel.style.width = ''; localStorage.removeItem(WIDTH_KEY) })
 }
 
 /** Called when physics stops: a program can't keep running without its robot. */

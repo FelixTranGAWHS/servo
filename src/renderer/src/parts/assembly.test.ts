@@ -4,11 +4,11 @@ import { Assembly } from './assembly.ts'
 
 const plateAt = (x: number, z: number) => ({ x, y: 0, z, w: 4, h: 1, d: 6 })
 
-test('a beam on a plate gets a fixed mate and they form one group', () => {
+test('a brick on a plate gets a fixed mate and they form one group', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
-  const beam = a.place('beam', { x: 3, y: 1, z: 0, w: 1, h: 3, d: 4 })!
-  assert.deepEqual(a.mates, [{ kind: 'fixed', a: beam.id, b: plate.id }])
+  const brick = a.place('brick1x4', { x: 3, y: 1, z: 0, w: 1, h: 3, d: 4 })!
+  assert.deepEqual(a.mates, [{ kind: 'fixed', a: brick.id, b: plate.id }])
   assert.equal(a.groups().length, 1)
 })
 
@@ -16,24 +16,24 @@ test('overlapping, floating and below-floor parts are refused', () => {
   const a = new Assembly()
   a.place('plate', plateAt(0, 0))
   assert.equal(a.place('plate', plateAt(2, 2)), null) // overlaps
-  assert.equal(a.place('beam', { x: 0, y: 5, z: 0, w: 1, h: 3, d: 4 }), null) // floating
+  assert.equal(a.place('brick1x4', { x: 0, y: 5, z: 0, w: 1, h: 3, d: 4 }), null) // floating
   assert.equal(a.place('plate', { ...plateAt(10, 0), y: -1 }), null) // under floor
 })
 
-test('a beam overhanging the edge still mates; a part on the floor stays separate', () => {
+test('a brick overhanging the edge still mates; a part on the floor stays separate', () => {
   const a = new Assembly()
   a.place('plate', plateAt(0, 0))
-  a.place('beam', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 }) // half off the plate
+  a.place('brick1x4', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 }) // half off the plate
   a.place('plate', plateAt(10, 0))
   assert.equal(a.mates.length, 1)
   assert.equal(a.groups().length, 2)
 })
 
-test('a beam bridging two plates mates to both, joining them', () => {
+test('a brick bridging two plates mates to both, joining them', () => {
   const a = new Assembly()
   a.place('plate', plateAt(0, 0))
   a.place('plate', plateAt(4, 0))
-  a.place('beam', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })
+  a.place('brick1x4', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })
   assert.equal(a.mates.length, 2)
   assert.equal(a.groups().length, 1)
 })
@@ -52,7 +52,7 @@ test('a wheel attaches once per shaft end, only to motors, and spins freely (not
   assert.equal(a.groups().length, 1) // plate + motor + axle; wheels are separate bodies on hinges
 })
 
-test('a wheeled motor with no plate or beam is flagged as loose; one on a plate is not', () => {
+test('a wheeled motor with no plate, brick or bar is flagged as loose; one on a plate is not', () => {
   const a = new Assembly()
   const lone = a.place('motor', { x: 10, y: 0, z: 0, w: 1, h: 2, d: 2 })!
   a.place('plate', plateAt(0, 0))
@@ -67,7 +67,7 @@ test('deleting a part also removes what only it held up, and wheels on deleted m
   const a = new Assembly()
   const left = a.place('plate', plateAt(0, 0))!
   const right = a.place('plate', plateAt(4, 0))!
-  const bridge = a.place('beam', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })! // rests on both plates
+  const bridge = a.place('brick1x4', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })! // rests on both plates
   const motor = a.place('motor', { x: 0, y: 1, z: 4, w: 1, h: 2, d: 2 })! // only on the left plate
   const wheel = a.attachWheel(motor.id, -1)!
   assert.deepEqual(a.remove(left.id).sort(), [left.id, motor.id, wheel.id].sort())
@@ -161,7 +161,7 @@ test('snapshot and load put a build back exactly, ids included', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
   const before = a.snapshot()
-  a.place('beam', { x: 0, y: 1, z: 0, w: 1, h: 3, d: 4 })
+  a.place('brick1x4', { x: 0, y: 1, z: 0, w: 1, h: 3, d: 4 })
   a.remove(plate.id)
   a.load(before)
   assert.deepEqual(a.snapshot(), before)

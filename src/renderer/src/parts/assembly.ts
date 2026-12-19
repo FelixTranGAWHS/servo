@@ -2,7 +2,14 @@
 // so snapping and overlap checks are exact, with no floating-point fuzz.
 // No Three.js or Rapier here, so this file can be unit tested on its own.
 
-export type PartType = 'plate' | 'beam' | 'motor' | 'axle' | 'pi' | 'caster'
+export type PartType =
+  | 'plate2x4' | 'plate' | 'plate2x8' | 'plate6x8' // 'plate' is the 4×6 one (the first plate Servo had)
+  | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
+  | 'bar1x8' | 'bar1x12'
+  | 'motor' | 'axle' | 'pi' | 'caster'
+
+/** Plates, bricks and bars: the frame a build is made of (everything else is a mechanism or electronics). */
+export const isStructure = (type: PartType) => /^(plate|brick|bar)/.test(type)
 
 /** An axis-aligned block: min corner (x, y, z) and size (w, h, d), all integers. */
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
@@ -250,10 +257,10 @@ export class Assembly {
     return [...gone]
   }
 
-  /** Motors not mounted on any structure (plate or beam). On Play they roll their own body around their wheels. */
+  /** Motors not mounted on any structure (plate, brick or bar). On Play they roll their own body around their wheels. */
   looseMotors(): Part[] {
     return this.groups()
-      .filter((g) => !g.some((p) => p.type === 'plate' || p.type === 'beam'))
+      .filter((g) => !g.some((p) => isStructure(p.type)))
       .flat()
       .filter((p) => p.type === 'motor' && this.wheels.some((w) => w.motorId === p.id))
   }

@@ -7,10 +7,21 @@ import { servoPiBoard } from './servo-pi'
 export const STUD = 0.04 // m between stud centers
 export const LAYER = STUD * 0.4 // m, one plate's thickness (same ratio as LEGO)
 
-/** Sizes in studs (w, d) and plate layers (h). A beam is 3 layers tall, like a LEGO brick. */
+/**
+ * Sizes in studs (w, d) and plate layers (h). Plates are 1 layer thin, bricks 3 layers tall (like LEGO), and bars are
+ * 1-layer metal strips with a row of holes instead of studs, like the hole-grid metal in robot kits.
+ */
 export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: number; color: number }> = {
+  plate2x4: { name: 'Plate 2×4', w: 2, h: 1, d: 4, color: 0x4f7cff },
   plate: { name: 'Plate 4×6', w: 4, h: 1, d: 6, color: 0x4f7cff },
-  beam: { name: 'Beam 1×4', w: 1, h: 3, d: 4, color: 0xff8a3d },
+  plate2x8: { name: 'Plate 2×8', w: 2, h: 1, d: 8, color: 0x4f7cff },
+  plate6x8: { name: 'Plate 6×8', w: 6, h: 1, d: 8, color: 0x4f7cff },
+  brick1x2: { name: 'Brick 1×2', w: 1, h: 3, d: 2, color: 0xff8a3d },
+  brick1x4: { name: 'Brick 1×4', w: 1, h: 3, d: 4, color: 0xff8a3d },
+  brick2x2: { name: 'Brick 2×2', w: 2, h: 3, d: 2, color: 0xff8a3d },
+  brick2x4: { name: 'Brick 2×4', w: 2, h: 3, d: 4, color: 0xff8a3d },
+  bar1x8: { name: 'Bar 1×8', w: 1, h: 1, d: 8, color: 0xb9c1ca },
+  bar1x12: { name: 'Bar 1×12', w: 1, h: 1, d: 12, color: 0xb9c1ca },
   // Motor and axle are short enough (2 layers), with the shaft at their center, that they can't touch the floor
   // however they turn on a wheel.
   motor: { name: 'TT Motor', w: 1, h: 2, d: 2, color: 0xf2c200 }, // yellow TT-style gear motor, shaft out both sides
@@ -56,7 +67,6 @@ const copper = new THREE.MeshStandardMaterial({ color: 0xc87533, metalness: 0.8,
 const wireRed = plastic(0xd8282b)
 const wireBlack = plastic(0x222222)
 const rubber = new THREE.MeshStandardMaterial({ color: 0x202224, roughness: 0.85, side: THREE.DoubleSide })
-const darker = (m: THREE.Material) => plastic((m as THREE.MeshStandardMaterial).color.clone().multiplyScalar(0.45).getHex())
 /** Motors and axles are drawn as detailed models; this invisible box is what clicks hit. */
 const hitBoxMat = new THREE.MeshBasicMaterial({ visible: false })
 
@@ -85,13 +95,13 @@ export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot
     model.rotation.y = (turned ? Math.PI / 2 : 0) + (rot >= 2 ? Math.PI : 0)
     mesh.add(model)
   } else {
-    const material = ghost ?? partMaterial(type)
+    const bar = type.startsWith('bar')
+    const material = ghost ?? (bar ? barMetal : partMaterial(type))
     // Rounded toy-brick look; the sharp grid box stays as the invisible hit box so snapping is exact.
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true
-    const rounded = new RoundedBoxGeometry(W - GAP, H, D - GAP, 3, Math.min(0.004, H * 0.3))
-    mesh.add(new THREE.Mesh(rounded, material), studsFor(b, H, material))
-    if (type === 'beam') addBeamHoles(mesh, b, material)
+    const rounded = new RoundedBoxGeometry(W - GAP, H, D - GAP, 3, Math.min(bar ? 0.002 : 0.004, H * 0.3))
+    mesh.add(new THREE.Mesh(rounded, material), bar ? barHoles(b, H, ghost) : studsFor(b, H, material))
   }
   mesh.position.copy(partCenter(b))
   return mesh
@@ -111,28 +121,20 @@ function studsFor(b: Box, H: number, material: THREE.Material): THREE.Mesh {
   return mesh
 }
 
-/** Technic-style round pin holes through the beam's long sides, between the studs. */
-function addBeamHoles(mesh: THREE.Mesh, b: Box, material: THREE.Material): void {
-  const alongX = b.w > b.d
-  const length = alongX ? b.w : b.d
-  const halfThick = ((alongX ? b.d : b.w) * STUD) / 2 + 0.0002
+/** Brushed metal for bars. */
+const barMetal = new THREE.MeshStandardMaterial({ color: CATALOG.bar1x8.color, metalness: 0.6, roughness: 0.35 })
+
+/** A bar's hole grid: a dark round hole on top of every grid cell (parts still snap onto it like onto studs). */
+function barHoles(b: Box, H: number, ghost?: THREE.Material): THREE.Mesh {
   const holes: THREE.BufferGeometry[] = []
-  const rims: THREE.BufferGeometry[] = []
-  for (let k = 1; k < length; k++) {
-    const t = (k - length / 2) * STUD
-    for (const side of [1, -1]) {
-      const ring = new THREE.RingGeometry(STUD * 0.17, STUD * 0.24, 24)
-      const hole = new THREE.CircleGeometry(STUD * 0.17, 24)
-      for (const g of [ring, hole]) {
-        if (alongX) g.rotateY(side < 0 ? Math.PI : 0).translate(t, 0, side * halfThick)
-        else g.rotateY((side * Math.PI) / 2).translate(side * halfThick, 0, t)
-      }
-      holes.push(hole)
-      rims.push(ring)
+  for (let i = 0; i < b.w; i++) {
+    for (let k = 0; k < b.d; k++) {
+      holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).rotateX(-Math.PI / 2).translate((i + 0.5 - b.w / 2) * STUD, H / 2 + 0.0002, (k + 0.5 - b.d / 2) * STUD))
     }
   }
-  if (holes.length) mesh.add(new THREE.Mesh(mergeGeometries(holes), darker(material)), new THREE.Mesh(mergeGeometries(rims), material))
+  return new THREE.Mesh(mergeGeometries(holes), ghost ?? holeDark)
 }
+const holeDark = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.8 })
 
 // The motor and axle cell is 40 mm (x, shaft) × 32 mm (y) × 80 mm (z, length), centered on the shaft.
 const CELL_BOTTOM = -LAYER // y of the cell's bottom face

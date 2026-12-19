@@ -41,7 +41,8 @@ A lighter build may come later (a browser version, or a slimmer desktop shell fo
 
 ### Parts
 Every part has a mesh, mass, center of mass, collider, and connection points. Part categories:
-- **Structure:** chassis plates, beams, brackets (stud grid, LEGO-like). Later: VEX-style metal C-channel with a hole grid, gears, chain and sprockets, lift arms, claws.
+- **Structure:** plates in several sizes, bricks (risers, spacers, walls) and metal bars with a hole grid (stud grid, LEGO-like). Later: upright mounting on any face, brackets, chain and sprockets, lift arms, claws.
+- **Gears:** gear pairs on parallel shafts with a ratio (small drives big = slower, more torque, opposite direction). Faked as a ratio between shafts, not simulated teeth, so they stay stable.
 - **Wheels and axles:** motor-driven wheels, free-spinning axles, later omni wheels. A motor alone spins its own body around the wheel (reaction torque), so a drivable robot needs a chassis touching the ground at 3+ points.
 - **Controller:** student picks a board: Raspberry Pi-like, Arduino-like, or a generic board, each with numbered pins. All are coded in Python or blocks.
 - **Electronics:** breadboard, voltage regulator (buck converter with a voltage display), OLED screen. These mount onto stud plates like in a real LEGO + Pi robot.
@@ -88,11 +89,12 @@ Unlimited saves. Shareable save files so a teacher can hand out a half-built sta
 3. Motor that spins a wheel (hinge mate, torque limit), a robot that drives
 4. Block code drives the motor (Blockly → simulation)
 5. Battery and power budget meter, wires between pins
-6. Sensors: distance and color, with live readouts
-7. Save and load, starter files
-8. **Delivery Bot mission:** carry a block from A to B, stop at a colored line, stay within power budget, scored by fewest parts / least energy
-9. Python view (Pyodide), dual-monitor second window
-10. Windows installer via GitHub Actions
+6. Gears: gear pairs with ratios (speed ↔ torque), and upright mounting on any face
+7. Sensors: distance and color, with live readouts
+8. Save and load, starter files
+9. **Delivery Bot mission:** carry a block from A to B, stop at a colored line, stay within power budget, scored by fewest parts / least energy
+10. Python view (Pyodide), dual-monitor second window
+11. Windows installer via GitHub Actions
 Stretch: STL/STEP import from SolidWorks as custom parts with mass, solar/wind power, robot arms, camera sensor.
 
 ## Validation goal

@@ -4,16 +4,20 @@ import type { PartType } from '../parts/assembly'
 import { CATALOG, makePartMesh, makeWheelMesh } from '../parts/catalog'
 import type { Tool } from './build-tool'
 
-/** What the parts sidebar offers, in groups. Descriptions say what each part is for, in a few words. */
-const GROUPS: { title: string; items: { tool: PartType | 'wheel'; name: string; desc: string }[] }[] = [
+/**
+ * What the parts sidebar offers, in groups. Descriptions say what each part is for, in a few words.
+ * A part that comes in sizes lists them: the card picks the first, and the little size buttons pick the others.
+ */
+const GROUPS: { title: string; items: { tool: PartType | 'wheel'; name: string; desc: string; sizes?: PartType[] }[] }[] = [
   { title: 'Structure', items: [
-    { tool: 'plate', name: 'Plate', desc: '4×6 base' },
-    { tool: 'beam', name: 'Beam', desc: '1×4, pin holes' },
+    { tool: 'plate', name: 'Plate', desc: 'a base to build on', sizes: ['plate', 'plate2x4', 'plate2x8', 'plate6x8'] },
+    { tool: 'brick1x4', name: 'Brick', desc: 'risers, spacers, walls', sizes: ['brick1x4', 'brick1x2', 'brick2x2', 'brick2x4'] },
+    { tool: 'bar1x8', name: 'Bar', desc: 'long metal frame', sizes: ['bar1x8', 'bar1x12'] },
   ] },
   { title: 'Motion', items: [
     { tool: 'motor', name: 'Motor', desc: 'spins a wheel' },
     { tool: 'wheel', name: 'Wheel', desc: 'snaps on a shaft' },
-    { tool: 'axle', name: 'Axle', desc: 'free wheels' },
+    { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },
     { tool: 'caster', name: 'Caster', desc: 'lets robots turn' },
   ] },
   { title: 'Electronics', items: [
@@ -25,10 +29,23 @@ const GROUPS: { title: string; items: { tool: PartType | 'wheel'; name: string; 
 export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => void): void {
   const pictures = renderThumbnails(GROUPS.flatMap((g) => g.items.map((i) => i.tool)))
   for (const group of GROUPS) {
-    container.append(Object.assign(document.createElement('div'), { className: 'library-group', textContent: group.title }))
+    // Each group folds open and closed from its header. Everything starts open.
+    const section = Object.assign(document.createElement('div'), { className: 'library-section' })
+    const header = Object.assign(document.createElement('button'), { className: 'library-group', title: `Show or hide the ${group.title.toLowerCase()} parts` })
+    header.append(
+      Object.assign(document.createElement('span'), { className: 'caret', textContent: '▾' }),
+      group.title,
+      Object.assign(document.createElement('span'), { className: 'count', textContent: String(group.items.length) })
+    )
+    const items = Object.assign(document.createElement('div'), { className: 'library-items' })
+    const inner = document.createElement('div')
+    items.append(inner)
+    header.addEventListener('click', () => section.classList.toggle('collapsed'))
+    section.append(header, items)
+    container.append(section)
     for (const item of group.items) {
-      const card = document.createElement('button')
-      card.className = 'part-card'
+      // A div, not a button: it holds the size buttons, and a button can't hold buttons.
+      const card = Object.assign(document.createElement('div'), { className: 'part-card', role: 'button', tabIndex: 0 })
       card.dataset.part = item.tool
       card.title = item.tool === 'wheel' ? 'Wheel: hover a motor or axle shaft, then click' : `${CATALOG[item.tool].name}: click to pick, then click in the scene`
       card.append(
@@ -36,8 +53,20 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
         Object.assign(document.createElement('span'), { className: 'name', textContent: item.name }),
         Object.assign(document.createElement('span'), { className: 'desc', textContent: item.desc })
       )
+      if (item.sizes) {
+        const sizes = Object.assign(document.createElement('span'), { className: 'sizes' })
+        for (const size of item.sizes) {
+          const { w, d } = CATALOG[size]
+          const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: `${w}×${d}`, title: CATALOG[size].name })
+          pill.dataset.part = size
+          pill.addEventListener('click', (e) => { e.stopPropagation(); onPick(size) })
+          sizes.append(pill)
+        }
+        card.append(sizes)
+      }
       card.addEventListener('click', () => onPick(item.tool))
-      container.append(card)
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter') onPick(item.tool) })
+      inner.append(card)
     }
   }
 }

@@ -85,6 +85,11 @@ function rotate(): void {
 }
 rotateButton.addEventListener('click', rotate)
 document.getElementById('reset-view')!.addEventListener('click', view.resetView)
+// Hide or show the parts menu (the CSS animates it; see body.side-hidden in styles.css).
+document.getElementById('toggle-sidebar')!.addEventListener('click', (e) => {
+  const hidden = document.body.classList.toggle('side-hidden')
+  ;(e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(hidden))
+})
 document.getElementById('toggle-code')!.addEventListener('click', (e) => {
   (e.currentTarget as HTMLElement).classList.toggle('active', document.getElementById('code-panel')!.hidden === true) // runs before the panel toggles itself
 })

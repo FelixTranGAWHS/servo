@@ -18,7 +18,7 @@ export const glowMaterial = (color: number, thickness = 0.0013) => new THREE.Sha
 
 // Ports are small boxes, where an outline barely shows, so they get a see-through blue coat drawn on top instead.
 const portMaterial = new THREE.MeshBasicMaterial({ color: 0x2f6bff, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-export const GLOW = { hover: glowMaterial(0x4f7cff), danger: glowMaterial(0xff5a5f), port: portMaterial as THREE.Material }
+export const GLOW = { hover: glowMaterial(0x4f7cff), selected: glowMaterial(0x1f5bff, 0.0022), danger: glowMaterial(0xff5a5f), port: portMaterial as THREE.Material }
 
 /** Shows a glow around one object at a time. Only for build mode: the glow doesn't follow moving parts. */
 export class Glow {
@@ -32,6 +32,16 @@ export class Glow {
     this.clear()
     if (!target) return
     this.current = target
+    this.addShells(target, material)
+  }
+
+  /** Glow around several objects at once (a selection). */
+  showAll(targets: THREE.Object3D[], material: THREE.Material): void {
+    this.clear()
+    for (const t of targets) this.addShells(t, material)
+  }
+
+  private addShells(target: THREE.Object3D, material: THREE.Material): void {
     target.updateWorldMatrix(true, true)
     target.traverse((m) => {
       if (!(m instanceof THREE.Mesh) || m instanceof THREE.InstancedMesh || !m.visible) return

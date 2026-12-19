@@ -12,6 +12,8 @@ import { createBuildTree } from './ui/build-tree'
 import { setupPortHover } from './ui/port-hover'
 import { Cables } from './electricity/cables'
 import type { Part } from './parts/assembly'
+import { History } from './parts/history'
+import { createEditActions } from './ui/edit-actions'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -19,15 +21,18 @@ const view = createScene(viewport)
 const assembly = new Assembly()
 const meshes = new Map<number, THREE.Object3D>()
 const runner = new ProgramRunner()
+const history = new History(assembly) // for Ctrl+Z
 
 const status = document.getElementById('status')!
 const changed = () => {
   const count = assembly.parts.length + assembly.wheels.length
   status.textContent = `${count} part${count === 1 ? '' : 's'} · ${assembly.mates.length} mate${assembly.mates.length === 1 ? '' : 's'}`
   tree?.refresh()
+  history.record()
 }
 const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
-const menu = setupPartMenu(tool, assembly)
+const edit = createEditActions(tool, assembly, history)
+const menu = setupPartMenu(tool, assembly, edit, () => history.record())
 const tree = createBuildTree(document.getElementById('build-tree')!, assembly, tool, { open: menu.showProperties })
 changed()
 
@@ -82,19 +87,36 @@ addEventListener('keydown', (e) => {
   if ((e.target as Element).closest?.('#code-panel, #properties, input, textarea, select')) return
   if (e.code === 'Space') { e.preventDefault(); togglePlay() }
   if (e.code === 'KeyR') rotate()
-  if (e.code === 'Delete' || e.code === 'Backspace') pickTool('delete', false)
-  if (e.code === 'Escape') pickTool('select', false)
+  const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
+  if (ctrl && e.code === 'KeyZ') { e.preventDefault(); undo(); return }
+  if (sim) return // copy, paste and delete are for building, not while the robot runs
+  if (ctrl && e.code === 'KeyC') edit.copy()
+  if (ctrl && e.code === 'KeyX') { edit.cut(); menu.refresh() }
+  if (ctrl && e.code === 'KeyV') edit.paste()
+  if (ctrl) return
+  if (e.code === 'Delete' || e.code === 'Backspace') {
+    if (tool.selected.size) { edit.remove(); menu.refresh() } else pickTool('delete', false)
+  }
+  if (e.code === 'Escape') { pickTool('select', false); tool.select([]) }
 })
 
 const cables = new Cables(view.scene, assembly, meshes)
 const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, assembly, meshes, cables,
-  () => !sim && tool.tool === 'select', () => menu.refresh())
+  () => !sim && tool.tool === 'select', () => { history.record(); menu.refresh() })
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
 if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables } })
 // A motor only gets power from the program while it's plugged into the Servo Pi.
 const powerOf = (motor: Part) => (sim && assembly.isPlugged(motor) ? runner.motorPower(motor) : 0)
+
+/** Puts the build back one step. Not while the robot runs: Stop first. */
+function undo(): void {
+  if (sim || !history.undo()) return
+  cables.carry = null
+  tool.reload()
+  menu.refresh()
+}
 
 const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {

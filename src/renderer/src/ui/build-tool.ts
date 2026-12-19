@@ -16,6 +16,9 @@ export class BuildTool {
   /** Quarter turns (0–3) for the next part placed: R steps 0° → 90° → 180° → 270° → 0°. */
   turns = 0
   private enabled = true
+  /** Parts and wheels picked with the Select tool (shift-click adds or removes). */
+  selected = new Set<number>()
+  private selectGlow: Glow
   private ghost: THREE.Object3D = new THREE.Object3D()
   private target: Box | null = null
   private wheelTarget: { motorId: number; side: 1 | -1 } | null = null
@@ -42,14 +45,19 @@ export class BuildTool {
     private onChange: () => void
   ) {
     this.glow = new Glow(scene)
+    this.selectGlow = new Glow(scene)
     this.rebuildGhost()
     let down = { x: 0, y: 0 }
     dom.addEventListener('pointermove', (e) => this.aim(e))
     dom.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }))
     dom.addEventListener('pointerup', (e) => {
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) >= CLICK_PX) return // a camera drag
-      if (e.button === 0 && !(this.enabled && this.onClick(e))) this.place()
-      if (e.button === 2 && this.enabled) this.onContextMenu(this.pick(e), e.clientX, e.clientY)
+      if (e.button === 0 && !(this.enabled && this.onClick(e))) this.place(e)
+      if (e.button === 2 && this.enabled) {
+        const id = this.pick(e)
+        if (id !== null && !this.selected.has(id)) this.select([id]) // right-clicking outside the selection picks just that part
+        this.onContextMenu(id, e.clientX, e.clientY)
+      }
     })
     dom.addEventListener('contextmenu', (e) => e.preventDefault()) // no browser menu: we show our own
   }
@@ -65,12 +73,36 @@ export class BuildTool {
     return o ? (o.userData.id as number) : null
   }
 
+  /** Selects exactly these parts and wheels (an empty list clears the selection). */
+  select(ids: Iterable<number>): void {
+    this.selected = new Set([...ids].filter((id) => this.meshes.has(id)))
+    this.selectGlow.showAll([...this.selected].map((id) => this.meshes.get(id)!).filter((m) => m.visible), GLOW.selected)
+  }
+  private toggleSelected(id: number): void {
+    const next = new Set(this.selected)
+    if (!next.delete(id)) next.add(id)
+    this.select(next)
+  }
+
+  /** Throws away every mesh and builds them again from the assembly: after undo, or a paste. Hidden parts stay hidden. */
+  reload(): void {
+    const hidden = new Set(this.hiddenIds())
+    for (const mesh of this.meshes.values()) this.scene.remove(mesh) // shortcut: geometries aren't disposed; fine for class-sized builds
+    this.meshes.clear()
+    for (const part of this.assembly.parts) this.addMesh(part.id, this.partMesh(part))
+    for (const wheel of this.assembly.wheels) this.addMesh(wheel.id, this.wheelMesh(wheel))
+    for (const id of hidden) { const m = this.meshes.get(id); if (m) m.visible = false }
+    this.select(this.selected)
+    this.onChange()
+  }
+
   /** Deletes a part or wheel (and whatever only it held up). */
   deletePart(id: number): void {
     for (const gone of this.assembly.remove(id)) {
       this.scene.remove(this.meshes.get(gone)!)
       this.meshes.delete(gone)
     }
+    this.select(this.selected) // forget deleted parts
     this.onChange()
     if (this.lastMove) this.aim(this.lastMove)
   }
@@ -90,7 +122,7 @@ export class BuildTool {
     this.raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera)
   }
 
-  setEnabled(on: boolean): void { this.enabled = on; this.ghost.visible = false; this.glow.clear() }
+  setEnabled(on: boolean): void { this.enabled = on; this.ghost.visible = false; this.glow.clear(); this.select([]) }
 
   /** Light up a part (from the build tree), or turn the light off with null. */
   glowPart(id: number | null): void { if (this.enabled) this.glow.show(id === null ? null : this.meshes.get(id) ?? null) }
@@ -168,11 +200,15 @@ export class BuildTool {
     this.showGhost(partCenter(this.target), this.assembly.canPlace(this.target))
   }
 
-  private place(): void {
+  private place(e: PointerEvent): void {
     if (!this.enabled) return
     if (this.tool === 'select') {
-      const id = this.lastMove && this.pick(this.lastMove)
-      if (id != null) this.onSelect(id)
+      const id = this.pick(e)
+      if (e.shiftKey) { if (id !== null) this.toggleSelected(id) } // shift-click builds up a selection
+      else {
+        this.select(id === null ? [] : [id])
+        if (id !== null) this.onSelect(id)
+      }
       return
     }
     if (this.deleteTarget !== null) {
@@ -188,29 +224,40 @@ export class BuildTool {
   addPart(type: PartType, box: Box, rot = 0): Part | null {
     const part = this.assembly.place(type, box, rot)
     if (!part) return null
+    this.add(part.id, this.partMesh(part))
+    return part
+  }
+
+  private partMesh(part: Part): THREE.Mesh {
     const mesh = makePartMesh(part.type, part, undefined, part.rot)
     mesh.userData.part = part
-    this.add(part.id, mesh)
-    return part
+    return mesh
+  }
+  private wheelMesh(wheel: Wheel): THREE.Object3D {
+    const motor = this.assembly.parts.find((p) => p.id === wheel.motorId)!
+    const mesh = makeWheelMesh(shaftAxis(motor))
+    mesh.position.copy(wheelCenter(motor, wheel.side))
+    return mesh
   }
 
   /** Puts a wheel on one end of a motor's or axle's shaft, if that end is free. */
   addWheel(motorId: number, side: 1 | -1): Wheel | null {
     const wheel = this.assembly.attachWheel(motorId, side)
     if (!wheel) return null
-    const motor = this.assembly.parts.find((p) => p.id === motorId)!
-    const mesh = makeWheelMesh(shaftAxis(motor))
-    mesh.position.copy(wheelCenter(motor, side))
-    this.add(wheel.id, mesh)
+    this.add(wheel.id, this.wheelMesh(wheel))
     return wheel
   }
 
   private add(id: number, mesh: THREE.Object3D): void {
+    this.addMesh(id, mesh)
+    this.onChange()
+    if (this.lastMove) this.aim(this.lastMove) // refresh the ghost: it may now be blocked, or sit on the new part
+  }
+
+  private addMesh(id: number, mesh: THREE.Object3D): void {
     mesh.userData.id = id
     castShadows(mesh)
     this.scene.add(mesh)
     this.meshes.set(id, mesh)
-    this.onChange()
-    if (this.lastMove) this.aim(this.lastMove) // refresh the ghost: it may now be blocked, or sit on the new part
   }
 }

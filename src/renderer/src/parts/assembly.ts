@@ -38,11 +38,64 @@ const spans = (a0: number, aLen: number, b0: number, bLen: number) => a0 < b0 + 
 const footprintsOverlap = (a: Box, b: Box) => spans(a.x, a.w, b.x, b.w) && spans(a.z, a.d, b.z, b.d)
 const overlaps = (a: Box, b: Box) => footprintsOverlap(a, b) && spans(a.y, a.h, b.y, b.h)
 
+/** Everything in a build, as plain data: for undo (and later, save files). */
+export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
+
+/** Copied parts, with positions relative to the copy's lowest corner (origin: where that corner was), plus the wheels on copied motors. */
+export interface Clip { origin: { x: number; z: number }; parts: { type: PartType; box: Box; rot?: number }[]; wheels: { part: number; side: 1 | -1 }[] }
+
 export class Assembly {
   parts: Part[] = []
   mates: Mate[] = []
   wheels: Wheel[] = []
   private nextId = 1
+
+  snapshot(): AssemblyState {
+    return structuredClone({ parts: this.parts, mates: this.mates, wheels: this.wheels, nextId: this.nextId })
+  }
+  load(state: AssemblyState): void {
+    const s = structuredClone(state)
+    this.parts = s.parts; this.mates = s.mates; this.wheels = s.wheels; this.nextId = s.nextId
+  }
+
+  /** Copies parts by id. Wheels come along with their motor or axle. Returns null if no parts were picked. */
+  copy(ids: Iterable<number>): Clip | null {
+    const want = new Set(ids)
+    const parts = this.parts.filter((p) => want.has(p.id)).sort((a, b) => a.y - b.y) // bottom first, so pasted parts land on pasted parts
+    if (!parts.length) return null
+    const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
+    return {
+      origin: { x: min.x, z: min.z },
+      parts: parts.map((p) => ({ type: p.type, rot: p.rot, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
+      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side })),
+    }
+  }
+
+  /**
+   * Pastes a copy next to the original: the nearest free spot (searching outward from where it was copied), with
+   * the copy's lowest part on the floor. Returns the new parts' and wheels' ids, or null if there's no room.
+   */
+  paste(clip: Clip, near = clip.origin): number[] | null {
+    for (let step = 0; step <= 60; step++) {
+      for (const [dx, dz] of step ? [[step, 0], [0, step], [-step, 0], [0, -step]] : [[0, 0]]) {
+        const trial = new Assembly()
+        trial.load(this.snapshot())
+        if (trial.pasteAt(clip, near.x + dx, near.z + dz)) return this.pasteAt(clip, near.x + dx, near.z + dz)
+      }
+    }
+    return null
+  }
+
+  private pasteAt(clip: Clip, x: number, z: number): number[] | null {
+    const placed: Part[] = []
+    for (const c of clip.parts) {
+      const part = this.place(c.type, { ...c.box, x: c.box.x + x, z: c.box.z + z }, c.rot)
+      if (!part) return null
+      placed.push(part)
+    }
+    const wheels = clip.wheels.map((w) => this.attachWheel(placed[w.part].id, w.side)!.id)
+    return [...placed.map((p) => p.id), ...wheels]
+  }
 
   /** Parts whose top face touches this box's bottom face: the parts it would snap onto. */
   supportsOf(box: Box): Part[] {

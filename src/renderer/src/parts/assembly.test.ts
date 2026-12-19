@@ -156,3 +156,30 @@ test('a part remembers its quarter turns (0–3); odd turns come with swapped wi
   assert.equal(a.place('motor', { x: 3, y: 0, z: 0, w: 1, h: 2, d: 2 }, 2)!.rot, 2) // half turn: same footprint, facing back
   assert.equal(a.place('motor', { x: 6, y: 0, z: 0, w: 2, h: 2, d: 1 }, 7)!.rot, 3) // wraps around: 7 quarter turns = 3
 })
+
+test('snapshot and load put a build back exactly, ids included', () => {
+  const a = new Assembly()
+  const plate = a.place('plate', plateAt(0, 0))!
+  const before = a.snapshot()
+  a.place('beam', { x: 0, y: 1, z: 0, w: 1, h: 3, d: 4 })
+  a.remove(plate.id)
+  a.load(before)
+  assert.deepEqual(a.snapshot(), before)
+  assert.equal(a.place('plate', plateAt(9, 0))!.id, 2) // ids carry on from where the snapshot was
+})
+
+test('copy and paste: the copy lands on the nearest free spot, with its wheels and its own pins', () => {
+  const a = new Assembly()
+  const plate = a.place('plate', plateAt(0, 0))!
+  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }, 2)!
+  a.attachWheel(motor.id, -1)
+  const clip = a.copy([plate.id, motor.id])!
+  const ids = a.paste(clip)!
+  assert.equal(ids.length, 3) // plate, motor, wheel
+  const [p2, m2] = ids.map((id) => a.parts.find((p) => p.id === id)!)
+  assert.deepEqual([p2.x, p2.y, p2.z], [4, 0, 0]) // right next to the original (it's 4 studs wide)
+  assert.deepEqual([m2.x, m2.y, m2.rot], [4, 1, 2]) // still on its plate, still turned around
+  assert.deepEqual(m2.pins, { forward: 22, backward: 23 }) // a new motor gets its own free pins
+  assert.ok(a.wheels.some((w) => w.motorId === m2.id && w.side === -1))
+  assert.equal(a.copy([]), null)
+})

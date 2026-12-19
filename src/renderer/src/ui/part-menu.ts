@@ -2,13 +2,14 @@ import type { Assembly, Part, Wheel } from '../parts/assembly'
 import { CATALOG, LAYER, STUD, WHEEL } from '../parts/catalog'
 import { PHYSICS } from '../physics/config'
 import type { BuildTool } from './build-tool'
+import type { EditActions } from './edit-actions'
 import { physicalPin } from '../parts/servo-pi'
 
 /** GPIO numbers a motor can be wired to (the general-purpose pins on a 40-pin header). */
 const GPIO = Array.from({ length: 26 }, (_, i) => i + 2) // 2–27
 
-/** Right-click menu on a part (Properties, Hide, Delete), like SolidWorks, plus the Properties panel it opens. */
-export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProperties: (id: number) => void; refresh: () => void } {
+/** Right-click menu on the selected parts (Properties, Hide, Copy, Cut, Delete), like SolidWorks, plus the Properties panel it opens. */
+export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditActions, edited: () => void): { showProperties: (id: number) => void; refresh: () => void } {
   const menu = document.getElementById('part-menu')!
   const panel = document.getElementById('properties')!
   const close = () => (menu.hidden = true)
@@ -17,16 +18,22 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProper
 
   tool.onContextMenu = (id, x, y) => {
     const hidden = tool.hiddenIds()
+    const count = tool.selected.size
     const items: [string, () => void][] = id === null
-      ? [[`Show all hidden parts (${hidden.length})`, () => hidden.forEach((h) => tool.setHidden(h, false))]]
-      : [
-          ['Properties', () => showProperties(id)],
-          ['Hide', () => { tool.setHidden(id, true); if (shownId === id) panel.hidden = true }],
-          ['Delete', () => { tool.deletePart(id); if (shownId === id || !find(assembly, shownId)) panel.hidden = true }],
+      ? [
+          ...(edit.hasClip() ? [['Paste', edit.paste] as [string, () => void]] : []),
+          ...(hidden.length ? [[`Show all hidden parts (${hidden.length})`, () => hidden.forEach((h) => tool.setHidden(h, false))] as [string, () => void]] : []),
         ]
-    if (id === null && hidden.length === 0) return // nothing to offer on empty space
+      : [
+          ...(count === 1 ? [['Properties', () => showProperties(id)] as [string, () => void]] : []),
+          ['Hide', () => { edit.hide(); refresh() }],
+          ['Copy', edit.copy],
+          ['Cut', () => { edit.cut(); refresh() }],
+          ['Delete', () => { edit.remove(); refresh() }],
+        ]
+    if (items.length === 0) return // nothing to offer on empty space
     menu.replaceChildren(
-      ...(id === null ? [] : [Object.assign(document.createElement('div'), { className: 'menu-title', textContent: title(assembly, id) })]),
+      ...(id === null ? [] : [Object.assign(document.createElement('div'), { className: 'menu-title', textContent: count > 1 ? `${count} parts selected` : title(assembly, id) })]),
       ...items.map(([label, run]) => {
         const b = Object.assign(document.createElement('button'), { textContent: label, className: label === 'Delete' ? 'danger' : '' })
         b.addEventListener('click', () => { close(); run() })
@@ -83,12 +90,16 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProper
   function pinPicker(motor: Part, which: 'forward' | 'backward'): HTMLElement {
     const select = document.createElement('select')
     for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, motor.pins![which] === n))
-    select.addEventListener('change', () => { assembly.plugWire(motor, which, Number(select.value)); showProperties(motor.id) })
+    select.addEventListener('change', () => { assembly.plugWire(motor, which, Number(select.value)); edited(); showProperties(motor.id) })
     return select
   }
 
-  /** Redraws the Properties panel if it's open, e.g. after a wire moved. */
-  function refresh(): void { if (!panel.hidden && shownId !== null && find(assembly, shownId)) showProperties(shownId) }
+  /** Redraws the Properties panel if it's open, e.g. after a wire moved; closes it if its part is gone or hidden. */
+  function refresh(): void {
+    if (panel.hidden || shownId === null) return
+    if (find(assembly, shownId) && !tool.hiddenIds().includes(shownId)) showProperties(shownId)
+    else panel.hidden = true
+  }
 
   return { showProperties, refresh }
 

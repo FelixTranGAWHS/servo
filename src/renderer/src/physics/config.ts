@@ -15,4 +15,5 @@ export const PHYSICS = {
   motorStallTorque: 0.08, // N·m, torque when held still (about 0.8 kg·cm)
   motorNoLoadSpeed: 21, // rad/s, speed with nothing attached (about 200 rpm)
   motorGearFriction: 0.02, // N·m it takes to turn an unpowered motor's shaft by hand (the gearbox resists)
+  axleFriction: 0.004, // N·m it takes to turn a free axle in its bearings: enough to stop a robot rolling on after a bump
 }

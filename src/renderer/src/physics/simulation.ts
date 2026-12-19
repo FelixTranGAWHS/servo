@@ -90,7 +90,12 @@ export class Simulation {
       ) as RAPIER.RevoluteImpulseJoint
       joint.setContactsEnabled(false) // a wheel never collides with the robot it's mounted on
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
-      if (motor.type === 'motor') this.motors.push({ joint, motor }) // axle wheels spin freely
+      if (motor.type === 'motor') this.motors.push({ joint, motor })
+      else {
+        // Axle wheels spin freely, but a real bearing has a little friction: without it a bump rolls the robot forever.
+        joint.setMotorMaxForce(PHYSICS.axleFriction)
+        joint.configureMotorVelocity(0, 1)
+      }
       this.links.push({ mesh: meshes.get(w.id)!, body, offset: new THREE.Vector3(), home: c })
     }
     this.setMotorPowers(() => 0)

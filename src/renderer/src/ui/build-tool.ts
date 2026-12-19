@@ -1,25 +1,31 @@
 import * as THREE from 'three'
-import { shaftAxis, type Assembly, type Box, type Part, type PartType } from '../parts/assembly'
+import { shaftAxis, type Assembly, type Box, type Part, type PartType, type Wheel } from '../parts/assembly'
 import { CATALOG, STUD, makePartMesh, makeWheelMesh, orient, partCenter, wheelCenter } from '../parts/catalog'
+import { GLOW, Glow } from './glow'
+import { castShadows } from './scene'
 
-export type Tool = PartType | 'wheel' | 'delete'
+export type Tool = PartType | 'wheel' | 'delete' | 'select'
 
-const okMat = new THREE.MeshStandardMaterial({ color: 0x44ff88, transparent: true, opacity: 0.45, depthWrite: false })
-const badMat = new THREE.MeshStandardMaterial({ color: 0xff4444, transparent: true, opacity: 0.45, depthWrite: false })
+const okMat = new THREE.MeshStandardMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, depthWrite: false })
+const badMat = new THREE.MeshStandardMaterial({ color: 0xff5a5f, transparent: true, opacity: 0.5, depthWrite: false })
 const CLICK_PX = 5 // a press that moves farther than this is a camera drag, not a click
 
 /** Shows a ghost where the chosen part would snap, and places it on click. */
 export class BuildTool {
-  tool: Tool = 'plate'
+  tool: Tool = 'select'
   rotated = false
   private enabled = true
   private ghost: THREE.Object3D = new THREE.Object3D()
   private target: Box | null = null
   private wheelTarget: { motorId: number; side: 1 | -1 } | null = null
   private deleteTarget: number | null = null
-  private highlight = new THREE.Box3Helper(new THREE.Box3(), 0xff3b30) // red box around the part a click would delete
+  private glow: Glow
   private lastMove: PointerEvent | null = null
   private raycaster = new THREE.Raycaster()
+  /** Called on a right-click (not a right-drag, which pans): the part or wheel under the cursor, or null. */
+  onContextMenu: (id: number | null, x: number, y: number) => void = () => {}
+  /** Left click on a part with the Select tool. */
+  onSelect: (id: number) => void = () => {}
 
   constructor(
     private scene: THREE.Scene,
@@ -30,20 +36,59 @@ export class BuildTool {
     private meshes: Map<number, THREE.Object3D>,
     private onChange: () => void
   ) {
-    this.highlight.visible = false
-    scene.add(this.highlight)
+    this.glow = new Glow(scene)
     this.rebuildGhost()
     let down = { x: 0, y: 0 }
     dom.addEventListener('pointermove', (e) => this.aim(e))
     dom.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }))
     dom.addEventListener('pointerup', (e) => {
-      if (e.button === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < CLICK_PX) this.place()
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) >= CLICK_PX) return // a camera drag
+      if (e.button === 0) this.place()
+      if (e.button === 2 && this.enabled) this.onContextMenu(this.pick(e), e.clientX, e.clientY)
     })
+    dom.addEventListener('contextmenu', (e) => e.preventDefault()) // no browser menu: we show our own
   }
 
   setTool(tool: Tool): void { this.tool = tool; this.rebuildGhost() }
   rotate(): void { this.rotated = !this.rotated; this.rebuildGhost() }
-  setEnabled(on: boolean): void { this.enabled = on; this.ghost.visible = this.highlight.visible = false }
+  /** The id of the visible part or wheel under the cursor, or null. Recursive, so wheels and model details count. */
+  pick(e: PointerEvent): number | null {
+    this.cast(e)
+    const hit = this.raycaster.intersectObjects(this.visibleMeshes(), true).find((h) => h.object instanceof THREE.Mesh)
+    let o: THREE.Object3D | null = hit?.object ?? null
+    while (o && o.userData.id === undefined) o = o.parent
+    return o ? (o.userData.id as number) : null
+  }
+
+  /** Deletes a part or wheel (and whatever only it held up). */
+  deletePart(id: number): void {
+    for (const gone of this.assembly.remove(id)) {
+      this.scene.remove(this.meshes.get(gone)!)
+      this.meshes.delete(gone)
+    }
+    this.onChange()
+    if (this.lastMove) this.aim(this.lastMove)
+  }
+
+  /** Hide or show a part. Hidden parts are only out of sight: they still exist and still have physics. */
+  setHidden(id: number, hidden: boolean): void {
+    const mesh = this.meshes.get(id)
+    if (mesh) mesh.visible = !hidden
+    this.onChange()
+    if (this.lastMove) this.aim(this.lastMove)
+  }
+  hiddenIds(): number[] { return [...this.meshes].filter(([, m]) => !m.visible).map(([id]) => id) }
+
+  private visibleMeshes(): THREE.Object3D[] { return [...this.meshes.values()].filter((m) => m.visible) }
+  private cast(e: PointerEvent): void {
+    const r = this.dom.getBoundingClientRect()
+    this.raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera)
+  }
+
+  setEnabled(on: boolean): void { this.enabled = on; this.ghost.visible = false; this.glow.clear() }
+
+  /** Light up a part (from the build tree), or turn the light off with null. */
+  glowPart(id: number | null): void { if (this.enabled) this.glow.show(id === null ? null : this.meshes.get(id) ?? null) }
 
   private size(type: PartType): Pick<Box, 'w' | 'h' | 'd'> {
     const { w, h, d } = CATALOG[type]
@@ -53,7 +98,7 @@ export class BuildTool {
   private rebuildGhost(): void {
     this.scene.remove(this.ghost)
     if (this.ghost instanceof THREE.Mesh) this.ghost.geometry.dispose()
-    this.ghost = this.tool === 'delete' ? new THREE.Object3D()
+    this.ghost = this.tool === 'delete' || this.tool === 'select' ? new THREE.Object3D()
       : this.tool === 'wheel' ? makeWheelMesh('x', okMat)
       : makePartMesh(this.tool, { x: 0, y: 0, z: 0, ...this.size(this.tool) }, okMat)
     this.ghost.visible = false
@@ -72,25 +117,23 @@ export class BuildTool {
   private aim(e: PointerEvent): void {
     this.lastMove = e
     this.target = this.wheelTarget = this.deleteTarget = null
-    this.ghost.visible = this.highlight.visible = false
+    this.ghost.visible = false
+    this.glow.clear()
     if (!this.enabled) return
-    const r = this.dom.getBoundingClientRect()
-    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
-    this.raycaster.setFromCamera(ndc, this.camera)
-
-    if (this.tool === 'delete') {
-      // Recursive, so wheels count too; walk up from the piece hit to the part or wheel it belongs to.
-      const hit = this.raycaster.intersectObjects([...this.meshes.values()], true).find((h) => h.object instanceof THREE.Mesh)
-      let o: THREE.Object3D | null = hit?.object ?? null
-      while (o && o.userData.id === undefined) o = o.parent
-      if (!o) return
-      this.deleteTarget = o.userData.id
-      this.highlight.box.setFromObject(o).expandByScalar(0.002)
-      this.highlight.visible = true
+    if (this.tool === 'select') {
+      // Inspect only: light up the part under the mouse. The Servo Pi lights up its ports instead (see port-hover.ts).
+      const id = this.pick(e)
+      if (id !== null && this.assembly.parts.find((p) => p.id === id)?.type !== 'pi') this.glow.show(this.meshes.get(id)!)
       return
     }
-    // Not recursive: hits only part blocks and the floor, never studs, shafts or wheels.
-    const hit = this.raycaster.intersectObjects([...this.meshes.values(), this.floor], false)[0]
+    if (this.tool === 'delete') {
+      this.deleteTarget = this.pick(e)
+      if (this.deleteTarget !== null) this.glow.show(this.meshes.get(this.deleteTarget)!, GLOW.danger)
+      return
+    }
+
+    this.cast(e)    // Not recursive: hits only part blocks and the floor, never studs, shafts or wheels.
+    const hit = this.raycaster.intersectObjects([...this.visibleMeshes(), this.floor], false)[0]
     if (!hit) return
     const part = hit.object.userData.part as Part | undefined
     const n = hit.face!.normal // build-mode parts aren't rotated, so local normals are world normals
@@ -122,32 +165,44 @@ export class BuildTool {
 
   private place(): void {
     if (!this.enabled) return
-    if (this.deleteTarget !== null) {
-      for (const id of this.assembly.remove(this.deleteTarget)) {
-        this.scene.remove(this.meshes.get(id)!)
-        this.meshes.delete(id)
-      }
-      this.onChange()
-      if (this.lastMove) this.aim(this.lastMove)
-    } else if (this.wheelTarget) {
-      const { motorId, side } = this.wheelTarget
-      const wheel = this.assembly.attachWheel(motorId, side)
-      if (!wheel) return
-      const motor = this.assembly.parts.find((p) => p.id === motorId)!
-      const mesh = makeWheelMesh(shaftAxis(motor))
-      mesh.position.copy(wheelCenter(motor, side))
-      this.add(wheel.id, mesh)
-    } else if (this.target) {
-      const part = this.assembly.place(this.tool as PartType, this.target)
-      if (!part) return
-      const mesh = makePartMesh(part.type, part)
-      mesh.userData.part = part
-      this.add(part.id, mesh)
+    if (this.tool === 'select') {
+      const id = this.lastMove && this.pick(this.lastMove)
+      if (id != null) this.onSelect(id)
+      return
     }
+    if (this.deleteTarget !== null) {
+      this.deletePart(this.deleteTarget)
+    } else if (this.wheelTarget) {
+      this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side)
+    } else if (this.target) {
+      this.addPart(this.tool as PartType, this.target)
+    }
+  }
+
+  /** Places a part and its mesh, if it fits. Also how a saved or starter build gets loaded. */
+  addPart(type: PartType, box: Box): Part | null {
+    const part = this.assembly.place(type, box)
+    if (!part) return null
+    const mesh = makePartMesh(part.type, part)
+    mesh.userData.part = part
+    this.add(part.id, mesh)
+    return part
+  }
+
+  /** Puts a wheel on one end of a motor's or axle's shaft, if that end is free. */
+  addWheel(motorId: number, side: 1 | -1): Wheel | null {
+    const wheel = this.assembly.attachWheel(motorId, side)
+    if (!wheel) return null
+    const motor = this.assembly.parts.find((p) => p.id === motorId)!
+    const mesh = makeWheelMesh(shaftAxis(motor))
+    mesh.position.copy(wheelCenter(motor, side))
+    this.add(wheel.id, mesh)
+    return wheel
   }
 
   private add(id: number, mesh: THREE.Object3D): void {
     mesh.userData.id = id
+    castShadows(mesh)
     this.scene.add(mesh)
     this.meshes.set(id, mesh)
     this.onChange()

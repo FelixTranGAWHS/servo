@@ -1,22 +1,33 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { shaftAxis, type Box, type PartType } from './assembly'
+import { servoPiBoard } from './servo-pi'
 
 export const STUD = 0.04 // m between stud centers
 export const LAYER = STUD * 0.4 // m, one plate's thickness (same ratio as LEGO)
 
 /** Sizes in studs (w, d) and plate layers (h). A beam is 3 layers tall, like a LEGO brick. */
-export const CATALOG: Record<PartType, { w: number; h: number; d: number; color: number }> = {
-  plate: { w: 4, h: 1, d: 6, color: 0x3a7bd5 },
-  beam: { w: 1, h: 3, d: 4, color: 0xff8833 },
+export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: number; color: number }> = {
+  plate: { name: 'Plate 4×6', w: 4, h: 1, d: 6, color: 0x4f7cff },
+  beam: { name: 'Beam 1×4', w: 1, h: 3, d: 4, color: 0xff8a3d },
   // Motor and axle are short enough (2 layers), with the shaft at their center, that they can't touch the floor
   // however they turn on a wheel.
-  motor: { w: 1, h: 2, d: 2, color: 0xf2c200 }, // yellow TT-style gear motor, shaft out both sides
-  axle: { w: 1, h: 2, d: 2, color: 0x9aa3ad }, // pillow-block bearings holding a free-spinning rod
+  motor: { name: 'TT Motor', w: 1, h: 2, d: 2, color: 0xf2c200 }, // yellow TT-style gear motor, shaft out both sides
+  axle: { name: 'Axle', w: 1, h: 2, d: 2, color: 0x9aa3ad }, // pillow-block bearings holding a free-spinning rod
+  caster: { name: 'Ball Caster', w: 1, h: 1, d: 1, color: 0x9aa3ad }, // a ball that rolls any way, so 2-motor robots can turn
+  pi: { name: 'Servo Pi', w: 3, h: 2, d: 2, color: 0x1f7a3d }, // the computer that runs your code: an 85 × 56 mm board on a stud mount
 }
 
 /** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
 export const WHEEL = { radius: 0.045, width: 0.025, gap: 0.003 }
+
+/**
+ * Ball caster: a steel ball poking down through the plate it sits on. drop is how far the ball's bottom reaches
+ * below the caster's bottom face. A motor's shaft is 1 layer above its bottom and its wheel reaches WHEEL.radius
+ * below the shaft, so this drop keeps a robot level on two motor wheels plus a caster on the same plate.
+ */
+export const CASTER = { radius: 0.008, drop: WHEEL.radius - LAYER }
 
 /** World position of a box's center, in meters. */
 export function partCenter(b: Box): THREE.Vector3 {
@@ -64,17 +75,21 @@ export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material): TH
   const W = b.w * STUD, H = b.h * LAYER, D = b.d * STUD
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster') {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
-    // Models are built with the shaft along x and the length along z; turn them if the shaft runs along z.
-    const model = type === 'motor' ? motorModel(ghost) : axleModel(ghost)
-    if (shaftAxis(b) === 'z') model.rotation.y = Math.PI / 2
+    // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
+    const model = type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost) : piModel(ghost)
+    const turned = type === 'pi' ? b.w < b.d : shaftAxis(b) === 'z'
+    if (turned) model.rotation.y = Math.PI / 2
     mesh.add(model)
   } else {
     const material = ghost ?? partMaterial(type)
-    mesh = new THREE.Mesh(blockGeo, material)
-    mesh.add(outline(blockGeo), studsFor(b, H, material))
+    // Rounded toy-brick look; the sharp grid box stays as the invisible hit box so snapping is exact.
+    mesh = new THREE.Mesh(blockGeo, hitBoxMat)
+    mesh.userData.keepMaterial = true
+    const rounded = new RoundedBoxGeometry(W - GAP, H, D - GAP, 3, Math.min(0.004, H * 0.3))
+    mesh.add(new THREE.Mesh(rounded, material), studsFor(b, H, material))
     if (type === 'beam') addBeamHoles(mesh, b, material)
   }
   mesh.position.copy(partCenter(b))
@@ -134,10 +149,10 @@ function put(group: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material,
 const alongX = (g: THREE.BufferGeometry) => g.rotateZ(Math.PI / 2) // stand-up cylinder → lying along x
 const alongZ = (g: THREE.BufferGeometry) => g.rotateX(Math.PI / 2) // stand-up cylinder → lying along z
 
-/** Light gray stud mount under motors and axles, so they snap onto studs like any other part. */
-function addMount(g: THREE.Group, ghost?: THREE.Material): void {
+/** Light gray stud mount under motors, axles and the Pi, so they snap onto studs like any other part. Size in studs. */
+function addMount(g: THREE.Group, ghost?: THREE.Material, w = 1, d = 2): void {
   const h = MOUNT_TOP - CELL_BOTTOM
-  put(g, new THREE.BoxGeometry(STUD - 0.002, h, 2 * STUD - 0.002), ghost ?? mountGray, 0, CELL_BOTTOM + h / 2, 0, true)
+  put(g, new THREE.BoxGeometry(w * STUD - 0.002, h, d * STUD - 0.002), ghost ?? mountGray, 0, CELL_BOTTOM + h / 2, 0, true)
 }
 
 /** Yellow TT gear motor: gearbox with a rounded nose, silver motor can with a strap, terminals and wires, white D-shaft. */
@@ -177,6 +192,20 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
   return g
 }
 
+/** Ball caster: a round housing on a 1×1 stud mount, with a steel ball on a short neck below the plate. */
+function casterModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const bottom = -LAYER / 2 // the caster is 1 layer tall, centered on its cell
+  const mountTop = bottom + STUD * 0.2 + 0.0005
+  put(g, new THREE.BoxGeometry(STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
+  put(g, new THREE.CylinderGeometry(0.013, 0.015, LAYER / 2 - (mountTop - bottom) / 2 + 0.002, 28), mat(partMaterial('caster')), 0, mountTop + 0.002, 0, true)
+  const ballY = bottom - CASTER.drop + CASTER.radius
+  put(g, new THREE.CylinderGeometry(0.006, 0.006, bottom - ballY, 16), mat(darkMetal), 0, (bottom + ballY) / 2, 0) // neck through the plate
+  put(g, new THREE.SphereGeometry(CASTER.radius, 24, 16), mat(metal), 0, ballY, 0)
+  return g
+}
+
 /** Axle: two gray pillow-block bearings on a stud mount, with a metal rod through both. */
 function axleModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
@@ -194,6 +223,16 @@ function axleModel(ghost?: THREE.Material): THREE.Group {
     for (const z of [-0.0085, 0.0085]) put(g, new THREE.CylinderGeometry(0.0018, 0.0018, 0.0012, 10), mat(darkMetal), x, MOUNT_TOP + 0.0006, z)
   }
   put(g, alongX(new THREE.CylinderGeometry(0.003, 0.003, 2 * SHAFT_REACH, 12)), mat(metal), 0, 0, 0) // the rod
+  return g
+}
+
+/** Servo Pi: the board (see servo-pi.ts) on a 3 × 2 stud mount. */
+function piModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  addMount(g, ghost, 3, 2)
+  const board = servoPiBoard(ghost)
+  board.position.y = MOUNT_TOP
+  g.add(board)
   return g
 }
 

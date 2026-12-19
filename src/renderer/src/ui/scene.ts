@@ -1,0 +1,85 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+
+// Settings that cost performance, in one place so a lighter build can turn them down.
+export const GRAPHICS = { antialias: true, maxPixelRatio: 2, shadows: true, shadowMapSize: 2048 }
+
+const HOME = { position: new THREE.Vector3(0.3, 0.24, 0.36), target: new THREE.Vector3(0, 0.02, 0) }
+const WHITE = 0xffffff
+
+/** The 3D view: renderer sized to the viewport, soft studio lighting with shadows, and an endless white floor with a grid. */
+export function createScene(container: HTMLElement) {
+  const renderer = new THREE.WebGLRenderer({ antialias: GRAPHICS.antialias, alpha: true }) // see-through sky shows the CSS gradient
+  renderer.setPixelRatio(Math.min(devicePixelRatio, GRAPHICS.maxPixelRatio))
+  renderer.shadowMap.enabled = GRAPHICS.shadows
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  container.prepend(renderer.domElement)
+
+  const scene = new THREE.Scene()
+  scene.fog = new THREE.Fog(WHITE, 1.4, 4.5) // the floor and grid fade out into white, like a photo studio
+  // A soft studio "room" reflected in every part: gives plastic a sheen and metal its shine, computed once at start.
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture
+  scene.environmentIntensity = 0.85
+
+  // The sun casts the shadows. It follows the camera's focus point, so shadows work wherever the robot drives.
+  const sun = new THREE.DirectionalLight(WHITE, 1.4)
+  const sunOffset = new THREE.Vector3(1.2, 3, 0.8)
+  sun.castShadow = GRAPHICS.shadows
+  sun.shadow.mapSize.set(GRAPHICS.shadowMapSize, GRAPHICS.shadowMapSize)
+  Object.assign(sun.shadow.camera, { left: -0.6, right: 0.6, top: 0.6, bottom: -0.6, near: 0.5, far: 6 })
+  sun.shadow.bias = -0.0004
+  sun.shadow.normalBias = 0.0015
+  scene.add(sun, sun.target)
+
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.005, 50)
+  camera.position.copy(HOME.position)
+  const controls = new OrbitControls(camera, renderer.domElement)
+  controls.target.copy(HOME.target)
+  controls.enableDamping = true // the camera glides to a stop instead of halting
+  controls.maxPolarAngle = Math.PI * 0.49 // never look up from under the floor
+  controls.minDistance = 0.08
+  controls.maxDistance = 4
+  controls.update()
+
+  // Floor: unlit white (so it reads as a clean slate), plus a see-through layer that only shows shadows.
+  // The plain floor mesh is also what the build tool clicks on.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: WHITE }))
+  floor.rotation.x = -Math.PI / 2
+  const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.16 }))
+  shadowCatcher.rotation.x = -Math.PI / 2
+  shadowCatcher.position.y = 0.0002
+  shadowCatcher.receiveShadow = true
+  shadowCatcher.raycast = () => {} // clicks go through it to the floor
+  const studGrid = new THREE.GridHelper(4, 100, 0xe6e9f0, 0xe6e9f0) // 4 m / 100 = one cell per stud
+  const majorGrid = new THREE.GridHelper(4, 10, 0xc9cfda, 0xc9cfda) // a darker line every 10 studs
+  studGrid.position.y = 0.0004 // just above the floor so it doesn't flicker
+  majorGrid.position.y = 0.0005
+  scene.add(floor, shadowCatcher, studGrid, majorGrid)
+
+  // Fill the viewport, and follow it when panels open or the window resizes.
+  const fit = () => {
+    const { clientWidth: w, clientHeight: h } = container
+    renderer.setSize(w, h)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  new ResizeObserver(fit).observe(container)
+  fit()
+
+  const resetView = () => { camera.position.copy(HOME.position); controls.target.copy(HOME.target) }
+
+  /** Call once per frame. */
+  const render = () => {
+    controls.update()
+    sun.target.position.copy(controls.target)
+    sun.position.copy(controls.target).add(sunOffset)
+    renderer.render(scene, camera)
+  }
+  return { renderer, scene, camera, controls, floor, render, resetView }
+}
+
+/** Parts cast soft shadows on the floor and on each other. */
+export function castShadows(o: THREE.Object3D): void {
+  o.traverse((c) => { if (c instanceof THREE.Mesh) { c.castShadow = true; c.receiveShadow = true } })
+}

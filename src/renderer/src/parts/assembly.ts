@@ -2,11 +2,17 @@
 // so snapping and overlap checks are exact, with no floating-point fuzz.
 // No Three.js or Rapier here, so this file can be unit tested on its own.
 
-export type PartType = 'plate' | 'beam' | 'motor' | 'axle'
+export type PartType = 'plate' | 'beam' | 'motor' | 'axle' | 'pi' | 'caster'
 
 /** An axis-aligned block: min corner (x, y, z) and size (w, h, d), all integers. */
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
-export interface Part extends Box { id: number; type: PartType }
+/** GPIO pins a motor is driven by: like gpiozero's Motor(forward=17, backward=18). */
+export interface MotorPins { forward: number; backward: number }
+export interface Part extends Box { id: number; type: PartType; pins?: MotorPins }
+
+/** Pin pairs handed to new motors in order, as on many real Pi motor boards. */
+export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6], [12, 13], [19, 26], [20, 21], [16, 27]]
+  .map(([forward, backward]) => ({ forward, backward }))
 export interface Mate { kind: 'fixed' | 'concentric'; a: number; b: number }
 /** A wheel on one end of a motor's or axle's shaft. side is +1 or -1 along the shaft axis. */
 export interface Wheel { id: number; motorId: number; side: 1 | -1 }
@@ -39,9 +45,16 @@ export class Assembly {
   place(type: PartType, box: Box): Part | null {
     if (!this.canPlace(box)) return null
     const part: Part = { id: this.nextId++, type, ...box }
+    if (type === 'motor') part.pins = { ...this.freeMotorPins() }
     for (const s of this.supportsOf(box)) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
     this.parts.push(part)
     return part
+  }
+
+  /** The first pin pair no motor uses yet (or the first pair, if all are taken: then two motors share pins). */
+  freeMotorPins(): MotorPins {
+    const used = new Set(this.parts.flatMap((p) => (p.pins ? [p.pins.forward, p.pins.backward] : [])))
+    return MOTOR_PIN_PAIRS.find((p) => !used.has(p.forward) && !used.has(p.backward)) ?? MOTOR_PIN_PAIRS[0]
   }
 
   /** A wheel fits on a motor's or axle's shaft end if that end is free. */

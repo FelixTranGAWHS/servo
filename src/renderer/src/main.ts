@@ -1,94 +1,87 @@
 import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import './ui/styles.css'
 import { Assembly } from './parts/assembly'
 import { Simulation } from './physics/simulation'
+import { ProgramRunner } from './coding/runner'
+import { createScene } from './ui/scene'
 import { BuildTool, type Tool } from './ui/build-tool'
+import { setupPartMenu } from './ui/part-menu'
+import { resetRunButton, setupCodePanel } from './ui/code-panel'
+import { buildLibrary } from './ui/part-library'
+import { createBuildTree } from './ui/build-tree'
+import { setupPortHover } from './ui/port-hover'
 
-// Settings that cost performance, in one place so a lighter build can turn them down.
-const GRAPHICS = { antialias: true, maxPixelRatio: 2 }
-
-const renderer = new THREE.WebGLRenderer({ antialias: GRAPHICS.antialias })
-renderer.setPixelRatio(Math.min(devicePixelRatio, GRAPHICS.maxPixelRatio))
-renderer.setSize(innerWidth, innerHeight)
-document.body.appendChild(renderer.domElement)
-
-const scene = new THREE.Scene()
-const BACKGROUND = 0xffffff
-scene.background = new THREE.Color(BACKGROUND)
-// A soft studio "room" reflected in every part: gives plastic a sheen and metal its shine, computed once at start.
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture
-scene.environmentIntensity = 0.8
-const sun = new THREE.DirectionalLight(0xffffff, 1.2)
-sun.position.set(5, 10, 5)
-scene.add(sun)
-
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 50)
-camera.position.set(0.5, 0.45, 0.6)
-const controls = new OrbitControls(camera, renderer.domElement)
-controls.update()
-
-// Floor is unlit and the same white as the background, so it reads as a clean, endless slate.
-// It still exists so the build tool can click on it.
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ color: BACKGROUND }))
-floor.rotation.x = -Math.PI / 2
-scene.add(floor)
-const studGrid = new THREE.GridHelper(2, 50, 0xe4e7eb, 0xe4e7eb) // 2 m / 50 = one cell per stud
-const majorGrid = new THREE.GridHelper(2, 5, 0xc3c8cf, 0xc3c8cf) // a darker line every 10 studs
-studGrid.position.y = 0.0005 // just above the floor so it doesn't flicker
-majorGrid.position.y = 0.0006
-scene.add(studGrid, majorGrid)
-
+// Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
+const viewport = document.getElementById('viewport')!
+const view = createScene(viewport)
 const assembly = new Assembly()
 const meshes = new Map<number, THREE.Object3D>()
+const runner = new ProgramRunner()
+
 const status = document.getElementById('status')!
-const showStatus = () => (status.textContent = `Parts: ${assembly.parts.length + assembly.wheels.length} · Mates: ${assembly.mates.length}`)
-const tool = new BuildTool(scene, camera, renderer.domElement, floor, assembly, meshes, showStatus)
-showStatus()
+const changed = () => {
+  const count = assembly.parts.length + assembly.wheels.length
+  status.textContent = `${count} part${count === 1 ? '' : 's'} · ${assembly.mates.length} mate${assembly.mates.length === 1 ? '' : 's'}`
+  tree?.refresh()
+}
+const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
+const menu = setupPartMenu(tool, assembly)
+const tree = createBuildTree(document.getElementById('build-tree')!, assembly, tool, { open: menu.showProperties })
+changed()
 
-const partButtons = document.querySelectorAll<HTMLButtonElement>('[data-part]')
-partButtons.forEach((b) =>
-  b.addEventListener('click', () => {
-    tool.setTool(b.dataset.part as Tool)
-    partButtons.forEach((o) => o.classList.toggle('active', o === b))
-  })
-)
+// Picking a part card or the Delete tool: highlight it and switch the build tool.
+function pickTool(next: Tool): void {
+  tool.setTool(next)
+  document.querySelectorAll<HTMLElement>('[data-part]').forEach((el) => el.classList.toggle('active', el.dataset.part === next))
+}
+buildLibrary(document.getElementById('library')!, pickTool)
+for (const t of ['delete', 'select'] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
+pickTool('select')
+tool.onSelect = menu.showProperties
 
+// Play / Stop: physics runs only while playing. Stopping puts every part back where it was built.
 let sim: Simulation | null = null
+setupPortHover(view.scene, view.camera, view.renderer.domElement, assembly, meshes, () => !sim && tool.tool === 'select')
 const playButton = document.getElementById('play')!
 function togglePlay(): void {
-  if (sim) { sim.dispose(); sim = null } else sim = new Simulation(assembly, meshes)
+  if (sim) {
+    sim.dispose()
+    sim = null
+    runner.stop() // a program can't keep running once its robot is put back
+    resetRunButton()
+  } else sim = new Simulation(assembly, meshes)
   tool.setEnabled(!sim)
   document.getElementById('hint')!.hidden = !sim || assembly.looseMotors().length === 0
-  playButton.textContent = sim ? '■ Stop (Space)' : '▶ Play (Space)'
+  playButton.classList.toggle('running', !!sim)
+  playButton.querySelector('.icon')!.textContent = sim ? '■' : '▶'
+  playButton.querySelector('.label')!.textContent = sim ? 'Stop' : 'Play'
 }
 playButton.addEventListener('click', togglePlay)
 document.getElementById('rotate')!.addEventListener('click', () => tool.rotate())
-// Unfocus buttons after a click, so Space doesn't also "press" the last clicked button.
-document.getElementById('toolbar')!.addEventListener('click', () => (document.activeElement as HTMLElement).blur())
-// shortcut: arrow keys run every motor together, until block code drives each motor (milestone 4).
-let motorPower = 0
-addEventListener('keydown', (e) => {
-  if (e.code === 'Space') togglePlay()
-  if (e.code === 'KeyR') tool.rotate()
-  if (e.code === 'ArrowUp') motorPower = 1
-  if (e.code === 'ArrowDown') motorPower = -1
+document.getElementById('reset-view')!.addEventListener('click', view.resetView)
+document.getElementById('toggle-code')!.addEventListener('click', (e) => {
+  (e.currentTarget as HTMLElement).classList.toggle('active', document.getElementById('code-panel')!.hidden === true) // runs before the panel toggles itself
 })
-addEventListener('keyup', (e) => {
-  if (e.code === 'ArrowUp' || e.code === 'ArrowDown') motorPower = 0
+// Unfocus buttons after a click, so Space doesn't also "press" the last clicked button.
+addEventListener('click', (e) => { if ((e.target as Element).closest?.('#topbar, #sidebar')) (document.activeElement as HTMLElement).blur() })
+const workspace = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay() })
+
+addEventListener('keydown', (e) => {
+  // Typing code (or in a menu) must not start the physics or rotate a part.
+  if ((e.target as Element).closest?.('#code-panel, #properties, input, textarea, select')) return
+  if (e.code === 'Space') { e.preventDefault(); togglePlay() }
+  if (e.code === 'KeyR') tool.rotate()
+  if (e.code === 'Delete' || e.code === 'Backspace') pickTool('delete')
+  if (e.code === 'Escape') pickTool('select')
 })
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight
-  camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth, innerHeight)
-})
+// Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
+if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view } })
 
 const clock = new THREE.Clock()
-renderer.setAnimationLoop(() => {
+view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
-  sim?.setMotorPower(motorPower)
+  sim?.setMotorPowers((motor) => runner.motorPower(motor))
   sim?.step(dt)
-  controls.update()
-  renderer.render(scene, camera)
+  view.render()
 })

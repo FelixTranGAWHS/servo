@@ -85,3 +85,14 @@ test('deleting just a wheel leaves its motor', () => {
   assert.equal(a.parts.length, 1)
   assert.ok(a.canAttachWheel(motor.id, 1)) // that shaft end is free again
 })
+
+test('each new motor gets its own pair of GPIO pins; deleting a motor frees its pins', () => {
+  const a = new Assembly()
+  const m1 = a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  const m2 = a.place('motor', { x: 2, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  assert.deepEqual(m1.pins, { forward: 17, backward: 18 })
+  assert.deepEqual(m2.pins, { forward: 22, backward: 23 })
+  assert.equal(a.place('plate', plateAt(5, 0))!.pins, undefined) // only motors have pins
+  a.remove(m1.id)
+  assert.deepEqual(a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!.pins, { forward: 17, backward: 18 })
+})

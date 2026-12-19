@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { PHYSICS } from './config'
-import { LAYER, STUD, WHEEL, axisVector, partCenter, wheelCenter } from '../parts/catalog'
-import { shaftAxis, type Assembly } from '../parts/assembly'
+import { CASTER, LAYER, STUD, WHEEL, axisVector, partCenter, wheelCenter } from '../parts/catalog'
+import { shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -13,7 +13,7 @@ interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vec
 export class Simulation {
   private world = new RAPIER.World({ x: 0, y: PHYSICS.gravity, z: 0 })
   private links: Link[] = []
-  private motors: RAPIER.RevoluteImpulseJoint[] = []
+  private motors: { joint: RAPIER.RevoluteImpulseJoint; motor: Part }[] = []
   private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
@@ -22,7 +22,12 @@ export class Simulation {
       RAPIER.ColliderDesc.cuboid(10, 0.1, 10).setTranslation(0, -0.1, 0).setFriction(PHYSICS.floorFriction)
     )
     // Wheels can reach below the floor while building; raise everything so the lowest wheel just touches it.
-    const lowest = Math.min(0, ...assembly.wheels.map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - WHEEL.radius))
+    const casterBall = (p: Part) => partCenter(p).add(new THREE.Vector3(0, -LAYER / 2 - CASTER.drop + CASTER.radius, 0))
+    const lowest = Math.min(
+      0,
+      ...assembly.wheels.map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - WHEEL.radius),
+      ...assembly.parts.filter((p) => p.type === 'caster').map((p) => casterBall(p).y - CASTER.radius)
+    )
     const lift = 0.001 - lowest
 
     // Fixed-mated parts become ONE rigid body with a collider per part, not separate bodies held by joints:
@@ -38,6 +43,16 @@ export class Simulation {
           .setFriction(PHYSICS.partFriction)
           .setRestitution(PHYSICS.restitution)
         this.world.createCollider(collider, body)
+        if (p.type === 'caster') {
+          // The ball is part of the robot's body (so it can poke through the plate without colliding with it).
+          // shortcut: a frictionless sliding ball stands in for a rolling one; fine on flat floors, upgrade to a ball joint for slopes.
+          const ball = casterBall(p)
+          this.world.createCollider(
+            RAPIER.ColliderDesc.ball(CASTER.radius).setTranslation(ball.x, ball.y, ball.z).setDensity(7800) // steel
+              .setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
+            body
+          )
+        }
         this.links.push({ mesh: meshes.get(p.id)!, body, offset: c, home: c })
         bodyOf.set(p.id, body)
       }
@@ -64,20 +79,21 @@ export class Simulation {
       ) as RAPIER.RevoluteImpulseJoint
       joint.setContactsEnabled(false) // a wheel never collides with the robot it's mounted on
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
-      if (motor.type === 'motor') this.motors.push(joint) // axle wheels spin freely
+      if (motor.type === 'motor') this.motors.push({ joint, motor }) // axle wheels spin freely
       this.links.push({ mesh: meshes.get(w.id)!, body, offset: new THREE.Vector3(), home: c })
     }
-    this.setMotorPower(0)
+    this.setMotorPowers(() => 0)
   }
 
   /**
-   * Sets every motor's power, from -1 (full reverse) to 1 (full forward).
+   * Sets each motor's power, from -1 (full reverse) to 1 (full forward).
    * Damping = stall / no-load speed gives a real DC motor's torque–speed line:
    * full torque when stalled, falling to zero at top speed.
    * Positive power spins clockwise seen from the shaft's +x (or +z) end, which rolls away from the default camera.
    */
-  setMotorPower(power: number): void {
-    for (const joint of this.motors) {
+  setMotorPowers(powerOf: (motor: Part) => number): void {
+    for (const { joint, motor } of this.motors) {
+      const power = Math.max(-1, Math.min(1, powerOf(motor)))
       if (power === 0) {
         // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction.
         joint.setMotorMaxForce(PHYSICS.motorGearFriction)

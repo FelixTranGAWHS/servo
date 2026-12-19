@@ -1,0 +1,102 @@
+import type { Assembly, Part, Wheel } from '../parts/assembly'
+import { CATALOG, LAYER, STUD, WHEEL } from '../parts/catalog'
+import { PHYSICS } from '../physics/config'
+import type { BuildTool } from './build-tool'
+
+/** GPIO numbers a motor can be wired to (the general-purpose pins on a 40-pin header). */
+const GPIO = Array.from({ length: 26 }, (_, i) => i + 2) // 2–27
+
+/** Right-click menu on a part (Properties, Hide, Delete), like SolidWorks, plus the Properties panel it opens. */
+export function setupPartMenu(tool: BuildTool, assembly: Assembly): { showProperties: (id: number) => void } {
+  const menu = document.getElementById('part-menu')!
+  const panel = document.getElementById('properties')!
+  const close = () => (menu.hidden = true)
+  addEventListener('pointerdown', (e) => { if (!menu.contains(e.target as Node)) close() })
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(); panel.hidden = true } })
+
+  tool.onContextMenu = (id, x, y) => {
+    const hidden = tool.hiddenIds()
+    const items: [string, () => void][] = id === null
+      ? [[`Show all hidden parts (${hidden.length})`, () => hidden.forEach((h) => tool.setHidden(h, false))]]
+      : [
+          ['Properties', () => showProperties(id)],
+          ['Hide', () => { tool.setHidden(id, true); if (shownId === id) panel.hidden = true }],
+          ['Delete', () => { tool.deletePart(id); if (shownId === id || !find(assembly, shownId)) panel.hidden = true }],
+        ]
+    if (id === null && hidden.length === 0) return // nothing to offer on empty space
+    menu.replaceChildren(
+      ...(id === null ? [] : [Object.assign(document.createElement('div'), { className: 'menu-title', textContent: title(assembly, id) })]),
+      ...items.map(([label, run]) => {
+        const b = Object.assign(document.createElement('button'), { textContent: label, className: label === 'Delete' ? 'danger' : '' })
+        b.addEventListener('click', () => { close(); run() })
+        return b
+      })
+    )
+    menu.hidden = false
+    // Open at the cursor, but keep it on screen.
+    menu.style.left = `${Math.min(x, innerWidth - menu.offsetWidth - 8)}px`
+    menu.style.top = `${Math.min(y, innerHeight - menu.offsetHeight - 8)}px`
+  }
+
+  let shownId: number | null = null
+  function showProperties(id: number): void {
+    const item = find(assembly, id)
+    if (!item) return
+    shownId = id
+    const rows: [string, string | HTMLElement][] = [['Name', title(assembly, id)]]
+    if ('motorId' in item) {
+      rows.push(['Size', `⌀ ${mm(WHEEL.radius * 2)} × ${mm(WHEEL.width)}`])
+      rows.push(['Mass', grams(Math.PI * WHEEL.radius ** 2 * WHEEL.width * PHYSICS.partDensity)])
+      rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
+    } else {
+      rows.push(['Size', `${item.w} × ${item.d} studs, ${item.h} layer${item.h > 1 ? 's' : ''} (${mm(item.w * STUD)} × ${mm(item.d * STUD)} × ${mm(item.h * LAYER)})`])
+      rows.push(['Mass', grams(item.w * STUD * item.h * LAYER * item.d * STUD * PHYSICS.partDensity)])
+      rows.push(['Position', `x ${item.x}, z ${item.z} studs, layer ${item.y}`])
+      const mates = assembly.mates.filter((m) => m.a === id || m.b === id)
+        .map((m) => `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, m.a === id ? m.b : m.a)}`)
+      rows.push(['Mates', mates.join('\n') || 'None (resting on the floor)'])
+      if (item.type === 'motor' && item.pins) {
+        rows.push(['Forward pin', pinPicker(item, 'forward')])
+        rows.push(['Backward pin', pinPicker(item, 'backward')])
+        rows.push(['In code', `Motor(forward=${item.pins.forward}, backward=${item.pins.backward})`])
+      }
+      if (item.type === 'pi') rows.push(['About', 'The computer that runs your program. Motors and sensors connect to its GPIO pins (2–27).'])
+    }
+    panel.replaceChildren(
+      Object.assign(document.createElement('h3'), { textContent: 'Properties' }),
+      ...rows.flatMap(([label, value]) => [
+        Object.assign(document.createElement('div'), { className: 'prop-label', textContent: label }),
+        typeof value === 'string' ? Object.assign(document.createElement('div'), { className: 'prop-value', textContent: value }) : value,
+      ]),
+      closeButton()
+    )
+    panel.hidden = false
+  }
+
+  function pinPicker(motor: Part, which: 'forward' | 'backward'): HTMLElement {
+    const select = document.createElement('select')
+    for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, motor.pins![which] === n))
+    select.addEventListener('change', () => { motor.pins![which] = Number(select.value); showProperties(motor.id) })
+    return select
+  }
+
+  return { showProperties }
+
+  function closeButton(): HTMLElement {
+    const b = Object.assign(document.createElement('button'), { className: 'prop-close', textContent: 'Close' })
+    b.addEventListener('click', () => (panel.hidden = true))
+    return b
+  }
+}
+
+const find = (a: Assembly, id: number | null): Part | Wheel | undefined =>
+  a.parts.find((p) => p.id === id) ?? a.wheels.find((w) => w.id === id)
+
+/** "TT Motor #3", "Wheel #5": the number tells apart parts of the same kind. */
+function title(a: Assembly, id: number): string {
+  const item = find(a, id)
+  return `${item && 'type' in item ? CATALOG[item.type].name : 'Wheel'} #${id}`
+}
+
+const mm = (m: number) => `${Math.round(m * 1000)} mm`
+const grams = (kg: number) => `${Math.round(kg * 1000)} g`

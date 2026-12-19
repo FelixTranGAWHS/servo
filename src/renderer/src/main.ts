@@ -11,6 +11,7 @@ import { buildLibrary } from './ui/part-library'
 import { createBuildTree } from './ui/build-tree'
 import { setupPortHover } from './ui/port-hover'
 import { Cables } from './electricity/cables'
+import { setupFlyKeys } from './ui/fly-keys'
 import type { Part } from './parts/assembly'
 import { History } from './parts/history'
 import { createEditActions } from './ui/edit-actions'
@@ -85,10 +86,11 @@ const workspace = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay(
 addEventListener('keydown', (e) => {
   // Typing code (or in a menu) must not start the physics or rotate a part.
   if ((e.target as Element).closest?.('#code-panel, #properties, input, textarea, select')) return
-  if (e.code === 'Space') { e.preventDefault(); togglePlay() }
+  if (e.code === 'F5') { e.preventDefault(); togglePlay() } // Space flies the camera up (see fly-keys.ts)
   if (e.code === 'KeyR') rotate()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
-  if (ctrl && e.code === 'KeyZ') { e.preventDefault(); undo(); return }
+  if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
+  if (ctrl && e.code === 'KeyZ') { undo(); return }
   if (sim) return // copy, paste and delete are for building, not while the robot runs
   if (ctrl && e.code === 'KeyC') edit.copy()
   if (ctrl && e.code === 'KeyX') { edit.cut(); menu.refresh() }
@@ -118,9 +120,11 @@ function undo(): void {
   menu.refresh()
 }
 
+const fly = setupFlyKeys(view.camera, view.controls)
 const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
+  fly(dt)
   sim?.setMotorPowers(powerOf)
   sim?.step(dt)
   cables.update(powerOf)

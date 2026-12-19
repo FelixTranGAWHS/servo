@@ -20,11 +20,13 @@ export class ProgramRunner {
       const m = e.data
       if (m.type === 'pin') this.pins.set(m.pin, m.value)
       else if (m.type === 'print') on.print(m.text)
+      else if (m.type === 'error') { this.stop(); on.error(m.text) } // a crash turns every pin off, so nothing runs away
       else {
-        // Program finished or crashed. Like gpiozero closing its devices on exit, every pin goes back to off.
-        this.stop()
-        if (m.type === 'error') on.error(m.text)
-        else on.done()
+        // Finished: the pins stay as the program left them, so "run motor forward" keeps driving until Stop.
+        // (On a real Pi the script would have to end with pause() for this; beginners shouldn't need to know that.)
+        this.worker?.terminate()
+        this.worker = null
+        on.done()
       }
     }
     worker.onerror = (e) => { e.preventDefault(); this.stop(); on.error(e.message) }

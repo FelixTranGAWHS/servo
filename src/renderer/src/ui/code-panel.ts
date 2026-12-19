@@ -94,7 +94,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     runner.run(code, {
       print: (text) => log(text),
       error: (text) => { setRunning(false); log(text, 'error') },
-      done: () => { setRunning(false); log('Program finished. All pins are off again.', 'info') },
+      done: () => { setRunning(false); log('Program finished. Motors keep doing what they were last told: press Stop (top) to stop them.', 'info') },
     })
   })
 

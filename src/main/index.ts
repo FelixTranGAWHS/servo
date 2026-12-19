@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu } from 'electron'
 import { join } from 'node:path'
 
 function createWindow(): void {
@@ -14,6 +14,9 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  // No File/Edit/View menu bar on Windows: Servo doesn't use it, and its shortcuts (Ctrl+W closes the window,
+  // Ctrl+R reloads and loses the build) would fire while students hold Ctrl and W to fly the camera. The Mac keeps its menu (⌘Q, copy/paste).
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   createWindow()
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow())
 })

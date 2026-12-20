@@ -1,13 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Assembly, ratioWords, wheelName } from './assembly.ts'
+import { Assembly, LAYER_U, STUD_U, ratioWords, shaftAxis, wheelName, type Box } from './assembly.ts'
+import { orientation, worldSize } from './orientation.ts'
 
-const plateAt = (x: number, z: number) => ({ x, y: 0, z, w: 4, h: 1, d: 6 })
+/** Tests are written in studs (x, z, w, d) and plate layers (y, h): this turns them into grid steps. */
+const S = (b: Box): Box => ({ x: b.x * STUD_U, y: b.y * LAYER_U, z: b.z * STUD_U, w: b.w * STUD_U, h: b.h * LAYER_U, d: b.d * STUD_U })
+const plateAt = (x: number, z: number) => S({ x, y: 0, z, w: 4, h: 1, d: 6 })
 
 test('a brick on a plate gets a fixed mate and they form one group', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
-  const brick = a.place('brick1x4', { x: 3, y: 1, z: 0, w: 1, h: 3, d: 4 })!
+  const brick = a.place('brick1x4', S({ x: 3, y: 1, z: 0, w: 1, h: 3, d: 4 }))!
   assert.deepEqual(a.mates, [{ kind: 'fixed', a: brick.id, b: plate.id }])
   assert.equal(a.groups().length, 1)
 })
@@ -16,14 +19,14 @@ test('overlapping, floating and below-floor parts are refused', () => {
   const a = new Assembly()
   a.place('plate', plateAt(0, 0))
   assert.equal(a.place('plate', plateAt(2, 2)), null) // overlaps
-  assert.equal(a.place('brick1x4', { x: 0, y: 5, z: 0, w: 1, h: 3, d: 4 }), null) // floating
+  assert.equal(a.place('brick1x4', S({ x: 0, y: 5, z: 0, w: 1, h: 3, d: 4 })), null) // floating
   assert.equal(a.place('plate', { ...plateAt(10, 0), y: -1 }), null) // under floor
 })
 
 test('a brick overhanging the edge still mates; a part on the floor stays separate', () => {
   const a = new Assembly()
   a.place('plate', plateAt(0, 0))
-  a.place('brick1x4', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 }) // half off the plate
+  a.place('brick1x4', S({ x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })) // half off the plate
   a.place('plate', plateAt(10, 0))
   assert.equal(a.mates.length, 1)
   assert.equal(a.groups().length, 2)
@@ -32,8 +35,8 @@ test('a brick overhanging the edge still mates; a part on the floor stays separa
 test('a brick bridging two plates mates to both, joining them', () => {
   const a = new Assembly()
   a.place('plate', plateAt(0, 0))
-  a.place('plate', plateAt(4, 0))
-  a.place('brick1x4', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })
+  a.place('plate', plateAt(5, 0)) // a stud apart: not touching
+  a.place('brick1x4', S({ x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 }))
   assert.equal(a.mates.length, 2)
   assert.equal(a.groups().length, 1)
 })
@@ -41,12 +44,12 @@ test('a brick bridging two plates mates to both, joining them', () => {
 test('a wheel attaches once per shaft end, only to motors, and spins freely (not in the rigid group)', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
-  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   assert.ok(a.attachWheel(motor.id, -1))
   assert.equal(a.attachWheel(motor.id, -1), null) // that end is taken
   assert.ok(a.attachWheel(motor.id, 1))
   assert.equal(a.attachWheel(plate.id, 1), null) // plates have no shaft
-  const axle = a.place('axle', { x: 0, y: 1, z: 4, w: 1, h: 2, d: 2 })!
+  const axle = a.place('axle', S({ x: 0, y: 1, z: 4, w: 1, h: 2, d: 2 }))!
   assert.ok(a.attachWheel(axle.id, -1)) // axles take wheels too
   assert.equal(a.mates.filter((m) => m.kind === 'concentric').length, 3)
   assert.equal(a.groups().length, 1) // plate + motor + axle; wheels are separate bodies on hinges
@@ -54,9 +57,9 @@ test('a wheel attaches once per shaft end, only to motors, and spins freely (not
 
 test('a wheeled motor with no plate, brick or bar is flagged as loose; one on a plate is not', () => {
   const a = new Assembly()
-  const lone = a.place('motor', { x: 10, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  const lone = a.place('motor', S({ x: 10, y: 0, z: 0, w: 1, h: 2, d: 2 }))!
   a.place('plate', plateAt(0, 0))
-  const mounted = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const mounted = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   assert.deepEqual(a.looseMotors(), []) // no wheels yet, so nothing to warn about
   a.attachWheel(lone.id, 1)
   a.attachWheel(mounted.id, -1)
@@ -67,8 +70,8 @@ test('deleting a part also removes what only it held up, and wheels on deleted m
   const a = new Assembly()
   const left = a.place('plate', plateAt(0, 0))!
   const right = a.place('plate', plateAt(4, 0))!
-  const bridge = a.place('brick1x4', { x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 })! // rests on both plates
-  const motor = a.place('motor', { x: 0, y: 1, z: 4, w: 1, h: 2, d: 2 })! // only on the left plate
+  const bridge = a.place('brick1x4', S({ x: 2, y: 1, z: 0, w: 4, h: 3, d: 1 }))! // rests on both plates
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 4, w: 1, h: 2, d: 2 }))! // only on the left plate
   const wheel = a.attachWheel(motor.id, -1)!
   assert.deepEqual(a.remove(left.id).sort(), [left.id, motor.id, wheel.id].sort())
   assert.deepEqual(a.parts.map((p) => p.id), [right.id, bridge.id]) // the bridge still rests on the right plate
@@ -79,7 +82,7 @@ test('deleting a part also removes what only it held up, and wheels on deleted m
 
 test('deleting just a wheel leaves its motor', () => {
   const a = new Assembly()
-  const motor = a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  const motor = a.place('motor', S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 }))!
   const wheel = a.attachWheel(motor.id, 1)!
   assert.deepEqual(a.remove(wheel.id), [wheel.id])
   assert.equal(a.parts.length, 1)
@@ -88,20 +91,20 @@ test('deleting just a wheel leaves its motor', () => {
 
 test('each new motor gets its own pair of GPIO pins; deleting a motor frees its pins', () => {
   const a = new Assembly()
-  const m1 = a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!
-  const m2 = a.place('motor', { x: 2, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  const m1 = a.place('motor', S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 }))!
+  const m2 = a.place('motor', S({ x: 2, y: 0, z: 0, w: 1, h: 2, d: 2 }))!
   assert.deepEqual(m1.pins, { forward: 17, backward: 18 })
   assert.deepEqual(m2.pins, { forward: 22, backward: 23 })
   assert.equal(a.place('plate', plateAt(5, 0))!.pins, undefined) // only motors have pins
   a.remove(m1.id)
-  assert.deepEqual(a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!.pins, { forward: 17, backward: 18 })
+  assert.deepEqual(a.place('motor', S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 }))!.pins, { forward: 17, backward: 18 })
 })
 
 test('a motor is plugged in only when the build has a Servo Pi and both its wires are in', () => {
   const a = new Assembly()
-  const motor = a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!
+  const motor = a.place('motor', S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 }))!
   assert.equal(a.isPlugged(motor), false) // no Pi yet
-  const pi = a.place('pi', { x: 3, y: 0, z: 0, w: 3, h: 2, d: 2 })!
+  const pi = a.place('pi', S({ x: 3, y: 0, z: 0, w: 3, h: 2, d: 2 }))!
   assert.equal(a.isPlugged(motor), true)
   a.unplugWire(motor, 'backward')
   assert.equal(a.isPlugged(motor), false) // one wire alone can't make a circuit
@@ -116,7 +119,7 @@ const motorAt = (a: Assembly, x: number) => a.place('motor', { x, y: 0, z: 0, w:
 
 test('plugging a wire onto a taken pin knocks the old wire loose', () => {
   const a = new Assembly()
-  a.place('pi', { x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 })
+  a.place('pi', S({ x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 }))
   const m1 = motorAt(a, 0), m2 = motorAt(a, 2) // 17/18 and 22/23
   a.plugWire(m2, 'forward', 17)
   assert.equal(m2.pins!.forward, 17)
@@ -127,7 +130,7 @@ test('plugging a wire onto a taken pin knocks the old wire loose', () => {
 
 test('each wire unplugs at either end; the motor runs only when every end is in', () => {
   const a = new Assembly()
-  a.place('pi', { x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 })
+  a.place('pi', S({ x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 }))
   const m1 = motorAt(a, 0)
   a.detachWire(m1, 'forward') // pulled out at the motor: it still sits on pin 17
   assert.equal(a.isPlugged(m1), false)
@@ -144,7 +147,7 @@ test('each wire unplugs at either end; the motor runs only when every end is in'
 
 test('new motors take the first pin pair no plugged-in wire is using', () => {
   const a = new Assembly()
-  a.place('pi', { x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 })
+  a.place('pi', S({ x: 6, y: 0, z: 0, w: 3, h: 2, d: 2 }))
   const m1 = motorAt(a, 0)
   a.unplugWire(m1, 'forward'); a.unplugWire(m1, 'backward')
   assert.deepEqual(motorAt(a, 2).pins, { forward: 17, backward: 18 }) // 17/18 are free while m1's wires are out
@@ -152,16 +155,16 @@ test('new motors take the first pin pair no plugged-in wire is using', () => {
 
 test('a part remembers its quarter turns (0–3); odd turns come with swapped width and depth', () => {
   const a = new Assembly()
-  assert.equal(a.place('motor', { x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })!.rot, undefined) // not turned
-  assert.equal(a.place('motor', { x: 3, y: 0, z: 0, w: 1, h: 2, d: 2 }, 2)!.rot, 2) // half turn: same footprint, facing back
-  assert.equal(a.place('motor', { x: 6, y: 0, z: 0, w: 2, h: 2, d: 1 }, 7)!.rot, 3) // wraps around: 7 quarter turns = 3
+  assert.equal(a.place('motor', S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 }))!.rot, undefined) // not turned
+  assert.equal(a.place('motor', S({ x: 3, y: 0, z: 0, w: 1, h: 2, d: 2 }), 2)!.rot, 2) // half turn: same footprint, facing back
+  assert.equal(a.place('motor', S({ x: 6, y: 0, z: 0, w: 2, h: 2, d: 1 }), 7)!.rot, 3) // wraps around: 7 quarter turns = 3
 })
 
 test('snapshot and load put a build back exactly, ids included', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
   const before = a.snapshot()
-  a.place('brick1x4', { x: 0, y: 1, z: 0, w: 1, h: 3, d: 4 })
+  a.place('brick1x4', S({ x: 0, y: 1, z: 0, w: 1, h: 3, d: 4 }))
   a.remove(plate.id)
   a.load(before)
   assert.deepEqual(a.snapshot(), before)
@@ -171,18 +174,18 @@ test('snapshot and load put a build back exactly, ids included', () => {
 test('copy and paste: the copy lands where asked, with its wheels and its own pins, but never inside a part', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
-  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }, 2)!
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }), 2)!
   a.attachWheel(motor.id, -1)
   const clip = a.copy([plate.id, motor.id])!
-  assert.equal(a.canPaste(clip, 2, 0, 0), false) // would overlap the original
-  assert.equal(a.paste(clip, 2, 0, 0), null)
+  assert.equal(a.canPaste(clip, 10, 0, 0), false) // would overlap the original
+  assert.equal(a.paste(clip, 10, 0, 0), null)
   assert.equal(a.parts.length, 2) // a failed paste leaves nothing behind
-  assert.equal(a.canPaste(clip, 4, 3, 0), false) // floating in the air
-  const ids = a.paste(clip, 4, 0, 0)!
+  assert.equal(a.canPaste(clip, 20, 6, 0), false) // floating in the air
+  const ids = a.paste(clip, 20, 0, 0)!
   assert.equal(ids.length, 3) // plate, motor, wheel
   const [p2, m2] = ids.map((id) => a.parts.find((p) => p.id === id)!)
-  assert.deepEqual([p2.x, p2.y, p2.z], [4, 0, 0]) // right next to the original (it's 4 studs wide)
-  assert.deepEqual([m2.x, m2.y, m2.rot], [4, 1, 2]) // still on its plate, still turned around
+  assert.deepEqual([p2.x, p2.y, p2.z], [20, 0, 0]) // right next to the original (it's 4 studs wide)
+  assert.deepEqual([m2.x, m2.y, m2.rot], [20, 2, 2]) // still on its plate, still turned around
   assert.deepEqual(m2.pins, { forward: 22, backward: 23 }) // a new motor gets its own free pins
   assert.ok(a.wheels.some((w) => w.motorId === m2.id && w.side === -1))
   assert.equal(a.copy([]), null)
@@ -191,11 +194,11 @@ test('copy and paste: the copy lands where asked, with its wheels and its own pi
 test('build tree: the Servo Pi is on top, wired motors under it, wheels under their motor, the rest under what holds it', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
-  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   const wheel = a.attachWheel(motor.id, -1)!
-  const caster = a.place('caster', { x: 2, y: 1, z: 5, w: 1, h: 1, d: 1 })!
+  const caster = a.place('caster', S({ x: 2, y: 1, z: 5, w: 1, h: 1, d: 1 }))!
   assert.equal(a.parentOf(motor.id), plate.id) // no Pi yet: the motor sits under its plate
-  const pi = a.place('pi', { x: 1, y: 1, z: 0, w: 3, h: 2, d: 2 })!
+  const pi = a.place('pi', S({ x: 1, y: 1, z: 0, w: 3, h: 2, d: 2 }))!
   assert.equal(a.parentOf(pi.id), null)
   assert.equal(a.parentOf(motor.id), pi.id)
   assert.equal(a.parentOf(wheel.id), motor.id)
@@ -208,7 +211,7 @@ test('build tree: the Servo Pi is on top, wired motors under it, wheels under th
 test('removalOf lists what a delete would take along, without deleting anything', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
-  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   const wheel = a.attachWheel(motor.id, -1)!
   assert.deepEqual(a.removalOf([plate.id]).sort(), [plate.id, motor.id, wheel.id].sort())
   assert.deepEqual(a.removalOf([wheel.id]), [wheel.id])
@@ -217,12 +220,12 @@ test('removalOf lists what a delete would take along, without deleting anything'
 
 test('an axle lined up end-to-end with a motor shaft is driven by it, also through a second axle; an offset one is not', () => {
   const a = new Assembly()
-  a.place('plate', { x: 0, y: 0, z: 0, w: 8, h: 1, d: 6 })
-  const motor = a.place('motor', { x: 2, y: 1, z: 0, w: 1, h: 2, d: 2 })! // shaft along x
-  const axle = a.place('axle', { x: 3, y: 1, z: 0, w: 1, h: 2, d: 2 })! // right next to it, same line
-  const axle2 = a.place('axle', { x: 4, y: 1, z: 0, w: 1, h: 2, d: 2 })! // and one more after that
-  const offset = a.place('axle', { x: 1, y: 1, z: 1, w: 1, h: 2, d: 2 })! // touching, but one stud off the line
-  const apart = a.place('axle', { x: 6, y: 1, z: 0, w: 1, h: 2, d: 2 })! // on the line but with a gap
+  a.place('plate', S({ x: 0, y: 0, z: 0, w: 8, h: 1, d: 6 }))
+  const motor = a.place('motor', S({ x: 2, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // shaft along x
+  const axle = a.place('axle', S({ x: 3, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // right next to it, same line
+  const axle2 = a.place('axle', S({ x: 4, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // and one more after that
+  const offset = a.place('axle', S({ x: 1, y: 1, z: 1, w: 1, h: 2, d: 2 }))! // touching, but one stud off the line
+  const apart = a.place('axle', S({ x: 6, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // on the line but with a gap
   assert.equal(a.driverOf(axle.id)?.id, motor.id)
   assert.equal(a.driverOf(axle2.id)?.id, motor.id)
   assert.equal(a.driverOf(offset.id), null)
@@ -232,51 +235,51 @@ test('an axle lined up end-to-end with a motor shaft is driven by it, also throu
 
 test('a plate aimed at the gap between two bricks lands on top of both and mates to both', () => {
   const a = new Assembly()
-  const left = a.place('brick1x4', { x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 })!
-  const right = a.place('brick1x4', { x: 4, y: 0, z: 0, w: 1, h: 3, d: 4 })!
-  const plate = { x: 0, y: 0, z: 0, w: 6, h: 1, d: 4 } // aimed at the floor in between: its footprint covers both bricks
-  assert.equal(a.restingY(plate, 0), 3)
-  const placed = a.place('plate', { ...plate, y: 3 })!
+  const left = a.place('brick1x4', S({ x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 }))!
+  const right = a.place('brick1x4', S({ x: 4, y: 0, z: 0, w: 1, h: 3, d: 4 }))!
+  const plate = S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 4 }) // aimed at the floor in between: its footprint covers both bricks
+  assert.equal(a.restingY(plate, 0), 6)
+  const placed = a.place('plate', { ...plate, y: 6 })!
   assert.deepEqual(a.mates.filter((m) => m.a === placed.id).map((m) => m.b).sort(), [left.id, right.id].sort())
   assert.equal(a.groups().length, 1)
 })
 
 test('resting height: the floor when the footprint is clear, under an overhang if it fits, null if nothing fits above', () => {
   const a = new Assembly()
-  a.place('brick1x4', { x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 })
-  a.place('brick1x4', { x: 4, y: 0, z: 0, w: 1, h: 3, d: 4 })
-  a.place('plate', { x: 0, y: 3, z: 0, w: 6, h: 1, d: 4 })
-  assert.equal(a.restingY({ x: 10, y: 0, z: 0, w: 2, h: 1, d: 2 }), 0)
-  assert.equal(a.restingY({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 }), 0) // a pillar fits under the bridge
-  assert.equal(a.restingY({ x: 2, y: 0, z: 0, w: 1, h: 4, d: 2 }), 4) // too tall to fit under: it goes on top
-  assert.equal(a.restingY({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 }, 1), 4) // aimed above the floor: on top of the plate
+  a.place('brick1x4', S({ x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 }))
+  a.place('brick1x4', S({ x: 4, y: 0, z: 0, w: 1, h: 3, d: 4 }))
+  a.place('plate', S({ x: 0, y: 3, z: 0, w: 6, h: 1, d: 4 }))
+  assert.equal(a.restingY(S({ x: 10, y: 0, z: 0, w: 2, h: 1, d: 2 })), 0)
+  assert.equal(a.restingY(S({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 })), 0) // a pillar fits under the bridge
+  assert.equal(a.restingY(S({ x: 2, y: 0, z: 0, w: 1, h: 4, d: 2 })), 8) // too tall to fit under: it goes on top
+  assert.equal(a.restingY(S({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 }), 2), 8) // aimed above the floor: on top of the plate
 })
 
 test('a copy pastes onto the highest part under any of its parts', () => {
   const a = new Assembly()
-  a.place('brick1x4', { x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 })
-  const p = a.place('plate2x4', { x: 0, y: 3, z: 0, w: 2, h: 1, d: 4 })!
+  a.place('brick1x4', S({ x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 }))
+  const p = a.place('plate2x4', S({ x: 0, y: 3, z: 0, w: 2, h: 1, d: 4 }))!
   const clip = a.copy([p.id])!
-  assert.equal(a.pasteY(clip, 0, 0, 0), 4)
-  assert.equal(a.pasteY(clip, 5, 0, 0), 0)
+  assert.equal(a.pasteY(clip, 0, 0, 0), 8)
+  assert.equal(a.pasteY(clip, 25, 0, 0), 0)
 })
 
 test('copy and paste keep picked colors, on parts and wheel hubs', () => {
   const a = new Assembly()
   const plate = a.place('plate', plateAt(0, 0))!
   plate.color = 0xff5a5f
-  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   a.attachWheel(motor.id, -1)!.color = 0x2fbf71
-  const ids = a.paste(a.copy([plate.id, motor.id])!, 10, 0, 0)!
+  const ids = a.paste(a.copy([plate.id, motor.id])!, 50, 0, 0)!
   assert.equal(a.parts.find((p) => p.id === ids[0])!.color, 0xff5a5f)
   assert.equal(a.wheels.find((w) => ids.includes(w.id))!.color, 0x2fbf71)
 })
 
 test('gears mesh at the right spacing and pass the turning on: slower and the other way, through a whole gear train', () => {
   const a = new Assembly()
-  a.place('plate', { x: 0, y: 0, z: 0, w: 2, h: 1, d: 10 })
-  const motor = a.place('motor', { x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 })! // shafts along x, side by side 2 studs apart, at the plate's edge
-  const axle = a.place('axle', { x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 })!
+  a.place('plate', S({ x: 0, y: 0, z: 0, w: 2, h: 1, d: 10 }))
+  const motor = a.place('motor', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // shafts along x, side by side 2 studs apart, at the plate's edge
+  const axle = a.place('axle', S({ x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 }))!
   const small = a.attachWheel(motor.id, 1, 8)!
   const big = a.attachWheel(axle.id, 1, 24)! // 8T + 24T radii = 0.5 + 1.5 = 2 studs: they mesh
   assert.deepEqual(a.meshingWith(small).map((g) => g.id), [big.id])
@@ -288,12 +291,12 @@ test('gears mesh at the right spacing and pass the turning on: slower and the ot
   assert.equal(a.parentOf(axle.id), motor.id)
 
   // A second stage: another 24T on a shaft 3 studs further (24T + 24T = 3 studs) turns at the same speed, and back the right way.
-  const axle2 = a.place('axle', { x: 1, y: 1, z: 5, w: 1, h: 2, d: 2 })!
+  const axle2 = a.place('axle', S({ x: 1, y: 1, z: 5, w: 1, h: 2, d: 2 }))!
   a.attachWheel(axle2.id, 1, 24)
   assert.deepEqual(a.driveOf(axle2.id), { motor, ratio: 1 / 3 })
 
   // Not meshing: the wrong end (other side), or the wrong spacing.
-  const loose = a.place('axle', { x: 1, y: 1, z: 7, w: 1, h: 2, d: 2 })!
+  const loose = a.place('axle', S({ x: 1, y: 1, z: 7, w: 1, h: 2, d: 2 }))!
   a.attachWheel(loose.id, -1, 8)
   assert.equal(a.driveOf(loose.id), null)
   const copy = a.copy([axle.id])!
@@ -302,24 +305,58 @@ test('gears mesh at the right spacing and pass the turning on: slower and the ot
 
 test('a gear may not cut into a part, and a part may not be built through a gear', () => {
   const a = new Assembly()
-  const plate = a.place('plate', { x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 })!
-  const motor = a.place('motor', { x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 })! // in the middle of the plate
+  const plate = a.place('plate', S({ x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 }))!
+  const motor = a.place('motor', S({ x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 }))! // in the middle of the plate
   assert.equal(a.gearBlockedBy(motor.id, 1, 8), plate) // its gear would sink into the plate beside it
   assert.equal(a.attachWheel(motor.id, 1, 8), null)
   assert.ok(a.attachWheel(motor.id, 1)) // a wheel is fine there (it really rolls on things)
-  const edge = a.place('motor', { x: 3, y: 1, z: 0, w: 1, h: 2, d: 2 })! // its +x end is the plate's edge
+  const edge = a.place('motor', S({ x: 3, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // its +x end is the plate's edge
   assert.equal(a.gearBlockedBy(edge.id, 1, 40), null) // past the edge only the floor is near, and gears never touch it
   a.attachWheel(edge.id, 1, 24)
-  assert.equal(a.place('brick1x2', { x: 4, y: 0, z: 0, w: 1, h: 3, d: 2 }), null) // right where the gear is
+  assert.equal(a.place('brick1x2', S({ x: 4, y: 0, z: 0, w: 1, h: 3, d: 2 })), null) // right where the gear is
 })
 
 test('a Large Wheel snaps on a shaft like a wheel, and copies stay large', () => {
   const a = new Assembly()
-  a.place('plate', { x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 })
-  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  a.place('plate', S({ x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 }))
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   const big = a.attachWheel(motor.id, -1, undefined, true)!
   assert.equal(big.big, true)
   assert.equal(wheelName(big), 'Large Wheel')
   assert.equal(a.attachWheel(motor.id, 1)!.big, undefined) // a plain wheel stays plain
   assert.deepEqual(a.copy([motor.id])!.wheels.map((w) => w.big), [true, undefined])
+})
+
+test('a plate stood on its edge holds parts flat on its studs, and they come off with it', () => {
+  const a = new Assembly()
+  const base = a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))!
+  // A 4×6 plate tipped so its studs face +x: 1 layer (2 steps) thick, 4 studs (20 steps) tall, 6 studs deep.
+  const wallSize = worldSize({ w: 20, h: 2, d: 30 }, orientation('x+'))
+  assert.deepEqual(wallSize, { w: 2, h: 20, d: 30 })
+  const wall = a.place('plate', { x: 10, y: 2, z: 0, ...wallSize }, 0, 'x+')!
+  assert.equal(wall.up, 'x+')
+  assert.deepEqual(a.mates.filter((m) => m.a === wall.id).map((m) => m.b), [base.id]) // its edge stands on the base
+  // A Servo Pi flat on the wall's studs, its mount against the wall, clear of the base plate.
+  const pi = a.place('pi', { x: 12, y: 7, z: 5, ...worldSize({ w: 15, h: 4, d: 10 }, orientation('x+')) }, 0, 'x+')!
+  assert.deepEqual(a.mates.filter((m) => m.a === pi.id).map((m) => m.b), [wall.id])
+  assert.equal(a.parentOf(pi.id), null) // the Pi is always on top of the tree
+  assert.equal(a.groups().length, 1)
+  assert.deepEqual(a.remove(wall.id).sort(), [wall.id, pi.id].sort()) // nothing else holds the Pi up
+})
+
+test('parts touching side by side snap together; only an edge or a corner touching does not', () => {
+  const a = new Assembly()
+  a.place('brick1x2', S({ x: 0, y: 0, z: 0, w: 1, h: 3, d: 2 }))
+  a.place('brick1x2', S({ x: 1, y: 0, z: 0, w: 1, h: 3, d: 2 })) // side to side
+  a.place('brick1x2', S({ x: 2, y: 0, z: 2, w: 1, h: 3, d: 2 })) // corner to corner with the second
+  assert.equal(a.mates.length, 1)
+  assert.equal(a.groups().length, 2)
+})
+
+test('turning or tipping a motor turns its shaft', () => {
+  const box = S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 })
+  assert.equal(shaftAxis(box), 'x')
+  assert.equal(shaftAxis({ ...box, rot: 1 }), 'z')
+  assert.equal(shaftAxis({ ...box, up: 'x+' }), 'y') // on its side against a wall: the shaft stands up
+  assert.equal(shaftAxis({ ...box, up: 'x+', rot: 1 }), 'z') // turned on the wall: level again
 })

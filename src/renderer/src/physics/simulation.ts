@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
-import { CASTER, GEAR, LAYER, STUD, WHEEL, axisVector, gearMass, partCenter, partMass, wheelCenter, wheelRadius } from '../parts/catalog'
+import { CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, wheelCenter, wheelRadius } from '../parts/catalog'
 import { gearRadius, isBattery, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
@@ -16,8 +16,8 @@ const tire = (radius: number) => new Float32Array(Array.from({ length: 128 }, (_
 }).flat())
 const TIRE = tire(WHEEL.radius), BIG_TIRE = tire(WHEEL.bigRadius)
 
-/** A mesh that follows a body. offset is the mesh's spot in the body's frame; home is where it was built. */
-interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3; home: THREE.Vector3 }
+/** A mesh that follows a body. offset is the mesh's spot in the body's frame; home is where it was built, turned homeTurn. */
+interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3; home: THREE.Vector3; homeTurn: THREE.Quaternion }
 
 /** A physics run built from the assembly when Play is pressed; disposed on Stop. */
 export class Simulation {
@@ -41,7 +41,10 @@ export class Simulation {
     const casterBall = (p: Part) => partCenter(p).add(new THREE.Vector3(0, -LAYER / 2 - CASTER.drop + CASTER.radius, 0))
     const lowest = Math.min(
       0,
-      ...assembly.wheels.filter((w) => !w.teeth).map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - wheelRadius(w.big)), // gears never touch the floor
+      ...assembly.wheels.filter((w) => !w.teeth).map((w) => { // gears never touch the floor
+        const motor = partOf(assembly, w.motorId)
+        return wheelCenter(motor, w.side).y - (shaftAxis(motor) === 'y' ? WHEEL.width / 2 : wheelRadius(w.big)) // a wheel lying flat reaches down half its width
+      }),
       ...assembly.parts.filter((p) => p.type === 'caster').map((p) => casterBall(p).y - CASTER.radius)
     )
     const lift = 0.001 - lowest
@@ -53,7 +56,7 @@ export class Simulation {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, lift, 0).setCanSleep(false))
       for (const p of group) {
         const c = partCenter(p)
-        const collider = RAPIER.ColliderDesc.cuboid((p.w * STUD) / 2, (p.h * LAYER) / 2, (p.d * STUD) / 2)
+        const collider = RAPIER.ColliderDesc.cuboid((p.w * U) / 2, (p.h * U) / 2, (p.d * U) / 2)
           .setTranslation(c.x, c.y, c.z)
           .setFriction(PHYSICS.partFriction)
           .setRestitution(PHYSICS.restitution)
@@ -70,7 +73,8 @@ export class Simulation {
             body
           )
         }
-        this.links.push({ mesh: meshes.get(p.id)!, body, offset: c, home: c })
+        const mesh = meshes.get(p.id)!
+        this.links.push({ mesh, body, offset: c, home: c, homeTurn: mesh.quaternion.clone() })
         bodyOf.set(p.id, body)
       }
     }
@@ -86,7 +90,7 @@ export class Simulation {
         w.teeth
           // A gear only turns: it touches nothing (collision groups 0), so even a big one can't drag on the floor or snag a
           // neighbor. Its teeth are faked: the gear ratio sets its speed (see Assembly.driveOf).
-          ? RAPIER.ColliderDesc.cylinder(GEAR.width / 2, gearRadius(w.teeth) * STUD).setRotation(q).setMass(gearMass(w.teeth)).setCollisionGroups(0)
+          ? RAPIER.ColliderDesc.cylinder(GEAR.width / 2, gearRadius(w.teeth) * U).setRotation(q).setMass(gearMass(w.teeth)).setCollisionGroups(0)
           : RAPIER.ColliderDesc.convexHull(w.big ? BIG_TIRE : TIRE)!
             .setRotation(q)
             .setDensity(PHYSICS.partDensity)
@@ -109,7 +113,7 @@ export class Simulation {
         joint.setMotorMaxForce(PHYSICS.axleFriction)
         joint.configureMotorVelocity(0, 1)
       }
-      this.links.push({ mesh: meshes.get(w.id)!, body, offset: new THREE.Vector3(), home: c })
+      this.links.push({ mesh: meshes.get(w.id)!, body, offset: new THREE.Vector3(), home: c, homeTurn: new THREE.Quaternion() })
     }
     this.setMotorPowers(() => 0)
   }
@@ -162,18 +166,20 @@ export class Simulation {
       this.world.step()
       this.leftover -= PHYSICS.timestep
     }
-    for (const { mesh, body, offset } of this.links) {
+    const turn = new THREE.Quaternion()
+    for (const { mesh, body, offset, homeTurn } of this.links) {
       const q = body.rotation()
-      mesh.quaternion.set(q.x, q.y, q.z, q.w)
-      mesh.position.copy(offset).applyQuaternion(mesh.quaternion).add(body.translation() as THREE.Vector3)
+      turn.set(q.x, q.y, q.z, q.w)
+      mesh.position.copy(offset).applyQuaternion(turn).add(body.translation() as THREE.Vector3)
+      mesh.quaternion.copy(turn).multiply(homeTurn) // the body's turn on top of the way the part was built
     }
   }
 
   /** Frees the physics world and puts every part back where it was built. */
   dispose(): void {
-    for (const { mesh, home } of this.links) {
+    for (const { mesh, home, homeTurn } of this.links) {
       mesh.position.copy(home)
-      mesh.quaternion.identity()
+      mesh.quaternion.copy(homeTurn)
     }
     this.world.free()
   }

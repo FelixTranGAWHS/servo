@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Assembly } from '../parts/assembly'
-import { CATALOG, LAYER } from '../parts/catalog'
+import { CATALOG, U } from '../parts/catalog'
 
 /**
  * Name tags floating over each motor ("TT Motor #2"), matching the names in the code blocks, so you can tell which
@@ -20,7 +20,8 @@ export function createMotorLabels(assembly: Assembly, meshes: Map<number, THREE.
         let tag = mesh.children.find((c) => c.userData.motorTag) as THREE.Sprite | undefined
         if (!tag) {
           tag = makeTag(`${CATALOG.motor.name} #${part.id}`)
-          tag.position.y = (part.h * LAYER) / 2 + 0.018 // just above the motor
+          // Just above the motor, in the world: the mesh may be tipped, so turn "up" into its own frame.
+          tag.position.set(0, (part.h * U) / 2 + 0.018, 0).applyQuaternion(mesh.quaternion.clone().invert())
           mesh.add(tag)
         }
         tag.visible = shown

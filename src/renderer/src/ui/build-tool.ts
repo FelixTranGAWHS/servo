@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { Assembly as Trial, ratioWords, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
-import { CATALOG, LAYER, STUD, makeGearMesh, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, wheelCenter } from '../parts/catalog'
+import { Assembly as Trial, STUD_U, LAYER_U, isStructure, ratioWords, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
+import { CATALOG, U, makeGearMesh, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, partSize, wheelCenter } from '../parts/catalog'
+import { AXES, dirOf, orientation, worldSize, type Axis, type Dir } from '../parts/orientation'
 import { GLOW, Glow } from './glow'
 import { showHoverLabel } from './hover-label'
 import { castShadows } from './scene'
@@ -13,18 +14,24 @@ export const teethOf = (tool: Tool): Teeth | undefined => (tool.startsWith('gear
 /** Does this tool put something on a shaft end (a wheel or a gear)? */
 export const onShaft = (tool: Tool) => tool === 'wheel' || tool === 'wheelBig' || !!teethOf(tool)
 /** A wheel's or gear's mesh, on its shaft's axis. */
-const shaftMesh = (w: { teeth?: Teeth; big?: boolean }, axis: 'x' | 'z', ghost?: THREE.Material, color?: number) =>
+const shaftMesh = (w: { teeth?: Teeth; big?: boolean }, axis: Axis, ghost?: THREE.Material, color?: number) =>
   w.teeth ? makeGearMesh(w.teeth, axis, ghost, color) : makeWheelMesh(axis, ghost, color, w.big)
 
 const okMat = new THREE.MeshStandardMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, depthWrite: false })
 const badMat = new THREE.MeshStandardMaterial({ color: 0xff5a5f, transparent: true, opacity: 0.5, depthWrite: false })
 const CLICK_PX = 5 // a press that moves farther than this is a camera drag, not a click
+/** Parts that can be stood on their side. A caster's ball only works pointing down. */
+const canTip = (type: PartType) => type !== 'caster'
 
 /** Shows a ghost where the chosen part would snap, and places it on click. */
 export class BuildTool {
   tool: Tool = 'select'
   /** Quarter turns (0–3) for the next part placed: R steps 0° → 90° → 180° → 270° → 0°. */
   turns = 0
+  /** T: stand the next part on its side (its studs face you, or the wall it goes on). */
+  tipped = false
+  /** Which way the ghost's top points right now: where the part would face if placed. */
+  private up: Dir = 'y+'
   private enabled = true
   /** Parts and wheels picked with the Select tool (shift-click adds or removes). */
   selected = new Set<number>()
@@ -79,6 +86,7 @@ export class BuildTool {
 
   setTool(tool: Tool): void { this.tool = tool; this.rebuildGhost() }
   rotate(): void { this.turns = (this.turns + 1) % 4; this.rebuildGhost() }
+  tip(): void { this.tipped = !this.tipped; this.rebuildGhost() }
   /** The id of the visible part or wheel under the cursor, or null. Recursive, so wheels and model details count. */
   pick(e: PointerEvent): number | null {
     this.cast(e)
@@ -148,29 +156,36 @@ export class BuildTool {
   /** Light up a part (from the build tree), or turn the light off with null. */
   glowPart(id: number | null): void { if (this.enabled) this.glow.show(id === null ? null : this.meshes.get(id) ?? null) }
 
-  private size(type: PartType): Pick<Box, 'w' | 'h' | 'd'> {
-    const { w, h, d } = CATALOG[type]
-    return this.turns % 2 ? { w: d, h, d: w } : { w, h, d }
-  }
+  /** The part's size in the world, facing up (top pointing that way) and turned by R. */
+  private size(type: PartType, up = this.up): Pick<Box, 'w' | 'h' | 'd'> { return worldSize(partSize(type), orientation(up, this.turns)) }
 
   private rebuildGhost(): void {
+    this.makeGhost()
+    if (this.lastMove) this.aim(this.lastMove)
+  }
+  private makeGhost(): void {
     this.scene.remove(this.ghost)
     if (this.ghost instanceof THREE.Mesh) this.ghost.geometry.dispose()
     this.ghost = this.tool === 'delete' || this.tool === 'select' ? new THREE.Object3D()
       : this.tool === 'paste' ? this.clipGhost(this.pasteClip!)
       : onShaft(this.tool) ? shaftMesh({ teeth: teethOf(this.tool), big: this.tool === 'wheelBig' }, 'x', okMat)
-      : makePartMesh(this.tool as PartType, { x: 0, y: 0, z: 0, ...this.size(this.tool as PartType) }, okMat, this.turns)
+      : makePartMesh(this.tool as PartType, { x: 0, y: 0, z: 0, ...this.size(this.tool as PartType), rot: this.turns, up: this.up }, okMat)
     this.ghost.visible = false
     this.scene.add(this.ghost)
-    if (this.lastMove) this.aim(this.lastMove)
+  }
+  /** Points the ghost's top this way, rebuilding it if that changes which way it faces. */
+  private face(up: Dir): void {
+    if (up === this.up) return
+    this.up = up
+    this.makeGhost()
   }
 
   /** A see-through copy of everything in the clip, laid out from its lowest corner (the group's origin). */
   private clipGhost(clip: Clip): THREE.Group {
     const group = new THREE.Group()
-    for (const c of clip.parts) group.add(makePartMesh(c.type, c.box, okMat, c.rot))
+    for (const c of clip.parts) group.add(makePartMesh(c.type, { ...c.box, rot: c.rot, up: c.up }, okMat))
     for (const w of clip.wheels) {
-      const motor = clip.parts[w.part].box
+      const c = clip.parts[w.part], motor = { ...c.box, rot: c.rot, up: c.up }
       const wheel = shaftMesh(w, shaftAxis(motor), okMat)
       wheel.position.copy(wheelCenter(motor, w.side, w.teeth))
       group.add(wheel)
@@ -209,13 +224,13 @@ export class BuildTool {
     const hit = this.raycaster.intersectObjects([...this.visibleMeshes(), this.floor], false)[0]
     if (!hit) return
     const part = hit.object.userData.part as Part | undefined
-    const n = hit.face!.normal // build-mode parts aren't rotated, so local normals are world normals
+    const n = hit.face!.normal.clone().transformDirection(hit.object.matrixWorld) // parts may be turned or tipped
 
     if (onShaft(this.tool)) {
       // A wheel or gear snaps onto the end of a motor or axle shaft: the face the shaft comes out of.
       if (part?.type !== 'motor' && part?.type !== 'axle') return
       const axis = shaftAxis(part)
-      const along = axis === 'x' ? n.x : n.z
+      const along = n[axis]
       if (Math.abs(along) < 0.5) return
       const side = along > 0 ? 1 : -1
       this.wheelTarget = { motorId: part.id, side }
@@ -226,14 +241,38 @@ export class BuildTool {
       return
     }
 
-    // Snap the footprint to the stud grid, centered on the cursor. Aimed at a part's side, the new part goes right next to
-    // that side instead. Then it drops onto the highest thing under its whole footprint (Assembly.restingY), so a plate aimed
-    // between two bricks bridges them. Red when nothing fits.
     if (part && n.y < -0.5) return // the underside of a part: nothing goes there
     const side = part && n.y < 0.5 ? n : null
+    const type = this.tool as PartType
+    // On a wall: tipped parts (T), and any part aimed at a stood-up plate's studs, go flat against the face the cursor is on,
+    // top pointing out of it, at the cursor's height. Snaps to the wall's stud grid (or layers, on a face without studs).
+    const studWall = side && part && isStructure(part.type) && part.up === dirOf(side)
+    if (side && part && this.tool !== 'paste' && canTip(type) && (this.tipped || studWall)) {
+      const out = dirOf(side)!
+      this.face(out)
+      const size = this.size(type), a = AXES.indexOf(out[0] as Axis)
+      const box = { x: 0, y: 0, z: 0, ...size }
+      const key = ['x', 'y', 'z'] as const, dim = ['w', 'h', 'd'] as const
+      for (const i of [0, 1, 2]) {
+        const wallLo = part[key[i]], wallLen = part[dim[i]], mine = size[dim[i]]
+        if (i === a) box[key[i]] = out[1] === '+' ? wallLo + wallLen : wallLo - mine
+        else {
+          const step = i === 1 && !studWall ? LAYER_U : STUD_U
+          box[key[i]] = wallLo + step * Math.round((hit.point[key[i]] / U - mine / 2 - wallLo) / step)
+        }
+      }
+      this.target = box
+      this.showGhost(partCenter(box), this.assembly.canPlace(box))
+      return
+    }
+
+    // Snap the footprint to the stud grid, centered on the cursor. Aimed at a part's side, the new part goes right next to
+    // that side instead. Then it drops onto the highest thing under its whole footprint (Assembly.restingY), so a plate aimed
+    // between two bricks bridges them. Red when nothing fits. Tipped (T), it stands on its edge with its studs facing you.
+    if (this.tool !== 'paste') this.face(this.tipped && canTip(type) ? this.facingCamera(hit.point) : 'y+')
     const from = !part ? 0 : side ? part.y : part.y + part.h // the layer the cursor points at
     const footprint = (w: number, d: number) => {
-      let x = Math.round(hit.point.x / STUD - w / 2), z = Math.round(hit.point.z / STUD - d / 2)
+      let x = STUD_U * Math.round((hit.point.x / U - w / 2) / STUD_U), z = STUD_U * Math.round((hit.point.z / U - d / 2) / STUD_U)
       if (side && part) {
         if (side.x > 0.5) x = part.x + part.w
         if (side.x < -0.5) x = part.x - w
@@ -248,10 +287,10 @@ export class BuildTool {
       const { x, z } = footprint(Math.max(...boxes.map((b) => b.x + b.w)), Math.max(...boxes.map((b) => b.z + b.d)))
       const y = this.assembly.pasteY(this.pasteClip!, x, z, from)
       if (y !== null) this.pasteTarget = { x, y, z }
-      this.showGhost(new THREE.Vector3(x * STUD, (y ?? from) * LAYER, z * STUD), y !== null)
+      this.showGhost(new THREE.Vector3(x * U, (y ?? from) * U, z * U), y !== null)
       return
     }
-    const { w, h, d } = this.size(this.tool as PartType)
+    const { w, h, d } = this.size(type)
     const { x, z } = footprint(w, d)
     const y = this.assembly.restingY({ x, y: from, z, w, h, d }, from)
     this.target = { x, y: y ?? from, z, w, h, d }
@@ -280,20 +319,26 @@ export class BuildTool {
     } else if (this.wheelTarget) {
       this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side, teethOf(this.tool), this.tool === 'wheelBig')
     } else if (this.target) {
-      this.addPart(this.tool as PartType, this.target, this.turns)
+      this.addPart(this.tool as PartType, this.target, this.turns, this.up)
     }
   }
 
-  /** Places a part and its mesh, if it fits. Also how a saved or starter build gets loaded. */
-  addPart(type: PartType, box: Box, rot = 0): Part | null {
-    const part = this.assembly.place(type, box, rot)
+  /** The sideways direction pointing back at the camera from here: a tipped part's studs face you. */
+  private facingCamera(at: THREE.Vector3): Dir {
+    const to = (this.camera as THREE.PerspectiveCamera).position.clone().sub(at)
+    return Math.abs(to.x) > Math.abs(to.z) ? (to.x > 0 ? 'x+' : 'x-') : to.z > 0 ? 'z+' : 'z-'
+  }
+
+  /** Places a part and its mesh, if it fits. box: its size once turned (rot) and tipped (up). Also how a saved or starter build gets loaded. */
+  addPart(type: PartType, box: Box, rot = 0, up?: Dir): Part | null {
+    const part = this.assembly.place(type, box, rot, up)
     if (!part) return null
     this.add(part.id, this.partMesh(part))
     return part
   }
 
   private partMesh(part: Part): THREE.Mesh {
-    const mesh = makePartMesh(part.type, part, undefined, part.rot, part.color)
+    const mesh = makePartMesh(part.type, part, undefined, part.color)
     mesh.userData.part = part
     return mesh
   }

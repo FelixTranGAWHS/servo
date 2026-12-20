@@ -128,7 +128,7 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 /* ---- 3D viewport and things floating on it ---- */
 #viewport { grid-area: view; position: relative; overflow: hidden; background: #ffffff; }
 #viewport canvas { display: block; position: absolute; inset: 0; }
-.help { position: absolute; left: 14px; bottom: 14px; max-width: calc(100% - 80px); overflow: hidden; text-overflow: ellipsis; padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.85); color: var(--ink-soft); font-size: 12.5px; box-shadow: var(--shadow); white-space: nowrap; pointer-events: none; }
+.help { position: absolute; left: 14px; bottom: 14px; max-width: calc(100% - 80px); padding: 6px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.85); color: var(--ink-soft); font-size: 12.5px; box-shadow: var(--shadow); pointer-events: none; }
 .round-button { position: absolute; right: 14px; bottom: 14px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: #fff; box-shadow: var(--shadow); font-size: 18px; }
 .round-button:hover { background: var(--blue-soft); }
 .toast { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); max-width: 560px; padding: 12px 16px; border-radius: var(--radius); box-shadow: var(--shadow); line-height: 1.45; }

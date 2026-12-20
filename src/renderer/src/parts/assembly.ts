@@ -1,6 +1,7 @@
-// Build-mode data. Parts sit on an integer grid (x, z in studs; y in plate layers),
-// so snapping and overlap checks are exact, with no floating-point fuzz.
-// No Three.js or Rapier here, so this file can be unit tested on its own.
+// Build-mode data. Parts sit on an integer grid of 8 mm steps in all three directions (a stud is 5 steps, a plate
+// layer 2), so snapping and overlap checks are exact, with no floating-point fuzz, and a part tipped onto its side
+// still lands on the grid. No Three.js or Rapier here, so this file can be unit tested on its own.
+import { AXES, orientation, worldAxis, type Axis, type Dir } from './orientation.ts'
 
 export type PartType =
   | 'plate2x4' | 'plate' | 'plate2x8' | 'plate6x8' // 'plate' is the 4×6 one (the first plate Servo had)
@@ -15,8 +16,12 @@ export const isBattery = (type: PartType) => type.startsWith('battery')
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
-/** An axis-aligned block: min corner (x, y, z) and size (w, h, d), all integers. */
+/** Grid steps in a stud (40 mm) and in a plate layer (16 mm): one step is 8 mm. */
+export const STUD_U = 5, LAYER_U = 2
+/** An axis-aligned block: min corner (x, y, z) and size (w, h, d), in whole grid steps. */
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
+/** A box plus which way the part in it faces (see orientation.ts). */
+export type Placed = Box & { rot?: number; up?: Dir }
 /** GPIO pins a motor is driven by: like gpiozero's Motor(forward=17, backward=18). */
 export interface MotorPins { forward: number; backward: number }
 /** A motor's two wires: red goes to its forward pin, black to its backward pin. */
@@ -30,8 +35,10 @@ export type WireEnd = keyof MotorPins
  */
 export interface Part extends Box {
   id: number; type: PartType; pins?: MotorPins
-  /** Quarter turns around the vertical axis (0–3). Odd turns swap w and d; 2 turns face the part the other way. */
+  /** Quarter turns around its top (0–3): around the vertical, unless it's tipped onto its side (up). */
   rot?: number
+  /** Where its top (studs, or the mount it sits on) points, if not up: a part tipped onto its side, e.g. a wall plate. */
+  up?: Dir
   loose?: Partial<Record<WireEnd, boolean>>; detached?: Partial<Record<WireEnd, boolean>>
   /** Batteries: how full it starts (0–1, default full), and its on/off switch (default on). */
   charge?: number; off?: boolean
@@ -60,30 +67,29 @@ export const GEAR_TEETH: Teeth[] = [8, 24, 40]
 /** A wheel or (with teeth) a gear on a shaft end. big: the Large Wheel. */
 export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }
 
-/** One plate layer is 0.4 of a stud (as in LEGO): the grid's height unit, measured in sideways units. */
-export const LAYER_PER_STUD = 0.4
-/** A gear's pitch radius in studs. 16 teeth per stud of radius, so an 8- and a 24-tooth gear mesh 2 studs apart. */
-export const gearRadius = (teeth: Teeth) => teeth / 16
-/** A gear's disk on its shaft end, in studs: along the shaft from a0 to a1, centered at (u, v) across it, outer radius r. */
-interface Disk { axis: 'x' | 'z'; a0: number; a1: number; u: number; v: number; r: number }
-/** Gear thickness, the gap to its motor or axle, and how far the teeth reach past the pitch circle, in studs (0.04 m). */
-export const GEAR_STUDS = { width: 0.2, gap: 0.05, tooth: 0.06 }
-function gearDisk(shaft: Box, side: 1 | -1, teeth: Teeth): Disk {
-  const axis = shaftAxis(shaft)
-  const end = axis === 'x' ? (side > 0 ? shaft.x + shaft.w : shaft.x) : (side > 0 ? shaft.z + shaft.d : shaft.z)
-  const near = end + side * GEAR_STUDS.gap, far = near + side * GEAR_STUDS.width
-  return {
-    axis, a0: Math.min(near, far), a1: Math.max(near, far),
-    u: axis === 'x' ? shaft.z + shaft.d / 2 : shaft.x + shaft.w / 2, v: (shaft.y + shaft.h / 2) * LAYER_PER_STUD,
-    r: gearRadius(teeth) + GEAR_STUDS.tooth,
-  }
+/** A box's start and length along axis i (0 = x, 1 = y, 2 = z), and its middle. */
+const lo = (b: Box, i: number) => (i === 0 ? b.x : i === 1 ? b.y : b.z)
+const len = (b: Box, i: number) => (i === 0 ? b.w : i === 1 ? b.h : b.d)
+const mid = (b: Box, i: number) => lo(b, i) + len(b, i) / 2
+/** The two axes across axis i. */
+const across = (i: number) => [0, 1, 2].filter((k) => k !== i)
+
+/** A gear's pitch radius in grid steps. 16 teeth per stud of radius, so an 8- and a 24-tooth gear mesh 2 studs apart. */
+export const gearRadius = (teeth: Teeth) => (teeth * STUD_U) / 16
+/** A gear's disk on its shaft end: along the shaft (axis a) from a0 to a1, centered at (u, v) across it, outer radius r. */
+interface Disk { a: number; a0: number; a1: number; u: number; v: number; r: number }
+/** Gear thickness, the gap to its motor or axle, and how far the teeth reach past the pitch circle, in grid steps (8 mm). */
+export const GEAR_U = { width: 1, gap: 0.25, tooth: 0.3 }
+function gearDisk(shaft: Placed, side: 1 | -1, teeth: Teeth): Disk {
+  const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
+  const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * GEAR_U.gap, far = near + side * GEAR_U.width
+  return { a, a0: Math.min(near, far), a1: Math.max(near, far), u: mid(shaft, i), v: mid(shaft, k), r: gearRadius(teeth) + GEAR_U.tooth }
 }
 /** Does the gear cut into this box? (A circle against a rectangle, across the shaft, where the two overlap along it.) */
 function diskHits(d: Disk, b: Box): boolean {
-  const [b0, b1, u0, u1] = d.axis === 'x' ? [b.x, b.x + b.w, b.z, b.z + b.d] : [b.z, b.z + b.d, b.x, b.x + b.w]
-  if (!(b0 < d.a1 - 1e-9 && d.a0 < b1 - 1e-9)) return false
-  const v0 = b.y * LAYER_PER_STUD, v1 = (b.y + b.h) * LAYER_PER_STUD
-  const du = d.u - Math.max(u0, Math.min(d.u, u1)), dv = d.v - Math.max(v0, Math.min(d.v, v1))
+  if (!(lo(b, d.a) < d.a1 - 1e-9 && d.a0 < lo(b, d.a) + len(b, d.a) - 1e-9)) return false
+  const [i, k] = across(d.a)
+  const du = d.u - Math.max(lo(b, i), Math.min(d.u, lo(b, i) + len(b, i))), dv = d.v - Math.max(lo(b, k), Math.min(d.v, lo(b, k) + len(b, k)))
   return du * du + dv * dv < d.r * d.r - 1e-9
 }
 
@@ -98,26 +104,27 @@ export function ratioWords(ratio: number): string {
   return ratio < 0 ? `${speed} · turns the other way` : speed
 }
 
-/** A motor's (or axle's) shaft runs across its short horizontal side, so rotating the motor turns the shaft too. */
-export const shaftAxis = (b: Box): 'x' | 'z' => (b.w <= b.d ? 'x' : 'z')
+/** A motor's (or axle's) shaft runs along its own x (its short side), so turning or tipping the motor turns the shaft too. */
+export const shaftAxis = (p: Placed): Axis => worldAxis(orientation(p.up, p.rot), 0)
 
 const spans = (a0: number, aLen: number, b0: number, bLen: number) => a0 < b0 + bLen && b0 < a0 + aLen
-const footprintsOverlap = (a: Box, b: Box) => spans(a.x, a.w, b.x, b.w) && spans(a.z, a.d, b.z, b.d)
-const overlaps = (a: Box, b: Box) => footprintsOverlap(a, b) && spans(a.y, a.h, b.y, b.h)
+const spansOn = (a: Box, b: Box, i: number) => spans(lo(a, i), len(a, i), lo(b, i), len(b, i))
+const footprintsOverlap = (a: Box, b: Box) => spansOn(a, b, 0) && spansOn(a, b, 2)
+const overlaps = (a: Box, b: Box) => footprintsOverlap(a, b) && spansOn(a, b, 1)
+/** Do the two boxes touch face to face (not just at an edge or corner) along axis i? */
+const touchOn = (a: Box, b: Box, i: number) =>
+  (lo(a, i) + len(a, i) === lo(b, i) || lo(b, i) + len(b, i) === lo(a, i)) && across(i).every((k) => spansOn(a, b, k))
 /** Two shafts (motor or axle) on one line with their boxes touching end to end: one spins the other. */
-function shaftsMeet(a: Box, b: Box): boolean {
-  const axis = shaftAxis(a)
-  if (shaftAxis(b) !== axis || 2 * a.y + a.h !== 2 * b.y + b.h) return false // shafts sit at mid-height: same height
-  return axis === 'x'
-    ? 2 * a.z + a.d === 2 * b.z + b.d && (a.x + a.w === b.x || b.x + b.w === a.x)
-    : 2 * a.x + a.w === 2 * b.x + b.w && (a.z + a.d === b.z || b.z + b.d === a.z)
+function shaftsMeet(a: Placed, b: Placed): boolean {
+  const axis = shaftAxis(a), i = AXES.indexOf(axis)
+  return shaftAxis(b) === axis && across(i).every((k) => mid(a, k) === mid(b, k)) && touchOn(a, b, i)
 }
 
 /** Everything in a build, as plain data: for undo (and later, save files). */
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
-export interface Clip { parts: { type: PartType; box: Box; rot?: number; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }[] }
+export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -140,7 +147,7 @@ export class Assembly {
     if (!parts.length) return null
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
-      parts: parts.map((p) => ({ type: p.type, rot: p.rot, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
+      parts: parts.map((p) => ({ type: p.type, rot: p.rot, up: p.up, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
       wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, color: w.color })),
     }
   }
@@ -157,7 +164,7 @@ export class Assembly {
     const before = this.snapshot()
     const placed: Part[] = []
     for (const c of clip.parts) {
-      const part = this.place(c.type, { ...c.box, x: c.box.x + x, y: c.box.y + y, z: c.box.z + z }, c.rot)
+      const part = this.place(c.type, { ...c.box, x: c.box.x + x, y: c.box.y + y, z: c.box.z + z }, c.rot, c.up)
       if (!part) { this.load(before); return null }
       if (c.color !== undefined) part.color = c.color
       placed.push(part)
@@ -187,7 +194,8 @@ export class Assembly {
     if (driver) return driver.id
     if (pi && ends.length) return pi.id
     if (part.type === 'axle') { const motor = this.driverOf(part.id); if (motor) return motor.id } // a driven axle hangs off its motor
-    return this.supportsOf(part)[0]?.id ?? null // support is always lower down, so this never loops
+    // The part it was mounted onto: mates point from the newer part to the older, so this never loops.
+    return this.mates.find((m) => m.kind === 'fixed' && m.a === part.id)?.b ?? null
   }
 
   /** The motor that turns this axle (straight, or through gears), or null if it spins freely. */
@@ -221,7 +229,7 @@ export class Assembly {
 
   /**
    * Gears this gear's teeth mesh with: on a parallel shaft, facing the same way from the same end plane, with the shafts
-   * exactly the two gears' radii apart (sideways in studs, or up and down in layers, or both).
+   * exactly the two gears' radii apart (in any direction across the shafts).
    */
   meshingWith(gear: Wheel): Wheel[] {
     const shaft = this.parts.find((p) => p.id === gear.motorId), teeth = gear.teeth
@@ -229,12 +237,10 @@ export class Assembly {
     return this.wheels.filter((h) => {
       const other = h.teeth && h.id !== gear.id && h.side === gear.side && this.parts.find((p) => p.id === h.motorId)
       if (!other || other === shaft || shaftAxis(other) !== shaftAxis(shaft)) return false
-      const axis = shaftAxis(shaft)
-      const end = (b: Box) => (axis === 'x' ? (gear.side > 0 ? b.x + b.w : b.x) : (gear.side > 0 ? b.z + b.d : b.z))
+      const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
+      const end = (b: Box) => (gear.side > 0 ? lo(b, a) + len(b, a) : lo(b, a))
       if (end(other) !== end(shaft)) return false
-      const across = axis === 'x' ? (other.z + other.d / 2) - (shaft.z + shaft.d / 2) : (other.x + other.w / 2) - (shaft.x + shaft.w / 2)
-      const up = ((other.y + other.h / 2) - (shaft.y + shaft.h / 2)) * LAYER_PER_STUD
-      return Math.abs(Math.hypot(across, up) - gearRadius(teeth) - gearRadius(h.teeth!)) < 1e-6
+      return Math.abs(Math.hypot(mid(other, i) - mid(shaft, i), mid(other, k) - mid(shaft, k)) - gearRadius(teeth) - gearRadius(h.teeth!)) < 1e-6
     })
   }
 
@@ -252,16 +258,20 @@ export class Assembly {
     return [...gone]
   }
 
-  /** Parts whose top face touches this box's bottom face: the parts it would snap onto. */
-  supportsOf(box: Box): Part[] {
-    return this.parts.filter((p) => p.y + p.h === box.y && footprintsOverlap(p, box))
+  /**
+   * Parts touching this box face to face, on any side: the parts it would snap onto (fixed mates). Parts under it come first,
+   * so a part resting on a plate hangs under that plate in the build tree.
+   */
+  contactsOf(box: Box): Part[] {
+    const below = this.parts.filter((p) => p.y + p.h === box.y && footprintsOverlap(p, box))
+    return [...below, ...this.parts.filter((p) => !below.includes(p) && [0, 1, 2].some((i) => touchOn(p, box, i)))]
   }
 
-  /** On the floor or resting on a part, and not inside any part or gear. */
+  /** On the floor or touching a part, and not inside any part or gear. */
   canPlace(box: Box): boolean {
     if (box.y < 0 || this.parts.some((p) => overlaps(p, box))) return false
     if (this.wheels.some((w) => w.teeth && diskHits(gearDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w.teeth), box))) return false
-    return box.y === 0 || this.supportsOf(box).length > 0
+    return box.y === 0 || this.contactsOf(box).length > 0
   }
 
   /**
@@ -285,18 +295,22 @@ export class Assembly {
     return [...heights].filter((y) => y >= from).sort((a, b) => a - b).find((y) => this.canPaste(clip, x, y, z)) ?? null
   }
 
-  /** Adds the part and a fixed mate to every part it rests on. Returns null if it doesn't fit. */
-  place(type: PartType, box: Box, rot = 0): Part | null {
+  /**
+   * Adds the part (box: its size once turned; see orientation.ts worldSize) and a fixed mate to every part it touches.
+   * Returns null if it doesn't fit.
+   */
+  place(type: PartType, box: Box, rot = 0, up?: Dir): Part | null {
     if (!this.canPlace(box)) return null
     const part: Part = { id: this.nextId++, type, ...box }
     if (rot % 4) part.rot = rot % 4
+    if (up && up !== 'y+') part.up = up
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))
       const slot = [0, 1, 2, 3].find((s) => !taken.has(s))
       if (slot !== undefined) part.slot = slot // a 5th driver is a spare: the header has pins for 4
     }
-    for (const s of this.supportsOf(box)) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
+    for (const s of this.contactsOf(box)) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
     this.parts.push(part)
     return part
   }
@@ -409,19 +423,19 @@ export class Assembly {
   }
 
   /**
-   * Deletes a part or wheel. Parts left floating (nothing under them any more) go too, and so do wheels on
+   * Deletes a part or wheel. Parts left floating (no longer joined to anything on the floor) go too, and so do wheels on
    * deleted motors or axles, so the build always stays valid. Returns every id removed.
    */
   remove(id: number): number[] {
     const gone = new Set([id])
-    this.parts = this.parts.filter((p) => p.id !== id)
+    const fixed = this.mates.filter((m) => m.kind === 'fixed' && m.a !== id && m.b !== id)
+    const held = new Set(this.parts.filter((p) => p.id !== id && p.y === 0).map((p) => p.id))
     for (let changed = true; changed; ) {
       changed = false
-      for (const p of this.parts) {
-        if (p.y > 0 && this.supportsOf(p).length === 0) { gone.add(p.id); changed = true }
-      }
-      this.parts = this.parts.filter((p) => !gone.has(p.id))
+      for (const m of fixed) if (held.has(m.a) !== held.has(m.b)) { held.add(m.a); held.add(m.b); changed = true }
     }
+    for (const p of this.parts) if (!held.has(p.id)) gone.add(p.id)
+    this.parts = this.parts.filter((p) => !gone.has(p.id))
     for (const w of this.wheels) if (gone.has(w.motorId)) gone.add(w.id)
     this.wheels = this.wheels.filter((w) => !gone.has(w.id))
     this.mates = this.mates.filter((m) => !gone.has(m.a) && !gone.has(m.b))

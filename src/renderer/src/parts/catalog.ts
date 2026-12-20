@@ -1,13 +1,15 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { LAYER_PER_STUD, gearRadius, isBattery, shaftAxis, type Box, type PartType, type Teeth } from './assembly'
+import { LAYER_U, STUD_U, gearRadius, isBattery, shaftAxis, type Box, type PartType, type Placed, type Teeth } from './assembly'
+import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 
-export const STUD = 0.04 // m between stud centers
-export const LAYER = STUD * LAYER_PER_STUD // m, one plate's thickness (same ratio as LEGO)
+export const U = 0.008 // m, one grid step
+export const STUD = STUD_U * U // m between stud centers
+export const LAYER = LAYER_U * U // m, one plate's thickness (same ratio as LEGO)
 
 /**
  * Sizes in studs (w, d) and plate layers (h). Plates are 1 layer thin, bricks 3 layers tall (like LEGO), and bars are
@@ -35,9 +37,15 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   battery2s: { name: 'Battery Pack Li-ion', w: 1, h: 2, d: 2, color: 0x16a085, size: 'Li-ion' },
 }
 
+/** A part's own size in grid steps, before it's turned or tipped (the catalog lists studs and layers). */
+export function partSize(type: PartType): Pick<Box, 'w' | 'h' | 'd'> {
+  const { w, h, d } = CATALOG[type]
+  return { w: w * STUD_U, h: h * LAYER_U, d: d * STUD_U }
+}
+
 /** A part's mass in kg: batteries weigh what real ones do (they're heavy for their size); other parts go by volume. */
 export function partMass(type: PartType, b: Pick<Box, 'w' | 'h' | 'd'>): number {
-  return isBattery(type) ? BATTERIES[type as BatteryType].massKg : b.w * STUD * b.h * LAYER * b.d * STUD * PHYSICS.partDensity
+  return isBattery(type) ? BATTERIES[type as BatteryType].massKg : b.w * b.h * b.d * U ** 3 * PHYSICS.partDensity
 }
 
 /** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
@@ -54,10 +62,16 @@ export const CASTER = { radius: 0.008, drop: WHEEL.radius - LAYER }
 
 /** World position of a box's center, in meters. */
 export function partCenter(b: Box): THREE.Vector3 {
-  return new THREE.Vector3((b.x + b.w / 2) * STUD, (b.y + b.h / 2) * LAYER, (b.z + b.d / 2) * STUD)
+  return new THREE.Vector3((b.x + b.w / 2) * U, (b.y + b.h / 2) * U, (b.z + b.d / 2) * U)
 }
 
-export const axisVector = (axis: 'x' | 'z') => new THREE.Vector3(axis === 'x' ? 1 : 0, 0, axis === 'z' ? 1 : 0)
+/** Which way a part's mesh is turned (see orientation.ts). */
+export function partQuaternion(p: Pick<Placed, 'rot' | 'up'>): THREE.Quaternion {
+  const m = orientation(p.up, p.rot)
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, 0, 0, 0, 1))
+}
+
+export const axisVector = (axis: Axis) => new THREE.Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0)
 
 /** Gear thickness in meters, and the gap between a gear and its motor or axle. */
 export const GEAR = { width: 0.008, gap: 0.002 }
@@ -65,9 +79,9 @@ export const GEAR = { width: 0.008, gap: 0.002 }
 export const gearMass = (teeth: Teeth) => teeth * 0.0003
 
 /** Where a wheel's (or a gear's, given its teeth) center sits on one end of a motor's or axle's shaft, in meters. */
-export function wheelCenter(motor: Box, side: 1 | -1, teeth?: Teeth): THREE.Vector3 {
+export function wheelCenter(motor: Placed, side: 1 | -1, teeth?: Teeth): THREE.Vector3 {
   const axis = shaftAxis(motor)
-  const half = ((axis === 'x' ? motor.w : motor.d) * STUD) / 2
+  const half = ((axis === 'x' ? motor.w : axis === 'y' ? motor.h : motor.d) * U) / 2
   const out = teeth ? GEAR.gap + GEAR.width / 2 : WHEEL.gap + WHEEL.width / 2
   return partCenter(motor).addScaledVector(axisVector(axis), side * (half + out))
 }
@@ -97,10 +111,12 @@ const outline = (geo: THREE.BufferGeometry) => new THREE.LineSegments(new THREE.
 /**
  * A part's mesh. Its own geometry is the part's whole grid box, which is what raycasts hit
  * (the build tool raycasts without `recursive`, so studs and details never get in the way).
+ * Everything is built the part's own way up, then the whole mesh is turned (rot) and tipped (up) like the part.
  * Pass a material to draw it as a ghost.
  */
-export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot = 0, color?: number): THREE.Mesh {
-  const W = b.w * STUD, H = b.h * LAYER, D = b.d * STUD
+export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, color?: number): THREE.Mesh {
+  const b = { x: 0, y: 0, z: 0, ...partSize(type) } // its own size, not turned
+  const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
   if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type)) {
@@ -110,10 +126,6 @@ export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot
     const model = type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
       : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : piModel(ghost)
-    const turned = type === 'pi' ? b.w < b.d : shaftAxis(b) === 'z'
-    // The box's shape says if it's turned 90°; rot ≥ 2 adds a half turn, so it faces the other way (e.g. motor wires at the front).
-    // A square part's box looks the same every way round, so it just turns by its quarter turns.
-    model.rotation.y = b.w === b.d ? (rot * Math.PI) / 2 : (turned ? Math.PI / 2 : 0) + (rot >= 2 ? Math.PI : 0)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -124,16 +136,17 @@ export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot
     const rounded = new RoundedBoxGeometry(W - GAP, H, D - GAP, 3, Math.min(bar ? 0.002 : 0.004, H * 0.3))
     mesh.add(new THREE.Mesh(rounded, material), bar ? barHoles(b, H, ghost) : studsFor(b, H, material))
   }
-  mesh.position.copy(partCenter(b))
+  mesh.position.copy(partCenter(p))
+  mesh.quaternion.copy(partQuaternion(p))
   return mesh
 }
 
 /** All studs merged into one mesh: fewer draw calls than one mesh per stud. */
 function studsFor(b: Box, H: number, material: THREE.Material): THREE.Mesh {
   const studs: THREE.BufferGeometry[] = []
-  for (let i = 0; i < b.w; i++) {
-    for (let k = 0; k < b.d; k++) {
-      studs.push(studGeo.clone().translate((i + 0.5 - b.w / 2) * STUD, H / 2 + STUD * 0.1, (k + 0.5 - b.d / 2) * STUD))
+  for (let i = 0; i < b.w / STUD_U; i++) {
+    for (let k = 0; k < b.d / STUD_U; k++) {
+      studs.push(studGeo.clone().translate((i + 0.5) * STUD - (b.w * U) / 2, H / 2 + STUD * 0.1, (k + 0.5) * STUD - (b.d * U) / 2))
     }
   }
   const geo = mergeGeometries(studs)
@@ -148,9 +161,9 @@ const barMetal = new THREE.MeshStandardMaterial({ color: CATALOG.bar1x8.color, m
 /** A bar's hole grid: a dark round hole on top of every grid cell (parts still snap onto it like onto studs). */
 function barHoles(b: Box, H: number, ghost?: THREE.Material): THREE.Mesh {
   const holes: THREE.BufferGeometry[] = []
-  for (let i = 0; i < b.w; i++) {
-    for (let k = 0; k < b.d; k++) {
-      holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).rotateX(-Math.PI / 2).translate((i + 0.5 - b.w / 2) * STUD, H / 2 + 0.0002, (k + 0.5 - b.d / 2) * STUD))
+  for (let i = 0; i < b.w / STUD_U; i++) {
+    for (let k = 0; k < b.d / STUD_U; k++) {
+      holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).rotateX(-Math.PI / 2).translate((i + 0.5) * STUD - (b.w * U) / 2, H / 2 + 0.0002, (k + 0.5) * STUD - (b.d * U) / 2))
     }
   }
   return new THREE.Mesh(mergeGeometries(holes), ghost ?? holeDark)
@@ -271,8 +284,8 @@ function boardModel(board: THREE.Group, ghost: THREE.Material | undefined, w: nu
   return g
 }
 
-/** Lay a cylinder (which Three.js makes standing up) along the x or z axis. */
-export function orient(o: THREE.Object3D, axis: 'x' | 'z'): void {
+/** Lay a cylinder (which Three.js makes standing up) along the x or z axis, or leave it standing (y). */
+export function orient(o: THREE.Object3D, axis: Axis): void {
   o.rotation.set(axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0)
 }
 
@@ -325,7 +338,7 @@ const gearGeos = new Map<Teeth, THREE.BufferGeometry>()
 function gearGeometry(teeth: Teeth): THREE.BufferGeometry {
   let geo = gearGeos.get(teeth)
   if (geo) return geo
-  const R = gearRadius(teeth) * STUD, depth = 0.0045, W = GEAR.width
+  const R = gearRadius(teeth) * U, depth = 0.0045, W = GEAR.width
   const shape = new THREE.Shape()
   // Each tooth: up the flank, across the tip, down the flank, along the root (a simple trapezoid profile).
   for (let i = 0; i < teeth; i++) {
@@ -351,7 +364,7 @@ function gearGeometry(teeth: Teeth): THREE.BufferGeometry {
 const bossGeo = new THREE.CylinderGeometry(0.0055, 0.0055, GEAR.width * 1.5, 20)
 
 /** Gear: hub and toothed disk, as children of an empty group (like a wheel) so physics can turn the group. */
-export function makeGearMesh(teeth: Teeth, axis: 'x' | 'z', ghost?: THREE.Material, color?: number): THREE.Group {
+export function makeGearMesh(teeth: Teeth, axis: Axis, ghost?: THREE.Material, color?: number): THREE.Group {
   const group = new THREE.Group()
   const body = color === undefined ? gearMat : own(gearMat)
   if (color !== undefined) body.color.setHex(color)
@@ -361,7 +374,7 @@ export function makeGearMesh(teeth: Teeth, axis: 'x' | 'z', ghost?: THREE.Materi
 }
 
 /** Wheel: tire and hub, as children of an empty group so physics can rotate the group freely. Pass a material to draw a ghost. */
-export function makeWheelMesh(axis: 'x' | 'z', ghost?: THREE.Material, color?: number, big = false): THREE.Group {
+export function makeWheelMesh(axis: Axis, ghost?: THREE.Material, color?: number, big = false): THREE.Group {
   const group = new THREE.Group()
   const hub = color === undefined ? hubMat : own(hubMat)
   if (color !== undefined) hub.color.setHex(color)

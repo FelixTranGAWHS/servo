@@ -1,17 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Assembly } from '../parts/assembly.ts'
+import { Assembly, LAYER_U, STUD_U, type Box } from '../parts/assembly.ts'
 import { PowerSystem, motorAmps, openVolts, powerBudget } from './power.ts'
 import { BATTERIES } from '../physics/config.ts'
+
+const S = (b: Box): Box => ({ x: b.x * STUD_U, y: b.y * LAYER_U, z: b.z * STUD_U, w: b.w * STUD_U, h: b.h * LAYER_U, d: b.d * STUD_U }) // studs and layers → grid steps
 
 /** A plate with a Servo Pi, and optionally a Motor Driver and a 4 × AA battery, plus one motor (on pins 17/18). */
 function build({ driver = true, battery = true } = {}) {
   const a = new Assembly()
-  a.place('plate6x8', { x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 })
-  a.place('pi', { x: 0, y: 1, z: 0, w: 3, h: 2, d: 2 })
-  if (driver) a.place('driver', { x: 3, y: 1, z: 0, w: 2, h: 2, d: 2 })
-  if (battery) a.place('battery', { x: 0, y: 1, z: 2, w: 2, h: 2, d: 2 })
-  const motor = a.place('motor', { x: 0, y: 1, z: 5, w: 1, h: 2, d: 2 })!
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  a.place('pi', S({ x: 0, y: 1, z: 0, w: 3, h: 2, d: 2 }))
+  if (driver) a.place('driver', S({ x: 3, y: 1, z: 0, w: 2, h: 2, d: 2 }))
+  if (battery) a.place('battery', S({ x: 0, y: 1, z: 2, w: 2, h: 2, d: 2 }))
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 5, w: 1, h: 2, d: 2 }))!
   return { a, motor }
 }
 
@@ -31,7 +33,7 @@ test('a motor draws its no-load current spinning free and its stall current held
 test('Motor Drivers take motor pin pairs in order; their terminals carry those pins', () => {
   const { a, motor } = build()
   const d1 = a.parts.find((p) => p.type === 'driver')!
-  const d2 = a.place('driver', { x: 3, y: 1, z: 2, w: 2, h: 2, d: 2 })!
+  const d2 = a.place('driver', S({ x: 3, y: 1, z: 2, w: 2, h: 2, d: 2 }))!
   assert.deepEqual(a.driverPins(d1.id), { A: { forward: 17, backward: 18 }, B: { forward: 22, backward: 23 } })
   assert.deepEqual(a.driverPins(d2.id), { A: { forward: 24, backward: 25 }, B: { forward: 5, backward: 6 } })
   assert.deepEqual(a.terminalFor(18), { driver: d1, channel: 'A', out: 2 })
@@ -45,7 +47,7 @@ test('build tree: battery and driver under the Servo Pi, a motor on a driver und
   assert.equal(a.parentOf(driver.id), pi.id)
   assert.equal(a.parentOf(battery.id), pi.id)
   assert.equal(a.parentOf(motor.id), driver.id)
-  const spare = a.place('battery2s', { x: 2, y: 1, z: 2, w: 1, h: 2, d: 2 })!
+  const spare = a.place('battery2s', S({ x: 2, y: 1, z: 2, w: 1, h: 2, d: 2 }))!
   assert.equal(a.parentOf(spare.id), a.parts[0].id) // a spare battery just sits on its plate
 })
 
@@ -108,10 +110,10 @@ test('power budget: the Servo Pi alone runs for hours; stalled motors empty the 
 test('a Motor Driver keeps its pins when another one is deleted, and the freed pins go to the next new driver', () => {
   const { a } = build()
   const d1 = a.parts.find((p) => p.type === 'driver')!
-  const d2 = a.place('driver', { x: 3, y: 1, z: 2, w: 2, h: 2, d: 2 })!
+  const d2 = a.place('driver', S({ x: 3, y: 1, z: 2, w: 2, h: 2, d: 2 }))!
   a.remove(d1.id)
   assert.deepEqual(a.driverPins(d2.id)!.A, { forward: 24, backward: 25 })
   assert.equal(a.powerDriver(), d2) // the battery now plugs into the one that's left
-  const d3 = a.place('driver', { x: 3, y: 1, z: 0, w: 2, h: 2, d: 2 })!
+  const d3 = a.place('driver', S({ x: 3, y: 1, z: 0, w: 2, h: 2, d: 2 }))!
   assert.deepEqual(a.driverPins(d3.id)!.A, { forward: 17, backward: 18 })
 })

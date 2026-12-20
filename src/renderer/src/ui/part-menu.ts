@@ -1,5 +1,5 @@
-import { canRecolor, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
-import { CATALOG, GEAR, LAYER, STUD, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
+import { LAYER_U, STUD_U, canRecolor, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 import { openVolts } from '../electricity/power'
@@ -77,7 +77,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     const rows: [string, string | HTMLElement][] = [['Name', title(assembly, id)]]
     if ('motorId' in item && item.teeth) {
       rows.push(['Teeth', String(item.teeth)])
-      rows.push(['Size', `⌀ ${mm(gearRadius(item.teeth) * STUD * 2)} × ${mm(GEAR.width)}`])
+      rows.push(['Size', `⌀ ${mm(gearRadius(item.teeth) * U * 2)} × ${mm(GEAR.width)}`])
       rows.push(['Mass', grams(gearMass(item.teeth))])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
       const partners = assembly.meshingWith(item)
@@ -90,9 +90,11 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       rows.push(['Mass', grams(Math.PI * R ** 2 * WHEEL.width * PHYSICS.partDensity)])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
     } else {
-      rows.push(['Size', `${item.w} × ${item.d} studs, ${item.h} layer${item.h > 1 ? 's' : ''} (${mm(item.w * STUD)} × ${mm(item.d * STUD)} × ${mm(item.h * LAYER)})`])
+      const c = CATALOG[item.type]
+      rows.push(['Size', `${c.w} × ${c.d} studs, ${c.h} layer${c.h > 1 ? 's' : ''} (${mm(c.w * STUD)} × ${mm(c.d * STUD)} × ${mm(c.h * LAYER)})`])
       rows.push(['Mass', grams(partMass(item.type, item))])
-      rows.push(['Position', `x ${item.x}, z ${item.z} studs, layer ${item.y}, turned ${(item.rot ?? 0) * 90}°`])
+      const n = (v: number) => String(Math.round(v * 10) / 10)
+      rows.push(['Position', `x ${n(item.x / STUD_U)}, z ${n(item.z / STUD_U)} studs, layer ${n(item.y / LAYER_U)}, turned ${(item.rot ?? 0) * 90}°${item.up ? ', standing on its side' : ''}`])
       const mates = assembly.mates.filter((m) => m.a === id || m.b === id)
         .map((m) => `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, m.a === id ? m.b : m.a)}`)
       rows.push(['Mates', mates.join('\n') || 'None (resting on the floor)'])

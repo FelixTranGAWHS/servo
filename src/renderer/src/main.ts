@@ -101,6 +101,14 @@ function rotate(): void {
   rotateButton.textContent = tool.turns ? `⟳ ${tool.turns * 90}°` : '⟳ Rotate'
 }
 rotateButton.addEventListener('click', rotate)
+const tipButton = document.getElementById('tip')!
+/** Stands the next part on its side (or back down): the button stays lit while it's on. */
+function tip(): void {
+  tool.tip()
+  tipButton.setAttribute('aria-pressed', String(tool.tipped))
+  tipButton.classList.toggle('active', tool.tipped)
+}
+tipButton.addEventListener('click', tip)
 document.getElementById('reset-view')!.addEventListener('click', view.resetView)
 // Hide or show the parts menu (the CSS animates it; see body.side-hidden in styles.css).
 document.getElementById('toggle-sidebar')!.addEventListener('click', (e) => {
@@ -133,6 +141,7 @@ addEventListener('keydown', (e) => {
   if ((e.target as Element).closest?.('#code-panel, #properties, dialog, input, textarea, select')) return
   if (e.code === 'F5') { e.preventDefault(); togglePlay() } // Space flies the camera up (see fly-keys.ts)
   if (e.code === 'KeyR') rotate()
+  if (e.code === 'KeyT') tip()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
   if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
   if (ctrl && e.code === 'KeyZ') { undo(); return }

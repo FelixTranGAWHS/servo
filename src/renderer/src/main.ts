@@ -106,6 +106,14 @@ function rotate(): void {
   rotateButton.textContent = tool.turns ? `⟳ ${tool.turns * 90}°` : '⟳ Rotate'
 }
 rotateButton.addEventListener('click', rotate)
+// The key list at the bottom: ‹ folds it away, Keys (or H) brings it back.
+const help = document.getElementById('help')!, helpToggle = document.getElementById('help-toggle')!
+function toggleHelp(): void {
+  const folded = help.classList.toggle('collapsed')
+  helpToggle.textContent = folded ? 'Keys ›' : '‹'
+  helpToggle.setAttribute('aria-expanded', String(!folded))
+}
+helpToggle.addEventListener('click', toggleHelp)
 const tipButton = document.getElementById('tip')!
 /** Stands the next part on its side (or back down): the button stays lit while it's on. */
 function tip(): void {
@@ -148,6 +156,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') rotate()
   if (e.code === 'KeyT') tip()
   if (e.code === 'KeyJ') connectors.toggleAll()
+  if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
   if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
   if (ctrl && e.code === 'KeyZ') { undo(); return }

@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
 import { CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, wheelCenter, wheelRadius } from '../parts/catalog'
-import { gearRadius, isBattery, shaftAxis, type Assembly, type Part } from '../parts/assembly'
+import { gearRadius, isBattery, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -80,6 +80,7 @@ export class Simulation {
     }
 
     // Each wheel (and gear) is its own body on a hinge (revolute joint) along its motor's or axle's shaft.
+    const spun = new Set<number>()
     for (const w of assembly.wheels) {
       const motor = partOf(assembly, w.motorId)
       const c = wheelCenter(motor, w.side, w.teeth)
@@ -114,6 +115,10 @@ export class Simulation {
         joint.configureMotorVelocity(0, 1)
       }
       this.links.push({ mesh: meshes.get(w.id)!, body, offset: new THREE.Vector3(), home: c, homeTurn: new THREE.Quaternion() })
+      // A rod is the wheel's axle, so its mesh turns with the wheel (its collider stays on the chassis).
+      // shortcut: a rod with a wheel on each end follows the first one; fine while both turn together.
+      const rod = isRod(motor.type) ? this.links.find((l) => l.mesh === meshes.get(motor.id)) : undefined
+      if (rod && !spun.has(motor.id)) { spun.add(motor.id); rod.body = body; rod.offset = rod.home.clone().sub(c) }
     }
     this.setMotorPowers(() => 0)
   }

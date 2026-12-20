@@ -13,7 +13,8 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
   { title: 'Structure', items: [
     { tool: 'plate', name: 'Plate', desc: 'a base to build on', sizes: ['plate', 'plate2x4', 'plate2x8', 'plate6x8'] },
     { tool: 'brick1x4', name: 'Brick', desc: 'risers, spacers, walls', sizes: ['brick1x4', 'brick1x2', 'brick2x2', 'brick2x4'] },
-    { tool: 'bar1x8', name: 'Bar', desc: 'long metal frame', sizes: ['bar1x8', 'bar1x12'] },
+    { tool: 'bar1x8', name: 'Bar', desc: 'long metal frame with holes', sizes: ['bar1x8', 'bar1x12'] },
+    { tool: 'rod4', name: 'Rod', desc: 'goes through bar holes: joins bars, or is an axle', sizes: ['rod4', 'rod8', 'rod12'] },
   ] },
   { title: 'Motion', items: [
     { tool: 'motor', name: 'Motor', desc: 'spins a wheel' },
@@ -51,7 +52,7 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
       // A div, not a button: it holds the size buttons, and a button can't hold buttons.
       const card = Object.assign(document.createElement('div'), { className: 'part-card', role: 'button', tabIndex: 0 })
       card.dataset.part = item.tool
-      card.title = onShaft(item.tool) ? `${item.name}: point at the end of a motor or axle shaft, then click` : `${CATALOG[item.tool as PartType].name}: click to pick, then click in the scene`
+      card.title = item.tool.startsWith('rod') ? 'Rod: click a hole in a Bar, and it goes through it' : onShaft(item.tool) ? `${item.name}: point at the end of a motor or axle shaft, then click` : `${CATALOG[item.tool as PartType].name}: click to pick, then click in the scene`
       card.append(
         Object.assign(document.createElement('img'), { src: pictures.get(item.tool)!, alt: '' }),
         Object.assign(document.createElement('span'), { className: 'name', textContent: item.name }),
@@ -65,7 +66,7 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
             : size === 'wheel' ? { w: 0, d: 0, size: '90 mm', name: 'Wheel: fits right on a motor on a plate' }
             : size === 'wheelBig' ? { w: 0, d: 0, size: '140 mm', name: 'Large Wheel: tall enough for a big gear on its axle, so it can be geared down to be slow and strong' }
             : CATALOG[size as PartType]
-          const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: label ?? `${w}×${d}`, title: name })
+          const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: label ?? `${w}×${d}`, title: size.startsWith('rod') ? `${name}: ${label} studs long` : name })
           pill.dataset.part = size
           pill.addEventListener('click', (e) => { e.stopPropagation(); onPick(size) })
           sizes.append(pill)

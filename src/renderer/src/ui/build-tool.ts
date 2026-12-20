@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Assembly as Trial, STUD_U, LAYER_U, isStructure, ratioWords, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
+import { Assembly as Trial, STUD_U, LAYER_U, isRod, isShaft, isStructure, ratioWords, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
 import { CATALOG, U, makeGearMesh, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, partSize, wheelCenter } from '../parts/catalog'
 import { AXES, dirOf, orientation, worldSize, type Axis, type Dir } from '../parts/orientation'
 import { GLOW, Glow } from './glow'
@@ -32,6 +32,9 @@ export class BuildTool {
   tipped = false
   /** Which way the ghost's top points right now: where the part would face if placed. */
   private up: Dir = 'y+'
+  /** Its quarter turns, when the part sets them itself (a rod lies along its hole); otherwise R's turns. */
+  private spin: number | null = null
+  private get rot(): number { return this.spin ?? this.turns }
   private enabled = true
   /** Parts and wheels picked with the Select tool (shift-click adds or removes). */
   selected = new Set<number>()
@@ -161,7 +164,7 @@ export class BuildTool {
   glowPart(id: number | null): void { if (this.enabled) this.glow.show(id === null ? null : this.meshes.get(id) ?? null) }
 
   /** The part's size in the world, facing up (top pointing that way) and turned by R. */
-  private size(type: PartType, up = this.up): Pick<Box, 'w' | 'h' | 'd'> { return worldSize(partSize(type), orientation(up, this.turns)) }
+  private size(type: PartType, up = this.up): Pick<Box, 'w' | 'h' | 'd'> { return worldSize(partSize(type), orientation(up, this.rot)) }
 
   private rebuildGhost(): void {
     this.makeGhost()
@@ -173,14 +176,15 @@ export class BuildTool {
     this.ghost = this.tool === 'delete' || this.tool === 'select' ? new THREE.Object3D()
       : this.tool === 'paste' ? this.clipGhost(this.pasteClip!)
       : onShaft(this.tool) ? shaftMesh({ teeth: teethOf(this.tool), big: this.tool === 'wheelBig' }, 'x', okMat)
-      : makePartMesh(this.tool as PartType, { x: 0, y: 0, z: 0, ...this.size(this.tool as PartType), rot: this.turns, up: this.up }, okMat)
+      : makePartMesh(this.tool as PartType, { x: 0, y: 0, z: 0, ...this.size(this.tool as PartType), rot: this.rot, up: this.up }, okMat)
     this.ghost.visible = false
     this.scene.add(this.ghost)
   }
   /** Points the ghost's top this way, rebuilding it if that changes which way it faces. */
-  private face(up: Dir): void {
-    if (up === this.up) return
+  private face(up: Dir, spin: number | null = null): void {
+    if (up === this.up && spin === this.spin) return
     this.up = up
+    this.spin = spin
     this.makeGhost()
   }
 
@@ -238,22 +242,29 @@ export class BuildTool {
 
     if (onShaft(this.tool)) {
       // A wheel or gear snaps onto the end of a motor or axle shaft: the face the shaft comes out of.
-      if (part?.type !== 'motor' && part?.type !== 'axle') return
+      if (!part || !isShaft(part.type)) return
       const axis = shaftAxis(part)
       const along = n[axis]
-      if (Math.abs(along) < 0.5) return
-      const side = along > 0 ? 1 : -1
+      const middle = (part[axis] + part[({ x: 'w', y: 'h', z: 'd' } as const)[axis]] / 2) * U
+      if (!isRod(part.type) && Math.abs(along) < 0.5) return
+      // A rod is thin: anywhere on it picks its nearer end.
+      const side = isRod(part.type) ? (hit.point[axis] > middle ? 1 : -1) : along > 0 ? 1 : -1
       this.wheelTarget = { motorId: part.id, side }
       this.ghost.children.forEach((c) => orient(c, axis))
-      this.showGhost(wheelCenter(part, side, teethOf(this.tool)), this.assembly.canAttachWheel(part.id, side, teethOf(this.tool)))
-      const teeth = teethOf(this.tool)
+      const teeth = teethOf(this.tool), big = this.tool === 'wheelBig'
+      this.showGhost(wheelCenter(part, side, teeth), this.assembly.canAttachWheel(part.id, side, teeth, big))
       if (teeth) showHoverLabel(e, this.dom, `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth))
+      else {
+        const blocked = this.assembly.blockedBy(part.id, side, { big })
+        if (blocked) showHoverLabel(e, this.dom, big ? 'Large Wheel' : 'Wheel', `It would cut into ${CATALOG[blocked.type].name} #${blocked.id}. Put the shaft at the edge, or raise it on bricks`)
+      }
       return
     }
 
+    const type = this.tool as PartType
+    if (isRod(type)) return this.aimRod(e, type, part, n, hit.point)
     if (part && n.y < -0.5) return // the underside of a part: nothing goes there
     const side = part && n.y < 0.5 ? n : null
-    const type = this.tool as PartType
     // On a wall: tipped parts (T), and any part aimed at a stood-up plate's studs, go flat against the face the cursor is on,
     // top pointing out of it, at the cursor's height. Snaps to the wall's stud grid (or layers, on a face without studs).
     const studWall = side && part && isStructure(part.type) && part.up === dirOf(side)
@@ -332,8 +343,44 @@ export class BuildTool {
     } else if (this.wheelTarget) {
       this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side, teethOf(this.tool), this.tool === 'wheelBig')
     } else if (this.target) {
-      this.addPart(this.tool as PartType, this.target, this.turns, this.up)
+      this.addPart(this.tool as PartType, this.target, this.rot, this.up)
     }
+  }
+
+  /**
+   * A rod goes through the bar hole nearest the cursor, on the bar face you point at: it sticks out of that face by one
+   * grid step (room for a wheel or gear) and runs on through the bar, and through any bars lined up behind it.
+   */
+  private aimRod(e: PointerEvent, type: PartType, part: Part | undefined, n: THREE.Vector3, at: THREE.Vector3): void {
+    const bar = part?.type.startsWith('bar') ? part : null
+    const out = dirOf(n)
+    const holeAxis = bar && AXES[[0, 1, 2].find((r) => orientation(bar.up, bar.rot)[3 * r + 1] !== 0)!]
+    if (!bar || !out || out[0] !== holeAxis) {
+      showHoverLabel(e, this.dom, CATALOG[type].name, 'Point at a hole in a Bar: the rod goes through it. Stand two bars up (T) side by side, and a rod through both makes an axle')
+      return
+    }
+    const key = ['x', 'y', 'z'] as const, dim = ['w', 'h', 'd'] as const
+    const a = AXES.indexOf(holeAxis), sign = out[1] === '+' ? 1 : -1, length = partSize(type).w
+    const box = { x: 0, y: 0, z: 0, w: 1, h: 1, d: 1 }
+    for (const i of [0, 1, 2]) {
+      const lo = bar[key[i]], size = bar[dim[i]]
+      if (i === a) {
+        const face = sign > 0 ? lo + size : lo
+        box[key[i]] = sign > 0 ? face + 1 - length : face - 1
+        box[dim[i]] = length
+      } else {
+        const hole = Math.max(0, Math.min(size / STUD_U - 1, Math.floor((at[key[i]] / U - lo) / STUD_U))) // the stud under the cursor
+        box[key[i]] = lo + hole * STUD_U + STUD_U / 2 - 0.5
+      }
+    }
+    this.face(a === 1 ? 'x+' : 'y+', a === 2 ? 1 : 0) // its own x (its length) along the hole
+    this.target = box
+    const through = this.assembly.rodThrough(box)
+    const ok = this.assembly.canPlace(box, type)
+    if (ok) this.aimedBox = box
+    showHoverLabel(e, this.dom, CATALOG[type].name, ok ? `Goes through ${through!.map((b) => `${CATALOG[b.type].name} #${b.id}`).join(' and ')}`
+      + (through!.length === 1 ? '. Line up another bar behind it to hold the rod at both ends' : '') : 'Something is in the way: a rod only goes through Bar holes')
+    this.showGhost(partCenter(box), ok)
   }
 
   /** The sideways direction pointing back at the camera from here: a tipped part's studs face you. */
@@ -365,8 +412,8 @@ export class BuildTool {
   /** What a gear put here would do, in a line for the label on its ghost. */
   private gearPreview(shaftId: number, side: 1 | -1, teeth: Teeth): string {
     const name = (id: number) => { const p = this.assembly.parts.find((q) => q.id === id)!; return `${CATALOG[p.type].name} #${p.id}` }
-    if (!this.assembly.canAttachWheel(shaftId, side)) return 'This shaft end already has a wheel or gear on it'
-    const blocked = this.assembly.gearBlockedBy(shaftId, side, teeth)
+    if (this.assembly.wheels.some((w) => w.motorId === shaftId && w.side === side)) return 'This shaft end already has a wheel or gear on it'
+    const blocked = this.assembly.blockedBy(shaftId, side, { teeth })
     if (blocked) return `It would cut into ${name(blocked.id)}. Raise the shaft on bricks, or move it to the edge`
     // Try it on a copy of the build, to see what it meshes with and how that changes each shaft's speed.
     const trial = new Trial()

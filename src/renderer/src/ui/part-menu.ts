@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, pinsBetween, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -91,7 +91,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
     } else {
       const c = CATALOG[item.type]
-      rows.push(['Size', `${c.w} × ${c.d} studs, ${c.h} layer${c.h > 1 ? 's' : ''} (${mm(c.w * STUD)} × ${mm(c.d * STUD)} × ${mm(c.h * LAYER)})`])
+      rows.push(['Size', isRod(item.type) ? `${c.w} studs long (${mm(c.w * STUD)})`
+        : `${c.w} × ${c.d} studs, ${c.h} layer${c.h > 1 ? 's' : ''} (${mm(c.w * STUD)} × ${mm(c.d * STUD)} × ${mm(c.h * LAYER)})`])
       rows.push(['Mass', grams(partMass(item.type, item))])
       const n = (v: number) => String(Math.round(v * 10) / 10)
       rows.push(['Position', `x ${n(item.x / STUD_U)}, z ${n(item.z / STUD_U)} studs, layer ${n(item.y / LAYER_U)}, turned ${(item.rot ?? 0) * 90}°${item.up ? ', standing on its side' : ''}`])

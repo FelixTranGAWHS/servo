@@ -43,7 +43,7 @@ test('a brick bridging two plates mates to both, joining them', () => {
 
 test('a wheel attaches once per shaft end, only to motors, and spins freely (not in the rigid group)', () => {
   const a = new Assembly()
-  const plate = a.place('plate', plateAt(0, 0))!
+  const plate = a.place('bar1x8', S({ x: 0, y: 0, z: 0, w: 1, h: 1, d: 8 }))! // as narrow as the motor: both its wheels are clear
   const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   assert.ok(a.attachWheel(motor.id, -1))
   assert.equal(a.attachWheel(motor.id, -1), null) // that end is taken
@@ -178,14 +178,15 @@ test('copy and paste: the copy lands where asked, with its wheels and its own pi
   a.attachWheel(motor.id, -1)
   const clip = a.copy([plate.id, motor.id])!
   assert.equal(a.canPaste(clip, 10, 0, 0), false) // would overlap the original
+  assert.equal(a.canPaste(clip, 20, 0, 0), false) // right next to it, its wheel would cut into the original plate
   assert.equal(a.paste(clip, 10, 0, 0), null)
   assert.equal(a.parts.length, 2) // a failed paste leaves nothing behind
   assert.equal(a.canPaste(clip, 20, 6, 0), false) // floating in the air
-  const ids = a.paste(clip, 20, 0, 0)!
+  const ids = a.paste(clip, 30, 0, 0)!
   assert.equal(ids.length, 3) // plate, motor, wheel
   const [p2, m2] = ids.map((id) => a.parts.find((p) => p.id === id)!)
-  assert.deepEqual([p2.x, p2.y, p2.z], [20, 0, 0]) // right next to the original (it's 4 studs wide)
-  assert.deepEqual([m2.x, m2.y, m2.rot], [20, 2, 2]) // still on its plate, still turned around
+  assert.deepEqual([p2.x, p2.y, p2.z], [30, 0, 0]) // 2 studs from the original, room for its wheel
+  assert.deepEqual([m2.x, m2.y, m2.rot], [30, 2, 2]) // still on its plate, still turned around
   assert.deepEqual(m2.pins, { forward: 22, backward: 23 }) // a new motor gets its own free pins
   assert.ok(a.wheels.some((w) => w.motorId === m2.id && w.side === -1))
   assert.equal(a.copy([]), null)
@@ -277,8 +278,8 @@ test('copy and paste keep picked colors, on parts and wheel hubs', () => {
 
 test('gears mesh at the right spacing and pass the turning on: slower and the other way, through a whole gear train', () => {
   const a = new Assembly()
-  a.place('plate', S({ x: 0, y: 0, z: 0, w: 2, h: 1, d: 10 }))
-  const motor = a.place('motor', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // shafts along x, side by side 2 studs apart, at the plate's edge
+  a.place('bar1x12', S({ x: 1, y: 0, z: 0, w: 1, h: 1, d: 12 })) // a bar as narrow as the shafts: wheels and gears clear it both sides
+  const motor = a.place('motor', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // shafts along x, side by side 2 studs apart
   const axle = a.place('axle', S({ x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 }))!
   const small = a.attachWheel(motor.id, 1, 8)!
   const big = a.attachWheel(axle.id, 1, 24)! // 8T + 24T radii = 0.5 + 1.5 = 2 studs: they mesh
@@ -307,18 +308,18 @@ test('a gear may not cut into a part, and a part may not be built through a gear
   const a = new Assembly()
   const plate = a.place('plate', S({ x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 }))!
   const motor = a.place('motor', S({ x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 }))! // in the middle of the plate
-  assert.equal(a.gearBlockedBy(motor.id, 1, 8), plate) // its gear would sink into the plate beside it
+  assert.equal(a.blockedBy(motor.id, 1, { teeth: 8 }), plate) // its gear would sink into the plate beside it
   assert.equal(a.attachWheel(motor.id, 1, 8), null)
-  assert.ok(a.attachWheel(motor.id, 1)) // a wheel is fine there (it really rolls on things)
+  assert.equal(a.attachWheel(motor.id, 1), null) // so would a wheel
   const edge = a.place('motor', S({ x: 3, y: 1, z: 0, w: 1, h: 2, d: 2 }))! // its +x end is the plate's edge
-  assert.equal(a.gearBlockedBy(edge.id, 1, 40), null) // past the edge only the floor is near, and gears never touch it
+  assert.equal(a.blockedBy(edge.id, 1, { teeth: 40 }), null) // past the edge only the floor is near, and gears never touch it
   a.attachWheel(edge.id, 1, 24)
   assert.equal(a.place('brick1x2', S({ x: 4, y: 0, z: 0, w: 1, h: 3, d: 2 })), null) // right where the gear is
 })
 
 test('a Large Wheel snaps on a shaft like a wheel, and copies stay large', () => {
   const a = new Assembly()
-  a.place('plate', S({ x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 }))
+  a.place('bar1x8', S({ x: 0, y: 0, z: 0, w: 1, h: 1, d: 8 }))
   const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   const big = a.attachWheel(motor.id, -1, undefined, true)!
   assert.equal(big.big, true)
@@ -370,4 +371,21 @@ test('connector pins: one per stud of the shared face, at least one on a thin ed
   const wall = { x: 10, y: 2, z: 0, w: 2, h: 20, d: 30 } // a 4×6 plate standing on its edge
   assert.equal(pinsBetween(plate, wall).length, 6) // 1 across its thin edge, by 6 along it
   assert.deepEqual(pinsBetween(plate, S({ x: 10, y: 0, z: 0, w: 1, h: 3, d: 2 })), [])
+})
+
+test('a rod goes through the holes of bars lined up, joins them, and takes wheels like an axle; nothing else lets it through', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  // Two bars stood up (studs facing +x), 4 studs apart: their holes run along x.
+  const barSize = worldSize({ w: 5, h: 2, d: 40 }, orientation('x+'))
+  const left = a.place('bar1x8', { x: 0, y: 2, z: 0, ...barSize }, 0, 'x+')!
+  const right = a.place('bar1x8', { x: 20, y: 2, z: 0, ...barSize }, 0, 'x+')!
+  const rodBox = { x: -1, y: 4, z: 2, w: 40, h: 1, d: 1 } // through the first hole of each, sticking out 1 step on the left
+  assert.deepEqual(a.rodThrough(rodBox)?.map((p) => p.id), [left.id, right.id])
+  assert.equal(a.place('rod8', { ...rodBox, z: 3 }), null) // off the hole: it would cut into the bars
+  const rod = a.place('rod8', rodBox)!
+  assert.deepEqual(a.mates.filter((m) => m.a === rod.id).map((m) => m.b).sort(), [left.id, right.id].sort())
+  assert.equal(shaftAxis(rod), 'x')
+  assert.ok(a.attachWheel(rod.id, -1))
+  assert.equal(a.place('brick1x2', S({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 })), null) // a brick can't go through a rod
 })

@@ -7,11 +7,16 @@ export type PartType =
   | 'plate2x4' | 'plate' | 'plate2x8' | 'plate6x8' // 'plate' is the 4×6 one (the first plate Servo had)
   | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
   | 'bar1x8' | 'bar1x12'
+  | 'rod4' | 'rod8' | 'rod12'
   | 'motor' | 'axle' | 'pi' | 'caster'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
 
-/** Plates, bricks and bars: the frame a build is made of (everything else is a mechanism or electronics). */
-export const isStructure = (type: PartType) => /^(plate|brick|bar)/.test(type)
+/** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
+export const isStructure = (type: PartType) => /^(plate|brick|bar|rod)/.test(type)
+/** Rods: thin metal rods that go through the holes of bars, joining them, and spin wheels or gears on their ends like an axle. */
+export const isRod = (type: PartType) => type.startsWith('rod')
+/** Parts with a shaft that takes a wheel or gear on each end: motors, axles and rods. */
+export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' || isRod(type)
 export const isBattery = (type: PartType) => type.startsWith('battery')
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
@@ -76,16 +81,22 @@ const across = (i: number) => [0, 1, 2].filter((k) => k !== i)
 
 /** A gear's pitch radius in grid steps. 16 teeth per stud of radius, so an 8- and a 24-tooth gear mesh 2 studs apart. */
 export const gearRadius = (teeth: Teeth) => (teeth * STUD_U) / 16
-/** A gear's disk on its shaft end: along the shaft (axis a) from a0 to a1, centered at (u, v) across it, outer radius r. */
+/** A wheel's or gear's disk on its shaft end: along the shaft (axis a) from a0 to a1, centered at (u, v) across it, outer radius r. */
 interface Disk { a: number; a0: number; a1: number; u: number; v: number; r: number }
 /** Gear thickness, the gap to its motor or axle, and how far the teeth reach past the pitch circle, in grid steps (8 mm). */
 export const GEAR_U = { width: 1, gap: 0.25, tooth: 0.3 }
-function gearDisk(shaft: Placed, side: 1 | -1, teeth: Teeth): Disk {
+/** Wheel size in grid steps (45 mm radius, 70 mm for the Large Wheel, 25 mm wide, 3 mm from its motor); catalog.ts turns it into meters. */
+export const WHEEL_U = { radius: 45 / 8, bigRadius: 70 / 8, width: 25 / 8, gap: 3 / 8 }
+/** What goes on a shaft end: a gear (teeth), a Large Wheel (big), or else a wheel. */
+export interface Fit { teeth?: Teeth; big?: boolean }
+function shaftDisk(shaft: Placed, side: 1 | -1, fit: Fit): Disk {
   const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
-  const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * GEAR_U.gap, far = near + side * GEAR_U.width
-  return { a, a0: Math.min(near, far), a1: Math.max(near, far), u: mid(shaft, i), v: mid(shaft, k), r: gearRadius(teeth) + GEAR_U.tooth }
+  const [width, gap, r] = fit.teeth ? [GEAR_U.width, GEAR_U.gap, gearRadius(fit.teeth) + GEAR_U.tooth]
+    : [WHEEL_U.width, WHEEL_U.gap, fit.big ? WHEEL_U.bigRadius : WHEEL_U.radius]
+  const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * gap, far = near + side * width
+  return { a, a0: Math.min(near, far), a1: Math.max(near, far), u: mid(shaft, i), v: mid(shaft, k), r }
 }
-/** Does the gear cut into this box? (A circle against a rectangle, across the shaft, where the two overlap along it.) */
+/** Does the wheel or gear cut into this box? (A circle against a rectangle, across the shaft, where the two overlap along it.) */
 function diskHits(d: Disk, b: Box): boolean {
   if (!(lo(b, d.a) < d.a1 - 1e-9 && d.a0 < lo(b, d.a) + len(b, d.a) - 1e-9)) return false
   const [i, k] = across(d.a)
@@ -136,7 +147,20 @@ export function pinsBetween(a: Box, b: Box): Pin[] {
   }))
 }
 
-/** Two shafts (motor or axle) on one line with their boxes touching end to end: one spins the other. */
+/**
+ * Is (u, v), across axis a, the middle of one of this bar's holes? A bar has a hole through every stud of its face,
+ * running the way its top points.
+ */
+function barHoleAt(bar: Part, a: number, u: number, v: number): boolean {
+  if (!bar.type.startsWith('bar') || AXES.indexOf(worldAxis(orientation(bar.up, bar.rot), 1)) !== a) return false
+  const [i, k] = across(a)
+  const onHole = (c: number, n: number) => c > lo(bar, n) && c < lo(bar, n) + len(bar, n) && (c - lo(bar, n) - STUD_U / 2) % STUD_U === 0
+  return onHole(u, i) && onHole(v, k)
+}
+/** The axis a rod's box runs along: its long side. */
+const rodAxis = (b: Box) => [0, 1, 2].reduce((best, i) => (len(b, i) > len(b, best) ? i : best), 0)
+
+/** Two shafts (motor, axle or rod) on one line with their boxes touching end to end: one spins the other. */
 function shaftsMeet(a: Placed, b: Placed): boolean {
   const axis = shaftAxis(a), i = AXES.indexOf(axis)
   return shaftAxis(b) === axis && across(i).every((k) => mid(a, k) === mid(b, k)) && touchOn(a, b, i)
@@ -191,11 +215,13 @@ export class Assembly {
       if (c.color !== undefined) part.color = c.color
       placed.push(part)
     }
-    const wheels = clip.wheels.map((w) => {
-      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big)!
+    const wheels: number[] = []
+    for (const w of clip.wheels) {
+      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big)
+      if (!wheel) { this.load(before); return null } // its wheel or gear would cut into a part here
       if (w.color !== undefined) wheel.color = w.color
-      return wheel.id
-    })
+      wheels.push(wheel.id)
+    }
     return [...placed.map((p) => p.id), ...wheels]
   }
 
@@ -215,13 +241,13 @@ export class Assembly {
     const driver = ends.map((e) => this.terminalFor(part.pins![e])?.driver).find((d) => d)
     if (driver) return driver.id
     if (pi && ends.length) return pi.id
-    if (part.type === 'axle') { const motor = this.driverOf(part.id); if (motor) return motor.id } // a driven axle hangs off its motor
+    if (part.type === 'axle' || isRod(part.type)) { const motor = this.driverOf(part.id); if (motor) return motor.id } // a driven axle hangs off its motor
     // The part it was mounted onto: mates point from the newer part to the older, so this never loops.
     return this.mates.find((m) => m.kind === 'fixed' && m.a === part.id)?.b ?? null
   }
 
   /** The motor that turns this axle (straight, or through gears), or null if it spins freely. */
-  driverOf(axleId: number): Part | null { return this.parts.some((p) => p.id === axleId && p.type === 'axle') ? this.driveOf(axleId)?.motor ?? null : null }
+  driverOf(axleId: number): Part | null { return this.parts.some((p) => p.id === axleId && (p.type === 'axle' || isRod(p.type))) ? this.driveOf(axleId)?.motor ?? null : null }
 
   /**
    * How a motor turns this motor's or axle's shaft, or null if no motor does. A motor turns its own shaft (ratio 1). It also turns
@@ -229,7 +255,7 @@ export class Assembly {
    * gear on its shaft: speed × (its teeth ÷ the other's teeth), the other way round. Chains of these pass it on.
    */
   driveOf(shaftId: number): Drive | null {
-    const start = this.parts.find((p) => p.id === shaftId && (p.type === 'motor' || p.type === 'axle'))
+    const start = this.parts.find((p) => p.id === shaftId && isShaft(p.type))
     if (!start) return null
     // Walk out from this shaft. k: how fast this shaft turns for each turn of the one reached (so the motor's k is the ratio).
     const k = new Map<number, number>([[start.id, 1]])
@@ -239,7 +265,7 @@ export class Assembly {
       for (const a of frontier) {
         if (a.type === 'motor') return { motor: a, ratio: k.get(a.id)! }
         const reach = (b: Part, factor: number) => { if (!k.has(b.id)) { k.set(b.id, k.get(a.id)! * factor); next.push(b) } }
-        for (const b of this.parts) if ((b.type === 'motor' || b.type === 'axle') && shaftsMeet(a, b)) reach(b, 1)
+        for (const b of this.parts) if (isShaft(b.type) && shaftsMeet(a, b)) reach(b, 1)
         for (const g of this.wheels.filter((w) => w.motorId === a.id && w.teeth)) {
           for (const h of this.meshingWith(g)) reach(this.parts.find((p) => p.id === h.motorId)!, -h.teeth! / g.teeth!)
         }
@@ -289,11 +315,23 @@ export class Assembly {
     return [...below, ...this.parts.filter((p) => !below.includes(p) && [0, 1, 2].some((i) => touchOn(p, box, i)))]
   }
 
-  /** On the floor or touching a part, and not inside any part or gear. */
-  canPlace(box: Box): boolean {
-    if (box.y < 0 || this.parts.some((p) => overlaps(p, box))) return false
-    if (this.wheels.some((w) => w.teeth && diskHits(gearDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w.teeth), box))) return false
-    return box.y === 0 || this.contactsOf(box).length > 0
+  /**
+   * The bars a rod in this box would go through, or null if it would go through anything else (only bars' holes take a rod,
+   * and only along the hole).
+   */
+  rodThrough(box: Box): Part[] | null {
+    const a = rodAxis(box), [i, k] = across(a)
+    const hit = this.parts.filter((p) => overlaps(p, box))
+    return hit.every((p) => barHoleAt(p, a, mid(box, i), mid(box, k))) ? hit : null
+  }
+
+  /** On the floor or touching a part, and not inside any part or gear. A rod must instead go through at least one bar's hole. */
+  canPlace(box: Box, type?: PartType): boolean {
+    if (box.y < 0) return false
+    if (type && isRod(type)) { if (!this.rodThrough(box)?.length) return false }
+    else if (this.parts.some((p) => overlaps(p, box))) return false
+    if (this.wheels.some((w) => diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w), box))) return false
+    return box.y === 0 || (!!type && isRod(type)) || this.contactsOf(box).length > 0 // a rod is held by its bars
   }
 
   /**
@@ -322,7 +360,7 @@ export class Assembly {
    * Returns null if it doesn't fit.
    */
   place(type: PartType, box: Box, rot = 0, up?: Dir): Part | null {
-    if (!this.canPlace(box)) return null
+    if (!this.canPlace(box, type)) return null
     const part: Part = { id: this.nextId++, type, ...box }
     if (rot % 4) part.rot = rot % 4
     if (up && up !== 'y+') part.up = up
@@ -332,7 +370,8 @@ export class Assembly {
       const slot = [0, 1, 2, 3].find((s) => !taken.has(s))
       if (slot !== undefined) part.slot = slot // a 5th driver is a spare: the header has pins for 4
     }
-    for (const s of this.contactsOf(box)) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
+    const joined = new Set([...(isRod(type) ? this.rodThrough(box)! : []), ...this.contactsOf(box)]) // a rod also holds the bars it goes through
+    for (const s of joined) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
     this.parts.push(part)
     return part
   }
@@ -415,27 +454,28 @@ export class Assembly {
     return MOTOR_PIN_PAIRS.find((p) => !used.has(p.forward) && !used.has(p.backward)) ?? MOTOR_PIN_PAIRS[0]
   }
 
-  /** A wheel fits on a motor's or axle's shaft end if that end is free. A gear also mustn't cut into any part (see gearBlockedBy). */
-  canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth): boolean {
+  /** A wheel or gear fits on a motor's, axle's or rod's shaft end if that end is free and it wouldn't cut into a part (see blockedBy). */
+  canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): boolean {
     const motor = this.parts.find((p) => p.id === motorId)
-    return (motor?.type === 'motor' || motor?.type === 'axle') && !this.wheels.some((w) => w.motorId === motorId && w.side === side)
-      && !(teeth && this.gearBlockedBy(motorId, side, teeth))
+    return !!motor && isShaft(motor.type) && !this.wheels.some((w) => w.motorId === motorId && w.side === side)
+      && !this.blockedBy(motorId, side, { teeth, big })
   }
 
   /**
-   * The part a gear on this shaft end would cut into, or null if it's clear. The floor doesn't count: gears never touch it
-   * when the robot runs. So a motor flat on a plate takes a gear only past the plate's edge (like a wheel), or raised on bricks.
+   * The part a wheel or gear on this shaft end would cut into, or null if it's clear. The floor doesn't count: a wheel stands
+   * on it, and gears never touch it when the robot runs. So a motor flat on a plate takes one only past the plate's edge, or
+   * raised on bricks.
    */
-  gearBlockedBy(motorId: number, side: 1 | -1, teeth: Teeth): Part | null {
+  blockedBy(motorId: number, side: 1 | -1, fit: Fit): Part | null {
     const shaft = this.parts.find((p) => p.id === motorId)
     if (!shaft) return null
-    const disk = gearDisk(shaft, side, teeth)
+    const disk = shaftDisk(shaft, side, fit)
     return this.parts.find((p) => p !== shaft && diskHits(disk, p)) ?? null
   }
 
   /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
   attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): Wheel | null {
-    if (!this.canAttachWheel(motorId, side, teeth)) return null
+    if (!this.canAttachWheel(motorId, side, teeth, big)) return null
     const wheel: Wheel = { id: this.nextId++, motorId, side }
     if (teeth) wheel.teeth = teeth
     else if (big) wheel.big = true

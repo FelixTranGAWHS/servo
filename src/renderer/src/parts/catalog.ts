@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { LAYER_U, STUD_U, gearRadius, isBattery, shaftAxis, type Box, type PartType, type Placed, type Teeth } from './assembly'
+import { LAYER_U, STUD_U, WHEEL_U, gearRadius, isBattery, isRod, shaftAxis, type Box, type PartType, type Placed, type Teeth } from './assembly'
 import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
@@ -26,6 +26,10 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   brick2x4: { name: 'Brick 2×4', w: 2, h: 3, d: 4, color: 0xff8a3d },
   bar1x8: { name: 'Bar 1×8', w: 1, h: 1, d: 8, color: 0xb9c1ca },
   bar1x12: { name: 'Bar 1×12', w: 1, h: 1, d: 12, color: 0xb9c1ca },
+  // Rods: one grid step (8 mm) square, the length along x, so they fit a bar's hole and turn like an axle's rod.
+  rod4: { name: 'Rod 4', w: 4, h: 0.5, d: 0.2, color: 0xc4cad1, size: '4' },
+  rod8: { name: 'Rod 8', w: 8, h: 0.5, d: 0.2, color: 0xc4cad1, size: '8' },
+  rod12: { name: 'Rod 12', w: 12, h: 0.5, d: 0.2, color: 0xc4cad1, size: '12' },
   // Motor and axle are short enough (2 layers), with the shaft at their center, that they can't touch the floor
   // however they turn on a wheel.
   motor: { name: 'TT Motor', w: 1, h: 2, d: 2, color: 0xf2c200 }, // yellow TT-style gear motor, shaft out both sides
@@ -49,7 +53,7 @@ export function partMass(type: PartType, b: Pick<Box, 'w' | 'h' | 'd'>): number 
 }
 
 /** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
-export const WHEEL = { radius: 0.045, width: 0.025, gap: 0.003, bigRadius: 0.07 }
+export const WHEEL = { radius: WHEEL_U.radius * U, width: WHEEL_U.width * U, gap: WHEEL_U.gap * U, bigRadius: WHEEL_U.bigRadius * U }
 /** A wheel's radius: the Large Wheel is tall enough to lift its axle above a 24T gear's teeth, so it can be geared down. */
 export const wheelRadius = (big?: boolean) => (big ? WHEEL.bigRadius : WHEEL.radius)
 
@@ -119,11 +123,11 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type)) {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type)) {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
-    const model = type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
+    const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
       : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : piModel(ghost)
     mesh.add(model)
@@ -158,12 +162,14 @@ function studsFor(b: Box, H: number, material: THREE.Material): THREE.Mesh {
 /** Brushed metal for bars. */
 const barMetal = new THREE.MeshStandardMaterial({ color: CATALOG.bar1x8.color, metalness: 0.6, roughness: 0.35 })
 
-/** A bar's hole grid: a dark round hole on top of every grid cell (parts still snap onto it like onto studs). */
+/** A bar's hole grid: a dark round hole on every grid cell, top and bottom, since the holes go right through (rods fit them). */
 function barHoles(b: Box, H: number, ghost?: THREE.Material): THREE.Mesh {
   const holes: THREE.BufferGeometry[] = []
   for (let i = 0; i < b.w / STUD_U; i++) {
     for (let k = 0; k < b.d / STUD_U; k++) {
-      holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).rotateX(-Math.PI / 2).translate((i + 0.5) * STUD - (b.w * U) / 2, H / 2 + 0.0002, (k + 0.5) * STUD - (b.d * U) / 2))
+      for (const side of [1, -1]) {
+        holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).rotateX(-side * Math.PI / 2).translate((i + 0.5) * STUD - (b.w * U) / 2, side * (H / 2 + 0.0002), (k + 0.5) * STUD - (b.d * U) / 2))
+      }
     }
   }
   return new THREE.Mesh(mergeGeometries(holes), ghost ?? holeDark)
@@ -262,6 +268,13 @@ function axleModel(ghost?: THREE.Material): THREE.Group {
     for (const z of [-0.0085, 0.0085]) put(g, new THREE.CylinderGeometry(0.0018, 0.0018, 0.0012, 10), mat(darkMetal), x, MOUNT_TOP + 0.0006, z)
   }
   put(g, alongX(new THREE.CylinderGeometry(0.003, 0.003, 2 * SHAFT_REACH, 12)), mat(metal), 0, 0, 0) // the rod
+  return g
+}
+
+/** Rod: a plain metal rod along x, thin enough to slide through a bar's hole. */
+function rodModel(length: number, ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  put(g, alongX(new THREE.CylinderGeometry(0.0024, 0.0024, length - 0.001, 16)), ghost ?? metal, 0, 0, 0)
   return g
 }
 

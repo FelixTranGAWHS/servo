@@ -12,6 +12,8 @@ export type PartType =
 /** Plates, bricks and bars: the frame a build is made of (everything else is a mechanism or electronics). */
 export const isStructure = (type: PartType) => /^(plate|brick|bar)/.test(type)
 export const isBattery = (type: PartType) => type.startsWith('battery')
+/** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
+export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
 /** An axis-aligned block: min corner (x, y, z) and size (w, h, d), all integers. */
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
@@ -33,6 +35,8 @@ export interface Part extends Box {
   loose?: Partial<Record<WireEnd, boolean>>; detached?: Partial<Record<WireEnd, boolean>>
   /** Batteries: how full it starts (0–1, default full), and its on/off switch (default on). */
   charge?: number; off?: boolean
+  /** Plates and bricks: a color the student picked (0xRRGGBB), instead of the part's usual color. */
+  color?: number
   /** Motor Drivers: which pin pairs its signal wires use (0 = the first two pairs, … 3), kept while other drivers come and go. */
   slot?: number
 }
@@ -47,7 +51,7 @@ export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6
   .map(([forward, backward]) => ({ forward, backward }))
 export interface Mate { kind: 'fixed' | 'concentric'; a: number; b: number }
 /** A wheel on one end of a motor's or axle's shaft. side is +1 or -1 along the shaft axis. */
-export interface Wheel { id: number; motorId: number; side: 1 | -1 }
+export interface Wheel { id: number; motorId: number; side: 1 | -1; /** the hub's color, if recolored (the tire stays black) */ color?: number }
 
 /** A motor's (or axle's) shaft runs across its short horizontal side, so rotating the motor turns the shaft too. */
 export const shaftAxis = (b: Box): 'x' | 'z' => (b.w <= b.d ? 'x' : 'z')
@@ -68,7 +72,7 @@ function shaftsMeet(a: Box, b: Box): boolean {
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
-export interface Clip { parts: { type: PartType; box: Box; rot?: number }[]; wheels: { part: number; side: 1 | -1 }[] }
+export interface Clip { parts: { type: PartType; box: Box; rot?: number; color?: number }[]; wheels: { part: number; side: 1 | -1; color?: number }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -91,8 +95,8 @@ export class Assembly {
     if (!parts.length) return null
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
-      parts: parts.map((p) => ({ type: p.type, rot: p.rot, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
-      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side })),
+      parts: parts.map((p) => ({ type: p.type, rot: p.rot, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
+      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, color: w.color })),
     }
   }
 
@@ -110,9 +114,14 @@ export class Assembly {
     for (const c of clip.parts) {
       const part = this.place(c.type, { ...c.box, x: c.box.x + x, y: c.box.y + y, z: c.box.z + z }, c.rot)
       if (!part) { this.load(before); return null }
+      if (c.color !== undefined) part.color = c.color
       placed.push(part)
     }
-    const wheels = clip.wheels.map((w) => this.attachWheel(placed[w.part].id, w.side)!.id)
+    const wheels = clip.wheels.map((w) => {
+      const wheel = this.attachWheel(placed[w.part].id, w.side)!
+      if (w.color !== undefined) wheel.color = w.color
+      return wheel.id
+    })
     return [...placed.map((p) => p.id), ...wheels]
   }
 
@@ -181,6 +190,27 @@ export class Assembly {
   canPlace(box: Box): boolean {
     if (box.y < 0 || this.parts.some((p) => overlaps(p, box))) return false
     return box.y === 0 || this.supportsOf(box).length > 0
+  }
+
+  /**
+   * The layer a part with this footprint snaps to when aimed at a surface at layer `from`: the lowest height at or above it
+   * where the part rests on something (floor or a part's top) without going inside anything. Every part under the footprint
+   * counts, not just the one under the cursor, so a plate aimed at the gap between two bricks lands on top of both.
+   * Null if nothing fits.
+   */
+  restingY(box: Box, from = 0): number | null {
+    const tops = this.parts.filter((p) => footprintsOverlap(p, box)).map((p) => p.y + p.h)
+    return [...new Set([0, ...tops])].filter((y) => y >= from).sort((a, b) => a - b).find((y) => this.canPlace({ ...box, y })) ?? null
+  }
+
+  /** The same for a whole copy with its lowest corner at x, z: the lowest layer at or above `from` where it can be pasted. */
+  pasteY(clip: Clip, x: number, z: number, from = 0): number | null {
+    const heights = new Set([from])
+    for (const c of clip.parts) {
+      const at = { ...c.box, x: c.box.x + x, z: c.box.z + z }
+      for (const p of this.parts) if (footprintsOverlap(p, at)) heights.add(p.y + p.h - c.box.y)
+    }
+    return [...heights].filter((y) => y >= from).sort((a, b) => a - b).find((y) => this.canPaste(clip, x, y, z)) ?? null
   }
 
   /** Adds the part and a fixed mate to every part it rests on. Returns null if it doesn't fit. */

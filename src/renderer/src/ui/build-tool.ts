@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { shaftAxis, type Assembly, type Box, type Clip, type Part, type PartType, type Wheel } from '../parts/assembly'
-import { CATALOG, LAYER, STUD, makePartMesh, makeWheelMesh, orient, partCenter, wheelCenter } from '../parts/catalog'
+import { CATALOG, LAYER, STUD, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, wheelCenter } from '../parts/catalog'
 import { GLOW, Glow } from './glow'
 import { castShadows } from './scene'
 
@@ -112,6 +112,12 @@ export class BuildTool {
     if (this.lastMove) this.aim(this.lastMove)
   }
 
+  /** Repaints a part or wheel on screen, e.g. live while the color picker is open. (Saving the color is up to the caller.) */
+  paint(id: number, color: number): void {
+    const mesh = this.meshes.get(id)
+    if (mesh) paintMesh(mesh, this.assembly.wheels.some((w) => w.id === id), color)
+  }
+
   /** Hide or show a part. Hidden parts are only out of sight: they still exist and still have physics. */
   setHidden(id: number, hidden: boolean): void {
     const mesh = this.meshes.get(id)
@@ -208,26 +214,36 @@ export class BuildTool {
       return
     }
 
-    // Snap the part's footprint to the stud grid under the cursor, on the floor or a part's top face.
-    if (hit.object !== this.floor && n.y < 0.5) return
+    // Snap the footprint to the stud grid, centered on the cursor. Aimed at a part's side, the new part goes right next to
+    // that side instead. Then it drops onto the highest thing under its whole footprint (Assembly.restingY), so a plate aimed
+    // between two bricks bridges them. Red when nothing fits.
+    if (part && n.y < -0.5) return // the underside of a part: nothing goes there
+    const side = part && n.y < 0.5 ? n : null
+    const from = !part ? 0 : side ? part.y : part.y + part.h // the layer the cursor points at
+    const footprint = (w: number, d: number) => {
+      let x = Math.round(hit.point.x / STUD - w / 2), z = Math.round(hit.point.z / STUD - d / 2)
+      if (side && part) {
+        if (side.x > 0.5) x = part.x + part.w
+        if (side.x < -0.5) x = part.x - w
+        if (side.z > 0.5) z = part.z + part.d
+        if (side.z < -0.5) z = part.z - d
+      }
+      return { x, z }
+    }
     if (this.tool === 'paste') {
       // The same, for the whole copy: its footprint centered on the cursor. Red where any part would end up inside another.
       const boxes = this.pasteClip!.parts.map((c) => c.box)
-      const w = Math.max(...boxes.map((b) => b.x + b.w)), d = Math.max(...boxes.map((b) => b.z + b.d))
-      const at = { x: Math.round(hit.point.x / STUD - w / 2), y: part ? part.y + part.h : 0, z: Math.round(hit.point.z / STUD - d / 2) }
-      const ok = this.assembly.canPaste(this.pasteClip!, at.x, at.y, at.z)
-      if (ok) this.pasteTarget = at
-      this.showGhost(new THREE.Vector3(at.x * STUD, at.y * LAYER, at.z * STUD), ok)
+      const { x, z } = footprint(Math.max(...boxes.map((b) => b.x + b.w)), Math.max(...boxes.map((b) => b.z + b.d)))
+      const y = this.assembly.pasteY(this.pasteClip!, x, z, from)
+      if (y !== null) this.pasteTarget = { x, y, z }
+      this.showGhost(new THREE.Vector3(x * STUD, (y ?? from) * LAYER, z * STUD), y !== null)
       return
     }
     const { w, h, d } = this.size(this.tool)
-    this.target = {
-      x: Math.round(hit.point.x / STUD - w / 2),
-      y: part ? part.y + part.h : 0,
-      z: Math.round(hit.point.z / STUD - d / 2),
-      w, h, d,
-    }
-    this.showGhost(partCenter(this.target), this.assembly.canPlace(this.target))
+    const { x, z } = footprint(w, d)
+    const y = this.assembly.restingY({ x, y: from, z, w, h, d }, from)
+    this.target = { x, y: y ?? from, z, w, h, d }
+    this.showGhost(partCenter(this.target), y !== null)
   }
 
   private place(e: PointerEvent): void {
@@ -265,13 +281,13 @@ export class BuildTool {
   }
 
   private partMesh(part: Part): THREE.Mesh {
-    const mesh = makePartMesh(part.type, part, undefined, part.rot)
+    const mesh = makePartMesh(part.type, part, undefined, part.rot, part.color)
     mesh.userData.part = part
     return mesh
   }
   private wheelMesh(wheel: Wheel): THREE.Object3D {
     const motor = this.assembly.parts.find((p) => p.id === wheel.motorId)!
-    const mesh = makeWheelMesh(shaftAxis(motor))
+    const mesh = makeWheelMesh(shaftAxis(motor), undefined, wheel.color)
     mesh.position.copy(wheelCenter(motor, wheel.side))
     return mesh
   }

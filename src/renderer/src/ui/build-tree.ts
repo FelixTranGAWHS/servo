@@ -51,7 +51,8 @@ export function createBuildTree(container: HTMLElement, assembly: Assembly, tool
     if (hasChildren) fold.addEventListener('click', (e) => { e.stopPropagation(); if (!folded.delete(id)) folded.add(id); refresh() })
     else fold.disabled = true
     const dot = Object.assign(document.createElement('span'), { className: 'dot' })
-    dot.style.background = `#${(part ? CATALOG[part.type].color : 0x202224).toString(16).padStart(6, '0')}`
+    const wheel = assembly.wheels.find((w) => w.id === id)
+    dot.style.background = `#${(part ? part.color ?? CATALOG[part.type].color : wheel?.color ?? 0x202224).toString(16).padStart(6, '0')}`
     const name = Object.assign(document.createElement('span'), { className: 'tree-name', textContent: `${part ? CATALOG[part.type].name : 'Wheel'} #${id}` })
     const detail = (text: string, warn = false) => name.append(Object.assign(document.createElement('span'), { className: `tree-detail${warn ? ' warn' : ''}`, textContent: ` ${text}` }))
     if (part?.type === 'motor' && part.pins) {

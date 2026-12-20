@@ -229,3 +229,45 @@ test('an axle lined up end-to-end with a motor shaft is driven by it, also throu
   assert.equal(a.driverOf(apart.id), null)
   assert.equal(a.parentOf(axle.id), motor.id) // the build tree hangs a driven axle off its motor
 })
+
+test('a plate aimed at the gap between two bricks lands on top of both and mates to both', () => {
+  const a = new Assembly()
+  const left = a.place('brick1x4', { x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 })!
+  const right = a.place('brick1x4', { x: 4, y: 0, z: 0, w: 1, h: 3, d: 4 })!
+  const plate = { x: 0, y: 0, z: 0, w: 6, h: 1, d: 4 } // aimed at the floor in between: its footprint covers both bricks
+  assert.equal(a.restingY(plate, 0), 3)
+  const placed = a.place('plate', { ...plate, y: 3 })!
+  assert.deepEqual(a.mates.filter((m) => m.a === placed.id).map((m) => m.b).sort(), [left.id, right.id].sort())
+  assert.equal(a.groups().length, 1)
+})
+
+test('resting height: the floor when the footprint is clear, under an overhang if it fits, null if nothing fits above', () => {
+  const a = new Assembly()
+  a.place('brick1x4', { x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 })
+  a.place('brick1x4', { x: 4, y: 0, z: 0, w: 1, h: 3, d: 4 })
+  a.place('plate', { x: 0, y: 3, z: 0, w: 6, h: 1, d: 4 })
+  assert.equal(a.restingY({ x: 10, y: 0, z: 0, w: 2, h: 1, d: 2 }), 0)
+  assert.equal(a.restingY({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 }), 0) // a pillar fits under the bridge
+  assert.equal(a.restingY({ x: 2, y: 0, z: 0, w: 1, h: 4, d: 2 }), 4) // too tall to fit under: it goes on top
+  assert.equal(a.restingY({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 }, 1), 4) // aimed above the floor: on top of the plate
+})
+
+test('a copy pastes onto the highest part under any of its parts', () => {
+  const a = new Assembly()
+  a.place('brick1x4', { x: 0, y: 0, z: 0, w: 1, h: 3, d: 4 })
+  const p = a.place('plate2x4', { x: 0, y: 3, z: 0, w: 2, h: 1, d: 4 })!
+  const clip = a.copy([p.id])!
+  assert.equal(a.pasteY(clip, 0, 0, 0), 4)
+  assert.equal(a.pasteY(clip, 5, 0, 0), 0)
+})
+
+test('copy and paste keep picked colors, on parts and wheel hubs', () => {
+  const a = new Assembly()
+  const plate = a.place('plate', plateAt(0, 0))!
+  plate.color = 0xff5a5f
+  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  a.attachWheel(motor.id, -1)!.color = 0x2fbf71
+  const ids = a.paste(a.copy([plate.id, motor.id])!, 10, 0, 0)!
+  assert.equal(a.parts.find((p) => p.id === ids[0])!.color, 0xff5a5f)
+  assert.equal(a.wheels.find((w) => ids.includes(w.id))!.color, 0x2fbf71)
+})

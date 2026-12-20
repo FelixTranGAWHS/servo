@@ -230,3 +230,17 @@ dialog.burnout h3 { color: #c93338; }
 #properties input[type=range] { width: 100%; accent-color: var(--blue); }
 #properties .switch { display: flex; align-items: center; gap: 6px; }
 #properties .switch input { accent-color: var(--blue); }
+
+/* ---- Color circle (Recolor in the right-click menu) ---- */
+.color-picker { position: fixed; width: 220px; padding: 14px 16px 12px; display: flex; flex-direction: column; align-items: center; gap: 10px; background: #fff; border-radius: 16px; box-shadow: 0 12px 32px rgba(31, 38, 51, 0.18); z-index: 6; }
+.cp-wheel { position: relative; width: 168px; height: 168px; cursor: crosshair; touch-action: none; }
+.cp-wheel canvas { width: 168px; height: 168px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
+.cp-knob { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px rgba(31, 38, 51, 0.45); pointer-events: none; }
+.cp-bright { width: 100%; accent-color: var(--ink-soft); }
+.cp-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; }
+.cp-swatch { aspect-ratio: 1; padding: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); transition: transform 0.08s; }
+.cp-swatch:hover { transform: scale(1.12); }
+.cp-foot { display: flex; align-items: center; gap: 6px; width: 100%; }
+.cp-preview { flex: 1; min-width: 0; padding: 4px 6px; border-radius: 999px; font: 600 11px/1.4 var(--mono); text-align: center; box-shadow: inset 0 0 0 1px rgba(31, 38, 51, 0.12); }
+.cp-reset, .cp-done { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-weight: 700; font-size: 12px; }
+.cp-done { border-color: var(--blue); background: var(--blue); color: #fff; }

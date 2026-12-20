@@ -67,7 +67,7 @@ export function wheelCenter(motor: Box, side: 1 | -1): THREE.Vector3 {
 // ---- Looks only. Physics uses plain boxes and cylinders, so none of this changes how parts behave. ----
 
 const plastic = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.42 })
-export const partMaterial = (type: PartType) => plastic(CATALOG[type].color)
+export const partMaterial = (type: PartType, color?: number) => plastic(color ?? CATALOG[type].color)
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x1d232b, transparent: true, opacity: 0.3 })
 const metal = new THREE.MeshStandardMaterial({ color: 0xc4cad1, metalness: 0.9, roughness: 0.3 })
 const darkMetal = new THREE.MeshStandardMaterial({ color: 0x6b7078, metalness: 0.8, roughness: 0.4 })
@@ -91,7 +91,7 @@ const outline = (geo: THREE.BufferGeometry) => new THREE.LineSegments(new THREE.
  * (the build tool raycasts without `recursive`, so studs and details never get in the way).
  * Pass a material to draw it as a ghost.
  */
-export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot = 0): THREE.Mesh {
+export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot = 0, color?: number): THREE.Mesh {
   const W = b.w * STUD, H = b.h * LAYER, D = b.d * STUD
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
@@ -109,7 +109,7 @@ export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
-    const material = ghost ?? (bar ? barMetal : partMaterial(type))
+    const material = ghost ?? (bar ? barMetal : partMaterial(type, color))
     // Rounded toy-brick look; the sharp grid box stays as the invisible hit box so snapping is exact.
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true
@@ -304,9 +304,25 @@ const hubGeo = hubGeometry()
 const hubMat = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.4, side: THREE.DoubleSide })
 
 /** Wheel: tire and hub, as children of an empty group so physics can rotate the group freely. Pass a material to draw a ghost. */
-export function makeWheelMesh(axis: 'x' | 'z', ghost?: THREE.Material): THREE.Group {
+export function makeWheelMesh(axis: 'x' | 'z', ghost?: THREE.Material, color?: number): THREE.Group {
   const group = new THREE.Group()
-  group.add(new THREE.Mesh(tireGeo, ghost ?? rubber), new THREE.Mesh(hubGeo, ghost ?? hubMat))
+  const hub = color === undefined ? hubMat : hubMat.clone()
+  if (color !== undefined) hub.color.setHex(color)
+  group.add(new THREE.Mesh(tireGeo, ghost ?? rubber), new THREE.Mesh(hubGeo, ghost ?? hub))
   group.children.forEach((c) => orient(c, axis))
   return group
+}
+
+/** The usual color of a recolorable part, or of a wheel's hub. */
+export const defaultColor = (type: PartType | 'wheel') => (type === 'wheel' ? hubMat.color.getHex() : CATALOG[type].color)
+
+/**
+ * Repaints a plate's or brick's mesh (its body and studs share one material), or a wheel's hub (the tire stays black),
+ * without rebuilding it: fast enough to follow the color picker live.
+ */
+export function paintMesh(mesh: THREE.Object3D, wheel: boolean, color: number): void {
+  const target = mesh.children[wheel ? 1 : 0] as THREE.Mesh | undefined
+  if (!target) return
+  if (target.material === hubMat) target.material = hubMat.clone() // the shared hub color must not change every wheel
+  ;(target.material as THREE.MeshStandardMaterial).color.setHex(color)
 }

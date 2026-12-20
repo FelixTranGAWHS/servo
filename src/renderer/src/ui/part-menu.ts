@@ -1,5 +1,6 @@
-import { isBattery, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
-import { CATALOG, LAYER, STUD, WHEEL, partMass } from '../parts/catalog'
+import { canRecolor, isBattery, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { CATALOG, LAYER, STUD, WHEEL, defaultColor, partMass } from '../parts/catalog'
+import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 import { openVolts } from '../electricity/power'
 import type { BuildTool } from './build-tool'
@@ -20,6 +21,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
   tool.onContextMenu = (id, x, y) => {
     const hidden = tool.hiddenIds()
     const count = tool.selected.size
+    const paintable = [...tool.selected].map((s) => find(assembly, s)!).filter((item) => item && (!('type' in item) || canRecolor(item.type)))
     const items: [string, () => void][] = id === null
       ? [
           ...(edit.hasClip() ? [['Paste', edit.paste] as [string, () => void]] : []),
@@ -27,6 +29,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         ]
       : [
           ...(count === 1 ? [['Properties', () => showProperties(id)] as [string, () => void]] : []),
+          ...(paintable.length ? [[paintable.length > 1 ? `Recolor (${paintable.length})` : 'Recolor', () => recolor(paintable, x, y)] as [string, () => void]] : []),
           ['Hide', () => { edit.hide(); refresh() }],
           ['Copy', edit.copy],
           ['Cut', () => edit.cut().then(refresh)],
@@ -45,6 +48,25 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     // Open at the cursor, but keep it on screen.
     menu.style.left = `${Math.min(x, innerWidth - menu.offsetWidth - 8)}px`
     menu.style.top = `${Math.min(y, innerHeight - menu.offsetHeight - 8)}px`
+  }
+
+  /** Opens the color circle for these plates, bricks and wheels (a wheel's hub changes; its tire stays black). */
+  function recolor(items: (Part | Wheel)[], x: number, y: number): void {
+    const usual = (item: Part | Wheel) => defaultColor('type' in item ? item.type : 'wheel')
+    const before = items.map((item) => item.color)
+    openColorPicker({
+      x, y,
+      color: items[0].color ?? usual(items[0]),
+      onInput: (c) => items.forEach((item) => tool.paint(item.id, c)),
+      onClose: (result) => {
+        items.forEach((item, i) => {
+          const next = result === null ? before[i] : result === 'reset' ? undefined : result
+          if (next === undefined) delete item.color; else item.color = next
+          tool.paint(item.id, next ?? usual(item))
+        })
+        if (result !== null) edited() // one undo step for the whole recolor
+      },
+    })
   }
 
   let shownId: number | null = null

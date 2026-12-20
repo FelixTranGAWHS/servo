@@ -89,6 +89,7 @@ function togglePlay(): void {
   playButton.querySelector('.label')!.textContent = sim ? 'Stop' : 'Play'
 }
 playButton.addEventListener('click', togglePlay)
+document.getElementById('clear-all')!.addEventListener('click', () => { if (sim) togglePlay(); edit.clearAll().then(menu.refresh) })
 const rotateButton = document.getElementById('rotate')!
 /** Turns the next part a quarter turn; the button shows the angle (a plate looks the same at 0° and 180°). */
 function rotate(): void {

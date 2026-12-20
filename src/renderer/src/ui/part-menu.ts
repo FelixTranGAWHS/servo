@@ -1,5 +1,5 @@
 import { canRecolor, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
-import { CATALOG, GEAR, LAYER, STUD, WHEEL, defaultColor, gearMass, partMass } from '../parts/catalog'
+import { CATALOG, GEAR, LAYER, STUD, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 import { openVolts } from '../electricity/power'
@@ -85,8 +85,9 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       const drive = assembly.driveOf(item.motorId)
       if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}`])
     } else if ('motorId' in item) {
-      rows.push(['Size', `⌀ ${mm(WHEEL.radius * 2)} × ${mm(WHEEL.width)}`])
-      rows.push(['Mass', grams(Math.PI * WHEEL.radius ** 2 * WHEEL.width * PHYSICS.partDensity)])
+      const R = wheelRadius(item.big)
+      rows.push(['Size', `⌀ ${mm(R * 2)} × ${mm(WHEEL.width)}`])
+      rows.push(['Mass', grams(Math.PI * R ** 2 * WHEEL.width * PHYSICS.partDensity)])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
     } else {
       rows.push(['Size', `${item.w} × ${item.d} studs, ${item.h} layer${item.h > 1 ? 's' : ''} (${mm(item.w * STUD)} × ${mm(item.d * STUD)} × ${mm(item.h * LAYER)})`])

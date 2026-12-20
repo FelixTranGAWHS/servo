@@ -3,9 +3,9 @@ import { CATALOG } from '../parts/catalog'
 
 /**
  * Before a delete that takes other parts along (everything mounted on a plate, a motor's wheel), asks first and lists them.
- * A plain delete of one part with nothing on it just happens. Resolves true to go ahead.
+ * A plain delete of one part with nothing on it just happens, unless always is set. Resolves true to go ahead.
  */
-export function confirmDelete(assembly: Assembly, ids: number[]): Promise<boolean> {
+export function confirmDelete(assembly: Assembly, ids: number[], always = false): Promise<boolean> {
   const all = assembly.removalOf(ids)
   const extra = all.filter((id) => !ids.includes(id))
   const name = (id: number) => { const p = assembly.parts.find((q) => q.id === id); return `${p ? CATALOG[p.type].name : 'Wheel'} #${id}` }
@@ -15,7 +15,7 @@ export function confirmDelete(assembly: Assembly, ids: number[]): Promise<boolea
   // Deleting a Motor Driver keeps its motors, but their wires fall back onto the Servo Pi's own pins.
   const moved = all.some((id) => assembly.parts.find((p) => p.id === id)?.type === 'driver') && !unwired.length
     ? assembly.parts.filter((p) => p.type === 'motor' && !all.includes(p.id) && p.pins && all.includes(assembly.terminalFor(p.pins.forward)?.driver.id ?? -1)) : []
-  if (!extra.length && !unwired.length && !moved.length) return Promise.resolve(true)
+  if (!always && !extra.length && !unwired.length && !moved.length) return Promise.resolve(true)
 
   const dialog = document.createElement('dialog')
   dialog.className = 'confirm'

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Assembly, ratioWords } from './assembly.ts'
+import { Assembly, ratioWords, wheelName } from './assembly.ts'
 
 const plateAt = (x: number, z: number) => ({ x, y: 0, z, w: 4, h: 1, d: 6 })
 
@@ -311,4 +311,15 @@ test('a gear may not cut into a part, and a part may not be built through a gear
   assert.equal(a.gearBlockedBy(edge.id, 1, 40), null) // past the edge only the floor is near, and gears never touch it
   a.attachWheel(edge.id, 1, 24)
   assert.equal(a.place('brick1x2', { x: 4, y: 0, z: 0, w: 1, h: 3, d: 2 }), null) // right where the gear is
+})
+
+test('a Large Wheel snaps on a shaft like a wheel, and copies stay large', () => {
+  const a = new Assembly()
+  a.place('plate', { x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 })
+  const motor = a.place('motor', { x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 })!
+  const big = a.attachWheel(motor.id, -1, undefined, true)!
+  assert.equal(big.big, true)
+  assert.equal(wheelName(big), 'Large Wheel')
+  assert.equal(a.attachWheel(motor.id, 1)!.big, undefined) // a plain wheel stays plain
+  assert.deepEqual(a.copy([motor.id])!.wheels.map((w) => w.big), [true, undefined])
 })

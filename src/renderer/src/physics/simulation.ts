@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
-import { CASTER, GEAR, LAYER, STUD, WHEEL, axisVector, gearMass, partCenter, partMass, wheelCenter } from '../parts/catalog'
+import { CASTER, GEAR, LAYER, STUD, WHEEL, axisVector, gearMass, partCenter, partMass, wheelCenter, wheelRadius } from '../parts/catalog'
 import { gearRadius, isBattery, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
@@ -10,10 +10,11 @@ await RAPIER.init()
  * The tire as a 128-sided solid, standing on y like Rapier's cylinders. Rapier's own cylinder touches a flat floor slightly
  * off-center, which keeps nudging a wheel round: a motor balanced on two wheels would roll away by itself.
  */
-const TIRE = new Float32Array(Array.from({ length: 128 }, (_, i) => {
+const tire = (radius: number) => new Float32Array(Array.from({ length: 128 }, (_, i) => {
   const a = (i / 128) * Math.PI * 2
-  return [-1, 1].flatMap((y) => [Math.cos(a) * WHEEL.radius, (y * WHEEL.width) / 2, Math.sin(a) * WHEEL.radius])
+  return [-1, 1].flatMap((y) => [Math.cos(a) * radius, (y * WHEEL.width) / 2, Math.sin(a) * radius])
 }).flat())
+const TIRE = tire(WHEEL.radius), BIG_TIRE = tire(WHEEL.bigRadius)
 
 /** A mesh that follows a body. offset is the mesh's spot in the body's frame; home is where it was built. */
 interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3; home: THREE.Vector3 }
@@ -40,7 +41,7 @@ export class Simulation {
     const casterBall = (p: Part) => partCenter(p).add(new THREE.Vector3(0, -LAYER / 2 - CASTER.drop + CASTER.radius, 0))
     const lowest = Math.min(
       0,
-      ...assembly.wheels.filter((w) => !w.teeth).map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - WHEEL.radius), // gears never touch the floor
+      ...assembly.wheels.filter((w) => !w.teeth).map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - wheelRadius(w.big)), // gears never touch the floor
       ...assembly.parts.filter((p) => p.type === 'caster').map((p) => casterBall(p).y - CASTER.radius)
     )
     const lift = 0.001 - lowest
@@ -86,7 +87,7 @@ export class Simulation {
           // A gear only turns: it touches nothing (collision groups 0), so even a big one can't drag on the floor or snag a
           // neighbor. Its teeth are faked: the gear ratio sets its speed (see Assembly.driveOf).
           ? RAPIER.ColliderDesc.cylinder(GEAR.width / 2, gearRadius(w.teeth) * STUD).setRotation(q).setMass(gearMass(w.teeth)).setCollisionGroups(0)
-          : RAPIER.ColliderDesc.convexHull(TIRE)!
+          : RAPIER.ColliderDesc.convexHull(w.big ? BIG_TIRE : TIRE)!
             .setRotation(q)
             .setDensity(PHYSICS.partDensity)
             .setFriction(PHYSICS.wheelFriction)

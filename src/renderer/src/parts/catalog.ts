@@ -41,7 +41,9 @@ export function partMass(type: PartType, b: Pick<Box, 'w' | 'h' | 'd'>): number 
 }
 
 /** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
-export const WHEEL = { radius: 0.045, width: 0.025, gap: 0.003 }
+export const WHEEL = { radius: 0.045, width: 0.025, gap: 0.003, bigRadius: 0.07 }
+/** A wheel's radius: the Large Wheel is tall enough to lift its axle above a 24T gear's teeth, so it can be geared down. */
+export const wheelRadius = (big?: boolean) => (big ? WHEEL.bigRadius : WHEEL.radius)
 
 /**
  * Ball caster: a steel ball poking down through the plate it sits on. drop is how far the ball's bottom reaches
@@ -307,6 +309,10 @@ function hubGeometry(): THREE.BufferGeometry {
 
 const tireGeo = tireGeometry()
 const hubGeo = hubGeometry()
+// The Large Wheel is the same wheel stretched out (not wider), so it sits on a shaft end exactly like the small one.
+const k = WHEEL.bigRadius / WHEEL.radius
+const bigTireGeo = tireGeo.clone().scale(k, 1, k)
+const bigHubGeo = hubGeo.clone().scale(k, 1, k)
 const hubMat = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.4, side: THREE.DoubleSide })
 const gearMat = new THREE.MeshStandardMaterial({ color: 0xa9b3be, roughness: 0.45 }) // light gray plastic
 const bossMat = new THREE.MeshStandardMaterial({ color: 0x5b6470, roughness: 0.5 })
@@ -355,11 +361,11 @@ export function makeGearMesh(teeth: Teeth, axis: 'x' | 'z', ghost?: THREE.Materi
 }
 
 /** Wheel: tire and hub, as children of an empty group so physics can rotate the group freely. Pass a material to draw a ghost. */
-export function makeWheelMesh(axis: 'x' | 'z', ghost?: THREE.Material, color?: number): THREE.Group {
+export function makeWheelMesh(axis: 'x' | 'z', ghost?: THREE.Material, color?: number, big = false): THREE.Group {
   const group = new THREE.Group()
   const hub = color === undefined ? hubMat : own(hubMat)
   if (color !== undefined) hub.color.setHex(color)
-  group.add(new THREE.Mesh(tireGeo, ghost ?? rubber), new THREE.Mesh(hubGeo, ghost ?? hub))
+  group.add(new THREE.Mesh(big ? bigTireGeo : tireGeo, ghost ?? rubber), new THREE.Mesh(big ? bigHubGeo : hubGeo, ghost ?? hub))
   group.children.forEach((c) => orient(c, axis))
   return group
 }

@@ -27,6 +27,13 @@ export function createEditActions(tool: BuildTool, assembly: Assembly, history: 
       history.batch(() => { for (const id of ids) if (exists(id)) tool.deletePart(id) })
       tool.select([])
     },
+    /** The trash button: deletes the whole build, after asking. */
+    async clearAll(): Promise<void> {
+      const ids = [...assembly.parts, ...assembly.wheels].map((p) => p.id)
+      if (!ids.length || !(await confirmDelete(assembly, ids, true))) return
+      history.batch(() => { for (const id of ids) if (exists(id)) tool.deletePart(id) })
+      tool.select([])
+    },
     hide(): void { for (const id of tool.selected) tool.setHidden(id, true); tool.select([]) },
   }
   return actions

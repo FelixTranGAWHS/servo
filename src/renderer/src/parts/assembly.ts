@@ -57,7 +57,8 @@ export const GEAR_TEETH: Teeth[] = [8, 24, 40]
  * A wheel, or a gear (teeth set), on one end of a motor's or axle's shaft. side is +1 or -1 along the shaft axis.
  * color: a wheel's hub color or a gear's color, if recolored (a wheel's tire stays black).
  */
-export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; color?: number }
+/** A wheel or (with teeth) a gear on a shaft end. big: the Large Wheel. */
+export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }
 
 /** One plate layer is 0.4 of a stud (as in LEGO): the grid's height unit, measured in sideways units. */
 export const LAYER_PER_STUD = 0.4
@@ -89,7 +90,7 @@ function diskHits(d: Disk, b: Box): boolean {
 /** How the turning passes from a motor to a shaft: the shaft's speed = ratio × the motor's (negative: the other way). */
 export interface Drive { motor: Part; ratio: number }
 /** "Wheel" or "Gear 24T". */
-export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : 'Wheel')
+export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : 'Wheel')
 /** A gear ratio in plain words: "3× slower, 3× stronger · turns the other way". */
 export function ratioWords(ratio: number): string {
   const r = Math.abs(ratio), n = (v: number) => `${Math.round(v * 10) / 10}×`
@@ -116,7 +117,7 @@ function shaftsMeet(a: Box, b: Box): boolean {
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
-export interface Clip { parts: { type: PartType; box: Box; rot?: number; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; color?: number }[] }
+export interface Clip { parts: { type: PartType; box: Box; rot?: number; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -140,7 +141,7 @@ export class Assembly {
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
       parts: parts.map((p) => ({ type: p.type, rot: p.rot, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
-      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, color: w.color })),
+      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, color: w.color })),
     }
   }
 
@@ -162,7 +163,7 @@ export class Assembly {
       placed.push(part)
     }
     const wheels = clip.wheels.map((w) => {
-      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth)!
+      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big)!
       if (w.color !== undefined) wheel.color = w.color
       return wheel.id
     })
@@ -397,10 +398,11 @@ export class Assembly {
   }
 
   /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
-  attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth): Wheel | null {
+  attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): Wheel | null {
     if (!this.canAttachWheel(motorId, side, teeth)) return null
     const wheel: Wheel = { id: this.nextId++, motorId, side }
     if (teeth) wheel.teeth = teeth
+    else if (big) wheel.big = true
     this.wheels.push(wheel)
     this.mates.push({ kind: 'concentric', a: wheel.id, b: motorId })
     return wheel

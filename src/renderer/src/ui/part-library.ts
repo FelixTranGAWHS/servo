@@ -1,14 +1,15 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { PartType } from '../parts/assembly'
-import { CATALOG, makePartMesh, makeWheelMesh } from '../parts/catalog'
-import type { Tool } from './build-tool'
+import { CATALOG, makeGearMesh, makePartMesh, makeWheelMesh } from '../parts/catalog'
+import { teethOf, type GearTool, type Tool } from './build-tool'
 
 /**
  * What the parts sidebar offers, in groups. Descriptions say what each part is for, in a few words.
  * A part that comes in sizes lists them: the card picks the first, and the little size buttons pick the others.
  */
-const GROUPS: { title: string; items: { tool: PartType | 'wheel'; name: string; desc: string; sizes?: PartType[] }[] }[] = [
+type Item = PartType | 'wheel' | GearTool
+const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; sizes?: Item[] }[] }[] = [
   { title: 'Structure', items: [
     { tool: 'plate', name: 'Plate', desc: 'a base to build on', sizes: ['plate', 'plate2x4', 'plate2x8', 'plate6x8'] },
     { tool: 'brick1x4', name: 'Brick', desc: 'risers, spacers, walls', sizes: ['brick1x4', 'brick1x2', 'brick2x2', 'brick2x4'] },
@@ -17,6 +18,7 @@ const GROUPS: { title: string; items: { tool: PartType | 'wheel'; name: string; 
   { title: 'Motion', items: [
     { tool: 'motor', name: 'Motor', desc: 'spins a wheel' },
     { tool: 'wheel', name: 'Wheel', desc: 'snaps on a shaft' },
+    { tool: 'gear24', name: 'Gear', desc: 'turns another shaft: slower and stronger, or faster', sizes: ['gear8', 'gear24', 'gear40'] },
     { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },
     { tool: 'caster', name: 'Caster', desc: 'lets robots turn' },
   ] },
@@ -49,7 +51,7 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
       // A div, not a button: it holds the size buttons, and a button can't hold buttons.
       const card = Object.assign(document.createElement('div'), { className: 'part-card', role: 'button', tabIndex: 0 })
       card.dataset.part = item.tool
-      card.title = item.tool === 'wheel' ? 'Wheel: hover a motor or axle shaft, then click' : `${CATALOG[item.tool].name}: click to pick, then click in the scene`
+      card.title = item.tool === 'wheel' || teethOf(item.tool) ? `${item.name}: point at the end of a motor or axle shaft, then click` : `${CATALOG[item.tool as PartType].name}: click to pick, then click in the scene`
       card.append(
         Object.assign(document.createElement('img'), { src: pictures.get(item.tool)!, alt: '' }),
         Object.assign(document.createElement('span'), { className: 'name', textContent: item.name }),
@@ -58,8 +60,9 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
       if (item.sizes) {
         const sizes = Object.assign(document.createElement('span'), { className: 'sizes' })
         for (const size of item.sizes) {
-          const { w, d, size: label } = CATALOG[size]
-          const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: label ?? `${w}×${d}`, title: CATALOG[size].name })
+          const teeth = teethOf(size)
+          const { w, d, size: label, name } = teeth ? { w: 0, d: 0, size: `${teeth}T`, name: `${{ 8: 'Small', 24: 'Medium', 40: 'Large' }[teeth]} gear: ${teeth} teeth` } : CATALOG[size as PartType]
+          const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: label ?? `${w}×${d}`, title: name })
           pill.dataset.part = size
           pill.addEventListener('click', (e) => { e.stopPropagation(); onPick(size) })
           sizes.append(pill)
@@ -74,7 +77,7 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
 }
 
 /** Renders each part once, with the same studio lighting as the scene, into a small PNG. */
-function renderThumbnails(tools: (PartType | 'wheel')[]): Map<string, string> {
+function renderThumbnails(tools: Item[]): Map<string, string> {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
   renderer.setPixelRatio(2)
   renderer.setSize(128, 104)
@@ -86,9 +89,10 @@ function renderThumbnails(tools: (PartType | 'wheel')[]): Map<string, string> {
   const camera = new THREE.PerspectiveCamera(30, 128 / 104, 0.001, 10)
   const out = new Map<string, string>()
   for (const tool of tools) {
-    const object = tool === 'wheel'
-      ? makeWheelMesh('x')
-      : makePartMesh(tool, { x: 0, y: 0, z: 0, w: CATALOG[tool].w, h: CATALOG[tool].h, d: CATALOG[tool].d })
+    const teeth = teethOf(tool)
+    const object = tool === 'wheel' ? makeWheelMesh('x')
+      : teeth ? makeGearMesh(teeth, 'x')
+      : makePartMesh(tool as PartType, { x: 0, y: 0, z: 0, w: CATALOG[tool as PartType].w, h: CATALOG[tool as PartType].h, d: CATALOG[tool as PartType].d })
     // Center the part and back the camera off until it fits.
     const box = new THREE.Box3().setFromObject(object)
     object.position.sub(box.getCenter(new THREE.Vector3()))

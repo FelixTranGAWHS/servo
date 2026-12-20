@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Assembly } from './assembly.ts'
+import { Assembly, ratioWords } from './assembly.ts'
 
 const plateAt = (x: number, z: number) => ({ x, y: 0, z, w: 4, h: 1, d: 6 })
 
@@ -270,4 +270,32 @@ test('copy and paste keep picked colors, on parts and wheel hubs', () => {
   const ids = a.paste(a.copy([plate.id, motor.id])!, 10, 0, 0)!
   assert.equal(a.parts.find((p) => p.id === ids[0])!.color, 0xff5a5f)
   assert.equal(a.wheels.find((w) => ids.includes(w.id))!.color, 0x2fbf71)
+})
+
+test('gears mesh at the right spacing and pass the turning on: slower and the other way, through a whole gear train', () => {
+  const a = new Assembly()
+  a.place('plate', { x: 0, y: 0, z: 0, w: 4, h: 1, d: 10 })
+  const motor = a.place('motor', { x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 })! // shafts along x, side by side 2 studs apart
+  const axle = a.place('axle', { x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 })!
+  const small = a.attachWheel(motor.id, 1, 8)!
+  const big = a.attachWheel(axle.id, 1, 24)! // 8T + 24T radii = 0.5 + 1.5 = 2 studs: they mesh
+  assert.deepEqual(a.meshingWith(small).map((g) => g.id), [big.id])
+  assert.deepEqual(a.driveOf(axle.id), { motor, ratio: -1 / 3 }) // a third the speed, turning the other way
+  assert.equal(ratioWords(-1 / 3), '3× slower, 3× stronger · turns the other way')
+  assert.equal(ratioWords(5 / 3), '1.7× faster, 1.7× weaker')
+  const wheel = a.attachWheel(axle.id, -1)!
+  assert.deepEqual(a.wheelsTurnedBy(motor.id).map((w) => w.id), [wheel.id]) // gears aren't wheels
+  assert.equal(a.parentOf(axle.id), motor.id)
+
+  // A second stage: another 24T on a shaft 3 studs further (24T + 24T = 3 studs) turns at the same speed, and back the right way.
+  const axle2 = a.place('axle', { x: 1, y: 1, z: 5, w: 1, h: 2, d: 2 })!
+  a.attachWheel(axle2.id, 1, 24)
+  assert.deepEqual(a.driveOf(axle2.id), { motor, ratio: 1 / 3 })
+
+  // Not meshing: the wrong end (other side), or the wrong spacing.
+  const loose = a.place('axle', { x: 1, y: 1, z: 7, w: 1, h: 2, d: 2 })!
+  a.attachWheel(loose.id, -1, 8)
+  assert.equal(a.driveOf(loose.id), null)
+  const copy = a.copy([axle.id])!
+  assert.equal(copy.wheels.find((w) => w.teeth)?.teeth, 24) // copies keep their gears
 })

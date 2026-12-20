@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
-import { CASTER, LAYER, STUD, WHEEL, axisVector, partCenter, partMass, wheelCenter } from '../parts/catalog'
-import { isBattery, shaftAxis, type Assembly, type Part } from '../parts/assembly'
+import { CASTER, GEAR, LAYER, STUD, WHEEL, axisVector, gearMass, partCenter, partMass, wheelCenter } from '../parts/catalog'
+import { gearRadius, isBattery, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -22,8 +22,11 @@ interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vec
 export class Simulation {
   private world = new RAPIER.World({ x: 0, y: PHYSICS.gravity, z: 0 })
   private links: Link[] = []
-  /** Every driven wheel's hinge, with the bodies on both sides of it (to measure how fast it turns). */
-  private motors: { joint: RAPIER.RevoluteImpulseJoint; motor: Part; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3 }[] = []
+  /**
+   * Every driven wheel's (or gear's) hinge, with the bodies on both sides of it (to measure how fast it turns), and its gear
+   * ratio: it turns at ratio × the motor's speed, with the motor's torque ÷ ratio (1 straight on the motor or a coupled axle).
+   */
+  private motors: { joint: RAPIER.RevoluteImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3 }[] = []
   private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
@@ -37,7 +40,7 @@ export class Simulation {
     const casterBall = (p: Part) => partCenter(p).add(new THREE.Vector3(0, -LAYER / 2 - CASTER.drop + CASTER.radius, 0))
     const lowest = Math.min(
       0,
-      ...assembly.wheels.map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - WHEEL.radius),
+      ...assembly.wheels.filter((w) => !w.teeth).map((w) => wheelCenter(partOf(assembly, w.motorId), w.side).y - WHEEL.radius), // gears never touch the floor
       ...assembly.parts.filter((p) => p.type === 'caster').map((p) => casterBall(p).y - CASTER.radius)
     )
     const lift = 0.001 - lowest
@@ -71,19 +74,23 @@ export class Simulation {
       }
     }
 
-    // Each wheel is its own body on a hinge (revolute joint) along its motor's or axle's shaft.
+    // Each wheel (and gear) is its own body on a hinge (revolute joint) along its motor's or axle's shaft.
     for (const w of assembly.wheels) {
       const motor = partOf(assembly, w.motorId)
-      const c = wheelCenter(motor, w.side)
+      const c = wheelCenter(motor, w.side, w.teeth)
       const axis = axisVector(shaftAxis(motor))
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x, c.y + lift, c.z).setCanSleep(false))
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis) // Rapier cylinders stand on y
       this.world.createCollider(
-        RAPIER.ColliderDesc.convexHull(TIRE)!
-          .setRotation(q)
-          .setDensity(PHYSICS.partDensity)
-          .setFriction(PHYSICS.wheelFriction)
-          .setRestitution(PHYSICS.restitution),
+        w.teeth
+          // A gear only turns: it touches nothing (collision groups 0), so even a big one can't drag on the floor or snag a
+          // neighbor. Its teeth are faked: the gear ratio sets its speed (see Assembly.driveOf).
+          ? RAPIER.ColliderDesc.cylinder(GEAR.width / 2, gearRadius(w.teeth) * STUD).setRotation(q).setMass(gearMass(w.teeth)).setCollisionGroups(0)
+          : RAPIER.ColliderDesc.convexHull(TIRE)!
+            .setRotation(q)
+            .setDensity(PHYSICS.partDensity)
+            .setFriction(PHYSICS.wheelFriction)
+            .setRestitution(PHYSICS.restitution),
         body
       )
       // The chassis body's origin is the world origin (raised by lift), so the build-space point c is its local anchor.
@@ -92,10 +99,10 @@ export class Simulation {
       ) as RAPIER.RevoluteImpulseJoint
       joint.setContactsEnabled(false) // a wheel never collides with the robot it's mounted on
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
-      // A wheel on a motor is driven by it; so is a wheel on an axle coupled to a motor's shaft (see Assembly.driverOf).
+      // A wheel on a motor is driven by it; so is a wheel on a shaft a motor turns through a coupler or gears (Assembly.driveOf).
       // shortcut: each driven wheel gets the motor's full torque, so a motor driving 3 wheels is 3× too strong; split it when tuning to the real robot.
-      const driver = motor.type === 'motor' ? motor : assembly.driverOf(motor.id)
-      if (driver) this.motors.push({ joint, motor: driver, chassis: bodyOf.get(motor.id)!, wheel: body, axis })
+      const drive = assembly.driveOf(motor.id)
+      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(motor.id)!, wheel: body, axis })
       else {
         // Axle wheels spin freely, but a real bearing has a little friction: without it a bump rolls the robot forever.
         joint.setMotorMaxForce(PHYSICS.axleFriction)
@@ -111,18 +118,21 @@ export class Simulation {
    * Damping = stall / no-load speed gives a real DC motor's torque–speed line:
    * full torque when stalled, falling to zero at top speed. Both ends of that line scale with the voltage.
    * Positive power spins clockwise seen from the shaft's +x (or +z) end, which rolls away from the default camera.
+   * Through gears (ratio r) the line becomes: r × the speed, torque ÷ r. A small gear turning a big one (r = 1/3) is slower
+   * and stronger.
    */
   setMotorPowers(powerOf: (motor: Part) => number, voltsOf: (motor: Part) => number = () => ELECTRIC.motorRatedVolts): void {
-    for (const { joint, motor } of this.motors) {
+    for (const { joint, motor, ratio } of this.motors) {
       const power = Math.max(-1, Math.min(1, powerOf(motor)))
       const scale = voltsOf(motor) / ELECTRIC.motorRatedVolts
+      const r = Math.abs(ratio)
       if (power === 0 || scale <= 0) {
         // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction.
-        joint.setMotorMaxForce(PHYSICS.motorGearFriction)
+        joint.setMotorMaxForce(PHYSICS.motorGearFriction / r)
         joint.configureMotorVelocity(0, 1)
       } else {
-        joint.setMotorMaxForce(PHYSICS.motorStallTorque * scale)
-        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale, PHYSICS.motorStallTorque / PHYSICS.motorNoLoadSpeed)
+        joint.setMotorMaxForce((PHYSICS.motorStallTorque * scale) / r)
+        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale * ratio, PHYSICS.motorStallTorque / (PHYSICS.motorNoLoadSpeed * r * r))
       }
     }
   }
@@ -135,11 +145,11 @@ export class Simulation {
     const mine = this.motors.filter((m) => m.motor.id === motorId)
     if (!mine.length) return null
     let sum = 0
-    for (const { chassis, wheel, axis } of mine) {
+    for (const { chassis, wheel, axis, ratio } of mine) {
       const q = chassis.rotation()
       const a = axis.clone().applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w))
       const w = wheel.angvel(), c = chassis.angvel()
-      sum += Math.abs((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z)
+      sum += Math.abs((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z) / Math.abs(ratio) // back to the motor's own speed
     }
     return sum / mine.length
   }

@@ -50,8 +50,29 @@ export interface DriverTerminal { driver: Part; channel: Channel; out: 1 | 2 }
 export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6], [12, 13], [19, 26], [20, 21], [16, 27]]
   .map(([forward, backward]) => ({ forward, backward }))
 export interface Mate { kind: 'fixed' | 'concentric'; a: number; b: number }
-/** A wheel on one end of a motor's or axle's shaft. side is +1 or -1 along the shaft axis. */
-export interface Wheel { id: number; motorId: number; side: 1 | -1; /** the hub's color, if recolored (the tire stays black) */ color?: number }
+/** Gear sizes, by number of teeth: small, medium and large. */
+export type Teeth = 8 | 24 | 40
+export const GEAR_TEETH: Teeth[] = [8, 24, 40]
+/**
+ * A wheel, or a gear (teeth set), on one end of a motor's or axle's shaft. side is +1 or -1 along the shaft axis.
+ * color: a wheel's hub color or a gear's color, if recolored (a wheel's tire stays black).
+ */
+export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; color?: number }
+
+/** One plate layer is 0.4 of a stud (as in LEGO): the grid's height unit, measured in sideways units. */
+export const LAYER_PER_STUD = 0.4
+/** A gear's pitch radius in studs. 16 teeth per stud of radius, so an 8- and a 24-tooth gear mesh 2 studs apart. */
+export const gearRadius = (teeth: Teeth) => teeth / 16
+/** How the turning passes from a motor to a shaft: the shaft's speed = ratio × the motor's (negative: the other way). */
+export interface Drive { motor: Part; ratio: number }
+/** "Wheel" or "Gear 24T". */
+export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : 'Wheel')
+/** A gear ratio in plain words: "3× slower, 3× stronger · turns the other way". */
+export function ratioWords(ratio: number): string {
+  const r = Math.abs(ratio), n = (v: number) => `${Math.round(v * 10) / 10}×`
+  const speed = Math.abs(r - 1) < 1e-9 ? 'same speed' : r < 1 ? `${n(1 / r)} slower, ${n(1 / r)} stronger` : `${n(r)} faster, ${n(r)} weaker`
+  return ratio < 0 ? `${speed} · turns the other way` : speed
+}
 
 /** A motor's (or axle's) shaft runs across its short horizontal side, so rotating the motor turns the shaft too. */
 export const shaftAxis = (b: Box): 'x' | 'z' => (b.w <= b.d ? 'x' : 'z')
@@ -72,7 +93,7 @@ function shaftsMeet(a: Box, b: Box): boolean {
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
-export interface Clip { parts: { type: PartType; box: Box; rot?: number; color?: number }[]; wheels: { part: number; side: 1 | -1; color?: number }[] }
+export interface Clip { parts: { type: PartType; box: Box; rot?: number; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; color?: number }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -96,7 +117,7 @@ export class Assembly {
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
       parts: parts.map((p) => ({ type: p.type, rot: p.rot, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
-      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, color: w.color })),
+      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, color: w.color })),
     }
   }
 
@@ -118,7 +139,7 @@ export class Assembly {
       placed.push(part)
     }
     const wheels = clip.wheels.map((w) => {
-      const wheel = this.attachWheel(placed[w.part].id, w.side)!
+      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth)!
       if (w.color !== undefined) wheel.color = w.color
       return wheel.id
     })
@@ -145,21 +166,28 @@ export class Assembly {
     return this.supportsOf(part)[0]?.id ?? null // support is always lower down, so this never loops
   }
 
+  /** The motor that turns this axle (straight, or through gears), or null if it spins freely. */
+  driverOf(axleId: number): Part | null { return this.parts.some((p) => p.id === axleId && p.type === 'axle') ? this.driveOf(axleId)?.motor ?? null : null }
+
   /**
-   * The motor that turns this axle, or null if it spins freely. An axle is driven when its rod lines up end-to-end with a
-   * motor's shaft (same direction, same height and line, boxes touching), like a shaft coupler; a line of axles passes it on.
+   * How a motor turns this motor's or axle's shaft, or null if no motor does. A motor turns its own shaft (ratio 1). It also turns
+   * an axle whose rod lines up end-to-end with its shaft, like a shaft coupler (ratio 1), and the shaft of a gear meshing with a
+   * gear on its shaft: speed × (its teeth ÷ the other's teeth), the other way round. Chains of these pass it on.
    */
-  driverOf(axleId: number): Part | null {
-    const seen = new Set<number>([axleId])
-    let frontier = this.parts.filter((p) => p.id === axleId && p.type === 'axle')
+  driveOf(shaftId: number): Drive | null {
+    const start = this.parts.find((p) => p.id === shaftId && (p.type === 'motor' || p.type === 'axle'))
+    if (!start) return null
+    // Walk out from this shaft. k: how fast this shaft turns for each turn of the one reached (so the motor's k is the ratio).
+    const k = new Map<number, number>([[start.id, 1]])
+    let frontier = [start]
     while (frontier.length) {
       const next: Part[] = []
       for (const a of frontier) {
-        for (const b of this.parts) {
-          if (seen.has(b.id) || (b.type !== 'motor' && b.type !== 'axle') || !shaftsMeet(a, b)) continue
-          if (b.type === 'motor') return b
-          seen.add(b.id)
-          next.push(b)
+        if (a.type === 'motor') return { motor: a, ratio: k.get(a.id)! }
+        const reach = (b: Part, factor: number) => { if (!k.has(b.id)) { k.set(b.id, k.get(a.id)! * factor); next.push(b) } }
+        for (const b of this.parts) if ((b.type === 'motor' || b.type === 'axle') && shaftsMeet(a, b)) reach(b, 1)
+        for (const g of this.wheels.filter((w) => w.motorId === a.id && w.teeth)) {
+          for (const h of this.meshingWith(g)) reach(this.parts.find((p) => p.id === h.motorId)!, -h.teeth! / g.teeth!)
         }
       }
       frontier = next
@@ -167,9 +195,28 @@ export class Assembly {
     return null
   }
 
-  /** Wheels a motor turns: on its own shaft, or on axles coupled to it. */
+  /**
+   * Gears this gear's teeth mesh with: on a parallel shaft, facing the same way from the same end plane, with the shafts
+   * exactly the two gears' radii apart (sideways in studs, or up and down in layers, or both).
+   */
+  meshingWith(gear: Wheel): Wheel[] {
+    const shaft = this.parts.find((p) => p.id === gear.motorId), teeth = gear.teeth
+    if (!teeth || !shaft) return []
+    return this.wheels.filter((h) => {
+      const other = h.teeth && h.id !== gear.id && h.side === gear.side && this.parts.find((p) => p.id === h.motorId)
+      if (!other || other === shaft || shaftAxis(other) !== shaftAxis(shaft)) return false
+      const axis = shaftAxis(shaft)
+      const end = (b: Box) => (axis === 'x' ? (gear.side > 0 ? b.x + b.w : b.x) : (gear.side > 0 ? b.z + b.d : b.z))
+      if (end(other) !== end(shaft)) return false
+      const across = axis === 'x' ? (other.z + other.d / 2) - (shaft.z + shaft.d / 2) : (other.x + other.w / 2) - (shaft.x + shaft.w / 2)
+      const up = ((other.y + other.h / 2) - (shaft.y + shaft.h / 2)) * LAYER_PER_STUD
+      return Math.abs(Math.hypot(across, up) - gearRadius(teeth) - gearRadius(h.teeth!)) < 1e-6
+    })
+  }
+
+  /** Wheels (not gears) a motor turns: on its own shaft, or on shafts it turns through couplers and gears. */
   wheelsTurnedBy(motorId: number): Wheel[] {
-    return this.wheels.filter((w) => w.motorId === motorId || this.driverOf(w.motorId)?.id === motorId)
+    return this.wheels.filter((w) => !w.teeth && this.driveOf(w.motorId)?.motor.id === motorId)
   }
 
   /** Everything deleting these would remove (see remove), without changing the build. */
@@ -313,10 +360,11 @@ export class Assembly {
     return (motor?.type === 'motor' || motor?.type === 'axle') && !this.wheels.some((w) => w.motorId === motorId && w.side === side)
   }
 
-  /** Adds a wheel and a concentric mate to its motor. Returns null if that shaft end is taken. */
-  attachWheel(motorId: number, side: 1 | -1): Wheel | null {
+  /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
+  attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth): Wheel | null {
     if (!this.canAttachWheel(motorId, side)) return null
     const wheel: Wheel = { id: this.nextId++, motorId, side }
+    if (teeth) wheel.teeth = teeth
     this.wheels.push(wheel)
     this.mates.push({ kind: 'concentric', a: wheel.id, b: motorId })
     return wheel

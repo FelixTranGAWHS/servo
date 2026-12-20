@@ -1,10 +1,17 @@
 import * as THREE from 'three'
-import { shaftAxis, type Assembly, type Box, type Clip, type Part, type PartType, type Wheel } from '../parts/assembly'
-import { CATALOG, LAYER, STUD, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, wheelCenter } from '../parts/catalog'
+import { shaftAxis, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
+import { CATALOG, LAYER, STUD, makeGearMesh, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, wheelCenter } from '../parts/catalog'
 import { GLOW, Glow } from './glow'
 import { castShadows } from './scene'
 
-export type Tool = PartType | 'wheel' | 'delete' | 'select' | 'paste'
+/** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth). */
+export type GearTool = `gear${Teeth}`
+export type Tool = PartType | 'wheel' | GearTool | 'delete' | 'select' | 'paste'
+/** The teeth of the gear a tool places, or undefined if it isn't a gear. */
+export const teethOf = (tool: Tool): Teeth | undefined => (tool.startsWith('gear') ? (Number(tool.slice(4)) as Teeth) : undefined)
+/** A wheel's or gear's mesh, on its shaft's axis. */
+const shaftMesh = (teeth: Teeth | undefined, axis: 'x' | 'z', ghost?: THREE.Material, color?: number) =>
+  teeth ? makeGearMesh(teeth, axis, ghost, color) : makeWheelMesh(axis, ghost, color)
 
 const okMat = new THREE.MeshStandardMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, depthWrite: false })
 const badMat = new THREE.MeshStandardMaterial({ color: 0xff5a5f, transparent: true, opacity: 0.5, depthWrite: false })
@@ -148,8 +155,8 @@ export class BuildTool {
     if (this.ghost instanceof THREE.Mesh) this.ghost.geometry.dispose()
     this.ghost = this.tool === 'delete' || this.tool === 'select' ? new THREE.Object3D()
       : this.tool === 'paste' ? this.clipGhost(this.pasteClip!)
-      : this.tool === 'wheel' ? makeWheelMesh('x', okMat)
-      : makePartMesh(this.tool, { x: 0, y: 0, z: 0, ...this.size(this.tool) }, okMat, this.turns)
+      : this.tool === 'wheel' || teethOf(this.tool) ? shaftMesh(teethOf(this.tool), 'x', okMat)
+      : makePartMesh(this.tool as PartType, { x: 0, y: 0, z: 0, ...this.size(this.tool as PartType) }, okMat, this.turns)
     this.ghost.visible = false
     this.scene.add(this.ghost)
     if (this.lastMove) this.aim(this.lastMove)
@@ -161,8 +168,8 @@ export class BuildTool {
     for (const c of clip.parts) group.add(makePartMesh(c.type, c.box, okMat, c.rot))
     for (const w of clip.wheels) {
       const motor = clip.parts[w.part].box
-      const wheel = makeWheelMesh(shaftAxis(motor), okMat)
-      wheel.position.copy(wheelCenter(motor, w.side))
+      const wheel = shaftMesh(w.teeth, shaftAxis(motor), okMat)
+      wheel.position.copy(wheelCenter(motor, w.side, w.teeth))
       group.add(wheel)
     }
     return group
@@ -201,8 +208,8 @@ export class BuildTool {
     const part = hit.object.userData.part as Part | undefined
     const n = hit.face!.normal // build-mode parts aren't rotated, so local normals are world normals
 
-    if (this.tool === 'wheel') {
-      // Snap onto the end of a motor or axle shaft: the face the shaft comes out of.
+    if (this.tool === 'wheel' || teethOf(this.tool)) {
+      // A wheel or gear snaps onto the end of a motor or axle shaft: the face the shaft comes out of.
       if (part?.type !== 'motor' && part?.type !== 'axle') return
       const axis = shaftAxis(part)
       const along = axis === 'x' ? n.x : n.z
@@ -210,7 +217,7 @@ export class BuildTool {
       const side = along > 0 ? 1 : -1
       this.wheelTarget = { motorId: part.id, side }
       this.ghost.children.forEach((c) => orient(c, axis))
-      this.showGhost(wheelCenter(part, side), this.assembly.canAttachWheel(part.id, side))
+      this.showGhost(wheelCenter(part, side, teethOf(this.tool)), this.assembly.canAttachWheel(part.id, side))
       return
     }
 
@@ -239,7 +246,7 @@ export class BuildTool {
       this.showGhost(new THREE.Vector3(x * STUD, (y ?? from) * LAYER, z * STUD), y !== null)
       return
     }
-    const { w, h, d } = this.size(this.tool)
+    const { w, h, d } = this.size(this.tool as PartType)
     const { x, z } = footprint(w, d)
     const y = this.assembly.restingY({ x, y: from, z, w, h, d }, from)
     this.target = { x, y: y ?? from, z, w, h, d }
@@ -266,7 +273,7 @@ export class BuildTool {
       if (ids) { this.reload(); this.select(ids) }
       if (this.lastMove) this.aim(this.lastMove)
     } else if (this.wheelTarget) {
-      this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side)
+      this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side, teethOf(this.tool))
     } else if (this.target) {
       this.addPart(this.tool as PartType, this.target, this.turns)
     }
@@ -287,14 +294,14 @@ export class BuildTool {
   }
   private wheelMesh(wheel: Wheel): THREE.Object3D {
     const motor = this.assembly.parts.find((p) => p.id === wheel.motorId)!
-    const mesh = makeWheelMesh(shaftAxis(motor), undefined, wheel.color)
-    mesh.position.copy(wheelCenter(motor, wheel.side))
+    const mesh = shaftMesh(wheel.teeth, shaftAxis(motor), undefined, wheel.color)
+    mesh.position.copy(wheelCenter(motor, wheel.side, wheel.teeth))
     return mesh
   }
 
-  /** Puts a wheel on one end of a motor's or axle's shaft, if that end is free. */
-  addWheel(motorId: number, side: 1 | -1): Wheel | null {
-    const wheel = this.assembly.attachWheel(motorId, side)
+  /** Puts a wheel (or a gear, given its teeth) on one end of a motor's or axle's shaft, if that end is free. */
+  addWheel(motorId: number, side: 1 | -1, teeth?: Teeth): Wheel | null {
+    const wheel = this.assembly.attachWheel(motorId, side, teeth)
     if (!wheel) return null
     this.add(wheel.id, this.wheelMesh(wheel))
     return wheel

@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { isBattery, shaftAxis, type Box, type PartType } from './assembly'
+import { LAYER_PER_STUD, gearRadius, isBattery, shaftAxis, type Box, type PartType, type Teeth } from './assembly'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 
 export const STUD = 0.04 // m between stud centers
-export const LAYER = STUD * 0.4 // m, one plate's thickness (same ratio as LEGO)
+export const LAYER = STUD * LAYER_PER_STUD // m, one plate's thickness (same ratio as LEGO)
 
 /**
  * Sizes in studs (w, d) and plate layers (h). Plates are 1 layer thin, bricks 3 layers tall (like LEGO), and bars are
@@ -57,11 +57,17 @@ export function partCenter(b: Box): THREE.Vector3 {
 
 export const axisVector = (axis: 'x' | 'z') => new THREE.Vector3(axis === 'x' ? 1 : 0, 0, axis === 'z' ? 1 : 0)
 
-/** Where a wheel's center sits on one end of a motor's or axle's shaft, in meters. */
-export function wheelCenter(motor: Box, side: 1 | -1): THREE.Vector3 {
+/** Gear thickness in meters, and the gap between a gear and its motor or axle. */
+export const GEAR = { width: 0.008, gap: 0.002 }
+/** A gear's mass in kg: about 0.3 g a tooth, like thin kit gears with holes in them. */
+export const gearMass = (teeth: Teeth) => teeth * 0.0003
+
+/** Where a wheel's (or a gear's, given its teeth) center sits on one end of a motor's or axle's shaft, in meters. */
+export function wheelCenter(motor: Box, side: 1 | -1, teeth?: Teeth): THREE.Vector3 {
   const axis = shaftAxis(motor)
   const half = ((axis === 'x' ? motor.w : motor.d) * STUD) / 2
-  return partCenter(motor).addScaledVector(axisVector(axis), side * (half + WHEEL.gap + WHEEL.width / 2))
+  const out = teeth ? GEAR.gap + GEAR.width / 2 : WHEEL.gap + WHEEL.width / 2
+  return partCenter(motor).addScaledVector(axisVector(axis), side * (half + out))
 }
 
 // ---- Looks only. Physics uses plain boxes and cylinders, so none of this changes how parts behave. ----
@@ -302,27 +308,73 @@ function hubGeometry(): THREE.BufferGeometry {
 const tireGeo = tireGeometry()
 const hubGeo = hubGeometry()
 const hubMat = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.4, side: THREE.DoubleSide })
+const gearMat = new THREE.MeshStandardMaterial({ color: 0xa9b3be, roughness: 0.45 }) // light gray plastic
+const bossMat = new THREE.MeshStandardMaterial({ color: 0x5b6470, roughness: 0.5 })
+hubMat.userData.shared = gearMat.userData.shared = true // used by every wheel or gear: clone before recoloring one
+/** A copy of a shared material that one wheel or gear can recolor on its own. */
+const own = (m: THREE.MeshStandardMaterial) => Object.assign(m.clone(), { userData: {} })
+
+/** A gear standing on y, like the wheel parts: a disk with teeth around its pitch circle, holes to lighten it, and a hub. */
+const gearGeos = new Map<Teeth, THREE.BufferGeometry>()
+function gearGeometry(teeth: Teeth): THREE.BufferGeometry {
+  let geo = gearGeos.get(teeth)
+  if (geo) return geo
+  const R = gearRadius(teeth) * STUD, depth = 0.0045, W = GEAR.width
+  const shape = new THREE.Shape()
+  // Each tooth: up the flank, across the tip, down the flank, along the root (a simple trapezoid profile).
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2, step = (Math.PI * 2) / teeth
+    const at = (r: number, t: number) => [Math.cos(a + t * step) * r, Math.sin(a + t * step) * r] as const
+    const pts = [at(R - depth / 2, 0), at(R + depth / 2, 0.18), at(R + depth / 2, 0.42), at(R - depth / 2, 0.6)]
+    pts.forEach(([x, y], k) => (i === 0 && k === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)))
+  }
+  shape.closePath()
+  shape.holes.push(new THREE.Path().absarc(0, 0, 0.003, 0, Math.PI * 2, true)) // the axle hole
+  // Bigger gears get lightening holes between the hub and the teeth, like kit gears.
+  if (teeth >= 24) {
+    const ring = (R - depth) * 0.55, hole = (R - depth) * (teeth === 40 ? 0.22 : 0.2), count = teeth === 40 ? 6 : 4
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2
+      shape.holes.push(new THREE.Path().absarc(Math.cos(a) * ring, Math.sin(a) * ring, hole, 0, Math.PI * 2, true))
+    }
+  }
+  geo = new THREE.ExtrudeGeometry(shape, { depth: W, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -W / 2).rotateX(Math.PI / 2)
+  gearGeos.set(teeth, geo)
+  return geo
+}
+const bossGeo = new THREE.CylinderGeometry(0.0055, 0.0055, GEAR.width * 1.5, 20)
+
+/** Gear: hub and toothed disk, as children of an empty group (like a wheel) so physics can turn the group. */
+export function makeGearMesh(teeth: Teeth, axis: 'x' | 'z', ghost?: THREE.Material, color?: number): THREE.Group {
+  const group = new THREE.Group()
+  const body = color === undefined ? gearMat : own(gearMat)
+  if (color !== undefined) body.color.setHex(color)
+  group.add(new THREE.Mesh(bossGeo, ghost ?? bossMat), new THREE.Mesh(gearGeometry(teeth), ghost ?? body))
+  group.children.forEach((c) => orient(c, axis))
+  return group
+}
 
 /** Wheel: tire and hub, as children of an empty group so physics can rotate the group freely. Pass a material to draw a ghost. */
 export function makeWheelMesh(axis: 'x' | 'z', ghost?: THREE.Material, color?: number): THREE.Group {
   const group = new THREE.Group()
-  const hub = color === undefined ? hubMat : hubMat.clone()
+  const hub = color === undefined ? hubMat : own(hubMat)
   if (color !== undefined) hub.color.setHex(color)
   group.add(new THREE.Mesh(tireGeo, ghost ?? rubber), new THREE.Mesh(hubGeo, ghost ?? hub))
   group.children.forEach((c) => orient(c, axis))
   return group
 }
 
-/** The usual color of a recolorable part, or of a wheel's hub. */
-export const defaultColor = (type: PartType | 'wheel') => (type === 'wheel' ? hubMat.color.getHex() : CATALOG[type].color)
+/** The usual color of a recolorable part, of a wheel's hub, or of a gear. */
+export const defaultColor = (type: PartType | 'wheel' | 'gear') =>
+  type === 'wheel' ? hubMat.color.getHex() : type === 'gear' ? gearMat.color.getHex() : CATALOG[type].color
 
 /**
- * Repaints a plate's or brick's mesh (its body and studs share one material), or a wheel's hub (the tire stays black),
+ * Repaints a plate's or brick's mesh (its body and studs share one material), a wheel's hub (the tire stays black) or a gear,
  * without rebuilding it: fast enough to follow the color picker live.
  */
 export function paintMesh(mesh: THREE.Object3D, wheel: boolean, color: number): void {
   const target = mesh.children[wheel ? 1 : 0] as THREE.Mesh | undefined
   if (!target) return
-  if (target.material === hubMat) target.material = hubMat.clone() // the shared hub color must not change every wheel
+  if ((target.material as THREE.Material).userData.shared) target.material = own(target.material as THREE.MeshStandardMaterial) // the shared color must not change every wheel
   ;(target.material as THREE.MeshStandardMaterial).color.setHex(color)
 }

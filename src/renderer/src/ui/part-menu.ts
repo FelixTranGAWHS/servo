@@ -1,5 +1,5 @@
-import { canRecolor, isBattery, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
-import { CATALOG, LAYER, STUD, WHEEL, defaultColor, partMass } from '../parts/catalog'
+import { canRecolor, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { CATALOG, GEAR, LAYER, STUD, WHEEL, defaultColor, gearMass, partMass } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 import { openVolts } from '../electricity/power'
@@ -52,7 +52,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
 
   /** Opens the color circle for these plates, bricks and wheels (a wheel's hub changes; its tire stays black). */
   function recolor(items: (Part | Wheel)[], x: number, y: number): void {
-    const usual = (item: Part | Wheel) => defaultColor('type' in item ? item.type : 'wheel')
+    const usual = (item: Part | Wheel) => defaultColor('type' in item ? item.type : item.teeth ? 'gear' : 'wheel')
     const before = items.map((item) => item.color)
     openColorPicker({
       x, y,
@@ -75,7 +75,16 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     if (!item) return
     shownId = id
     const rows: [string, string | HTMLElement][] = [['Name', title(assembly, id)]]
-    if ('motorId' in item) {
+    if ('motorId' in item && item.teeth) {
+      rows.push(['Teeth', String(item.teeth)])
+      rows.push(['Size', `⌀ ${mm(gearRadius(item.teeth) * STUD * 2)} × ${mm(GEAR.width)}`])
+      rows.push(['Mass', grams(gearMass(item.teeth))])
+      rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
+      const partners = assembly.meshingWith(item)
+      rows.push(['Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet: put a gear on a shaft beside it, so the two gears touch'])
+      const drive = assembly.driveOf(item.motorId)
+      if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}`])
+    } else if ('motorId' in item) {
       rows.push(['Size', `⌀ ${mm(WHEEL.radius * 2)} × ${mm(WHEEL.width)}`])
       rows.push(['Mass', grams(Math.PI * WHEEL.radius ** 2 * WHEEL.width * PHYSICS.partDensity)])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
@@ -199,7 +208,7 @@ const find = (a: Assembly, id: number | null): Part | Wheel | undefined =>
 /** "TT Motor #3", "Wheel #5": the number tells apart parts of the same kind. */
 function title(a: Assembly, id: number): string {
   const item = find(a, id)
-  return `${item && 'type' in item ? CATALOG[item.type].name : 'Wheel'} #${id}`
+  return `${item && 'type' in item ? CATALOG[item.type].name : item ? wheelName(item) : 'Wheel'} #${id}`
 }
 
 const mm = (m: number) => `${Math.round(m * 1000)} mm`

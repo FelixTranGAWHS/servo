@@ -28,7 +28,11 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
   marker.raycast = () => {}
   marker.visible = false
   scene.add(marker)
-  const hide = () => { glow.clear(); label.hidden = true; marker.visible = false }
+  // While a plug is in hand: every free place it can go, lit up in teal.
+  const spots = new THREE.Group()
+  const spotMat = new THREE.MeshBasicMaterial({ color: 0x2ee6c8, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  scene.add(spots)
+  const hide = () => { glow.clear(); label.hidden = true; marker.visible = false; spots.clear() }
 
   function aimAt(e: PointerEvent): void {
     const rect = dom.getBoundingClientRect()
@@ -84,6 +88,26 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     return info.detail
   }
   const plugUnder = () => cables.plugAt(ray)
+  /** Lights up every pin and OUT slot a held Pi-end plug could go in: ones with a signal for code, and no other wire. */
+  function showSpots(motor: Part, end: WireEnd): void {
+    for (const board of assembly.parts.filter((p) => p.type === 'pi' || p.type === 'driver')) {
+      const mesh = meshes.get(board.id)
+      if (!mesh?.visible) continue
+      mesh.updateWorldMatrix(true, true)
+      mesh.traverse((o) => {
+        const info = o.userData.port as PortInfo | undefined
+        if (!(o instanceof THREE.Mesh) || !info || !(info.pin || info.terminal)) return
+        const gpio = gpioAt({ info, board })
+        const on = gpio === null ? null : assembly.wireAt(gpio)
+        if (gpio === null || (on && !(on.motor === motor && on.end === end))) return
+        const spot = new THREE.Mesh(o.geometry, spotMat)
+        spot.matrixAutoUpdate = false
+        spot.matrix.copy(o.matrixWorld)
+        spot.raycast = () => {}
+        spots.add(spot)
+      })
+    }
+  }
   /** Is the mouse over this motor (any part of it)? */
   const overMotor = (motor: Part) => { const m = meshes.get(motor.id); return !!m && ray.intersectObject(m, true).some((h) => h.object instanceof THREE.Mesh) }
 
@@ -91,9 +115,11 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     const rect = dom.getBoundingClientRect()
     label.replaceChildren(Object.assign(document.createElement('b'), { textContent: title }),
       Object.assign(document.createElement('span'), { className: 'sub', textContent: sub }))
-    label.style.left = `${e.clientX - rect.left}px`
-    label.style.top = `${e.clientY - rect.top}px`
     label.hidden = false
+    // Beside the mouse, but pushed back inside the view near its edges (14 px is the label's offset from the mouse).
+    label.style.left = `${Math.max(0, Math.min(e.clientX - rect.left, rect.width - label.offsetWidth - 22))}px`
+    const y = e.clientY - rect.top
+    label.style.top = `${y + label.offsetHeight + 22 > rect.height ? y - label.offsetHeight - 28 : y}px`
   }
 
   const motorName = (motor: Part) => `${CATALOG.motor.name} #${motor.id}`
@@ -116,9 +142,10 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
       ray.ray.intersectPlane(carryPlane, cables.carry!.point) // the held plug follows the mouse
       if (holding.side === 'motor') {
         const over = overMotor(holding.motor)
-        if (over) glow.show(meshes.get(holding.motor.id)!, GLOW.hover)
+        glow.show(meshes.get(holding.motor.id)!, GLOW.hover) // the only place this end can go
         return showLabel(e, wireName(holding.motor, holding.end), over ? `Click to plug this end into ${motorName(holding.motor)}` : `Click ${motorName(holding.motor)} to plug this end back in · click empty space to let go`)
       }
+      showSpots(holding.motor, holding.end)
     } else {
       // A plug under the mouse wins over the pin below it: show exactly which end a click would unplug.
       const plug = plugUnder()

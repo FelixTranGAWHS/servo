@@ -62,7 +62,7 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     const gpio = gpioOf(pin), t = gpio === null ? null : assembly.terminalFor(gpio)
     if (t) return `Signal wire to ${CATALOG.driver.name} #${t.driver.id} (IN${(t.channel === 'A' ? 0 : 2) + t.out}, channel ${t.channel})`
     const powering = assembly.powerDriver()
-    if (pin === 2 && powering) return `5 V in from ${CATALOG.driver.name} #${powering.id}: the battery powers the Servo Pi through it`
+    if (pin === 2 && powering) return `Power comes in here from ${CATALOG.driver.name} #${powering.id}`
     const slot = [6, 9, 14, 20, 25, 30, 34, 39].indexOf(pin)
     const grounded = assembly.parts.find((p) => p.type === 'driver' && p.slot === slot && assembly.driverPins(p.id))
     if (slot >= 0 && grounded) return `Ground wire to ${CATALOG.driver.name} #${grounded.id}`
@@ -71,11 +71,11 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
   /** Label for a Motor Driver's terminal or signal pin, which depends on the pins the driver was given. */
   function driverDetail(info: PortInfo, board: Part): string {
     const pins = assembly.driverPins(board.id)
-    if (!pins) return assembly.hasPi() ? 'Spare driver: the Servo Pi has signals for 4 drivers' : 'Add a Servo Pi to wire this driver to'
+    if (!pins) return assembly.hasPi() ? 'Extra driver: the Servo Pi can only run 4' : 'Add a Servo Pi to wire this driver to'
     if (info.terminal) {
       const gpio = pins[info.terminal.channel][info.terminal.out === 1 ? 'forward' : 'backward']
       const on = assembly.wireAt(gpio)
-      return `${info.terminal.out === 1 ? 'Forward (red)' : 'Backward (black)'} motor wire · switched by GPIO ${gpio}${on ? ` · ${wireName(on.motor, on.end)}` : ''}`
+      return `The ${info.terminal.out === 1 ? 'red' : 'black'} motor wire goes here · run by GPIO ${gpio}${on ? ` · ${wireName(on.motor, on.end)}` : ''}`
     }
     if (info.signal !== undefined && info.signal < 4) {
       const gpio = [pins.A.forward, pins.A.backward, pins.B.forward, pins.B.backward][info.signal]
@@ -83,7 +83,7 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     }
     return info.detail
   }
-  const plugUnder = () => ray.intersectObjects(cables.plugs(), false)[0]?.object ?? null
+  const plugUnder = () => cables.plugAt(ray)
   /** Is the mouse over this motor (any part of it)? */
   const overMotor = (motor: Part) => { const m = meshes.get(motor.id); return !!m && ray.intersectObject(m, true).some((h) => h.object instanceof THREE.Mesh) }
 
@@ -133,7 +133,7 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     }
     const port = portUnder()
     if (!port) {
-      if (holding) showLabel(e, wireName(holding.motor, holding.end), 'Click a gold GPIO pin, or a Motor Driver\'s OUT terminal, to plug this end in · click empty space to let go')
+      if (holding) showLabel(e, wireName(holding.motor, holding.end), 'Click a gold pin or a Motor Driver\'s green OUT slot to plug it in · click empty space to let go')
       return
     }
     const { target, info, board } = port
@@ -148,8 +148,8 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     if (holding) {
       const gpio = gpioAt(port)
       if (gpio !== null) return showLabel(e, info.name, `Click to plug this end in here (GPIO ${gpio})`)
-      const why = info.pin && gpioOf(info.pin) !== null ? 'A Motor Driver\'s signal wire is on this pin: plug the motor into that driver\'s OUT terminals'
-        : 'Motor wires go on gold GPIO pins or a Motor Driver\'s OUT terminals: this one has no signal for your code to switch'
+      const why = info.pin && gpioOf(info.pin) !== null ? 'A Motor Driver uses this pin. Plug the motor into the driver instead'
+        : 'Motor wires can\'t go here. Use a gold pin or a Motor Driver\'s green OUT slot'
       return showLabel(e, info.name, why)
     }
     if (onDriver) return showLabel(e, info.name, driverDetail(info, board))

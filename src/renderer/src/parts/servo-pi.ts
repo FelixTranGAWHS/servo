@@ -48,10 +48,10 @@ const edgeMat = new THREE.LineBasicMaterial({ color: 0x1d232b, transparent: true
 function pinInfo(n: number): { info: PortInfo; mat: THREE.Material } {
   const kind = PINOUT[n]
   const name = `Pin ${n} · ${kind}`
-  if (kind === '5V') return { mat: M.pin5v, info: { pin: n, name, detail: '5 V power out: for motor drivers and bright LEDs' } }
+  if (kind === '5V') return { mat: M.pin5v, info: { pin: n, name, detail: 'Gives out 5 V of power, for motor drivers and bright lights' } }
   if (kind === '3V3') return { mat: M.pin3v3, info: { pin: n, name, detail: '3.3 V power out: for sensors' } }
-  if (kind === 'GND') return { mat: M.pinGnd, info: { pin: n, name, detail: 'Ground: where current returns to the board' } }
-  if (kind.startsWith('ID')) return { mat: M.pinId, info: { pin: n, name, detail: 'Reserved for add-on boards' } }
+  if (kind === 'GND') return { mat: M.pinGnd, info: { pin: n, name, detail: 'Ground: the way back for the power' } }
+  if (kind.startsWith('ID')) return { mat: M.pinId, info: { pin: n, name, detail: 'Saved for add-on boards: leave it empty' } }
   return { mat: M.gold, info: { pin: n, name, detail: 'Signal pin: your code turns it on and off' } }
 }
 
@@ -100,7 +100,7 @@ export function servoPiBoard(ghost?: THREE.Material): THREE.Group {
   // Processor, memory and wireless chip.
   const cpu = port({ name: 'Processor (CPU)', detail: 'Runs your program, millions of steps a second' })
   add(cpu, new THREE.BoxGeometry(0.015, 0.0014, 0.015), M.metal, -0.008, top + 0.0007, 0.001)
-  add(root, new THREE.BoxGeometry(0.011, 0.001, 0.014), M.black, 0.009, top + 0.0005, 0.001, { name: 'Memory (RAM)', detail: 'Holds your program and its variables while it runs' })
+  add(root, new THREE.BoxGeometry(0.011, 0.001, 0.014), M.black, 0.009, top + 0.0005, 0.001, { name: 'Memory (RAM)', detail: 'Remembers your program while it runs' })
   add(root, new THREE.BoxGeometry(0.010, 0.0012, 0.008), M.metal, -0.031, top + 0.0006, -0.012, { name: 'Wireless chip', detail: 'Wi-Fi and Bluetooth' })
 
   // Right end (+x): two USB 2 stacks, two blue USB 3 stacks, then the network jack, all sticking out past the edge.
@@ -116,7 +116,7 @@ export function servoPiBoard(ghost?: THREE.Material): THREE.Group {
 
   // Front edge (+z): power, two video ports, the camera connector and the audio jack.
   const frontZ = W / 2 - 0.0035
-  add(root, new THREE.BoxGeometry(0.009, 0.0032, 0.0075), M.metal, -L / 2 + 0.0112, top + 0.0016, frontZ, { name: 'Power in', detail: 'The battery plugs in here (5–12 V): the board makes its own 5 V from it', power: true })
+  add(root, new THREE.BoxGeometry(0.009, 0.0032, 0.0075), M.metal, -L / 2 + 0.0112, top + 0.0016, frontZ, { name: 'Power in', detail: 'The battery plugs in here', power: true })
   for (const [x, k] of [[-L / 2 + 0.026, 0], [-L / 2 + 0.0395, 1]] as const) {
     add(root, new THREE.BoxGeometry(0.0065, 0.003, 0.0075), M.metal, x, top + 0.0015, frontZ, { name: `Video out ${k} (micro HDMI)`, detail: 'Connect a monitor or TV' })
   }
@@ -127,7 +127,7 @@ export function servoPiBoard(ghost?: THREE.Material): THREE.Group {
 
   // Left end (−x): display connector and the memory card slot.
   add(root, new THREE.BoxGeometry(0.004, 0.0028, 0.0225), M.white, -L / 2 + 0.004, top + 0.0014, 0.002, { name: 'Display connector', detail: 'A ribbon cable from a touchscreen plugs in here' })
-  add(root, new THREE.BoxGeometry(0.006, 0.0014, 0.012), M.metal, -L / 2 - 0.001, STANDOFF - 0.0007, 0, { name: 'Memory card slot', detail: 'The microSD card holds the system and your files' })
+  add(root, new THREE.BoxGeometry(0.006, 0.0014, 0.012), M.metal, -L / 2 - 0.001, STANDOFF - 0.0007, 0, { name: 'Memory card slot', detail: 'The memory card keeps the board\'s files' })
 
   // Status lights.
   const leds = port({ name: 'Status lights', detail: 'Red: power is on. Green: the board is busy' })

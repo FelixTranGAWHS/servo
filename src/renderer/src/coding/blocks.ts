@@ -39,7 +39,7 @@ export function defineServoBlocks(motors: () => Part[]): void {
         this.setPreviousStatement(true)
         this.setNextStatement(true)
         this.setColour(45)
-        this.setTooltip('Spin a motor. 100% is twice as fast as 50%, but uses about 1.5–2 times the battery per meter.')
+        this.setTooltip('Spin a motor. More power is faster, but uses up the battery quicker.')
       },
     },
     servo_motor_stop: {
@@ -57,7 +57,7 @@ export function defineServoBlocks(motors: () => Part[]): void {
         this.setPreviousStatement(true)
         this.setNextStatement(true)
         this.setColour(120)
-        this.setTooltip('Pause the program. The motors keep doing what they were doing.')
+        this.setTooltip('Wait, then go on to the next block. Motors keep running while you wait.')
       },
     },
     servo_forever: {

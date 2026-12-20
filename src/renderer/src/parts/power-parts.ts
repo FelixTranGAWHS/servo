@@ -53,12 +53,12 @@ export function driverBoard(ghost?: THREE.Material): THREE.Group {
   const root = new THREE.Group()
   const add = maker(root, ghost)
   const top = STANDOFF + T
-  add(new THREE.BoxGeometry(BOARD, T, BOARD), M.pcb, 0, STANDOFF + T / 2, 0, { name: 'Motor Driver', detail: "Lets the Servo Pi's tiny signals switch the battery's big current to the motors" })
+  add(new THREE.BoxGeometry(BOARD, T, BOARD), M.pcb, 0, STANDOFF + T / 2, 0, { name: 'Motor Driver', detail: 'Lets the Servo Pi run motors, using power from the battery' })
   for (const x of [-1, 1]) for (const z of [-1, 1]) add(new THREE.CylinderGeometry(0.0022, 0.0022, STANDOFF, 10), M.brass, x * 0.028, STANDOFF / 2, z * 0.028, undefined, false)
 
   // Heatsink over the H-bridge chip: switching motor current makes heat.
   const sink = new THREE.Group()
-  sink.userData.port = { name: 'H-bridge chip and heatsink', detail: 'Four electronic switches per motor flip which way current flows: forward or backward. The fins carry the heat away' } satisfies PortInfo
+  sink.userData.port = { name: 'Motor chip and cooling fins', detail: 'Switches that send power to the motors, forward or backward. The fins keep it cool' } satisfies PortInfo
   root.add(sink)
   add(new THREE.BoxGeometry(0.022, 0.003, 0.018), M.heatsink, 0, top + 0.0015, 0.004, undefined, true, sink)
   for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(0.0012, 0.009, 0.018), M.heatsink, -0.0095 + i * 0.0038, top + 0.0075, 0.004, undefined, true, sink)
@@ -84,7 +84,7 @@ export function driverBoard(ghost?: THREE.Material): THREE.Group {
 
   // Battery power in (blue): the battery lead screws in here when the build has a Motor Driver.
   const power = add(new THREE.BoxGeometry(2 * TERMINAL.pitch + 0.0002, TERMINAL.h, TERMINAL.w), M.terminalBlue, 0.012, top + TERMINAL.h / 2, 0.0255, {
-    name: 'Battery in (+ / −)', detail: 'The battery plugs in here. The driver sends that power to the motors, and makes 5 V for the Servo Pi too', power: true,
+    name: 'Battery in (+ / −)', detail: 'The battery plugs in here. It powers the motors and the Servo Pi', power: true,
   })
   for (const dx of [-1, 1]) add(new THREE.CylinderGeometry(0.0016, 0.0016, 0.0006, 14), M.screw, dx * TERMINAL.pitch / 2, TERMINAL.h / 2 + 0.0003, 0, undefined, false, power)
   power.userData.plugAt = new THREE.Vector3(0, TERMINAL.h / 2 + 0.0008, 0)
@@ -92,7 +92,7 @@ export function driverBoard(ghost?: THREE.Material): THREE.Group {
 
   // Signal header: IN1–IN4 from the Servo Pi's GPIO pins (two per channel), then 5V and GND.
   const names = ['IN1', 'IN2', 'IN3', 'IN4', '5V', 'GND']
-  const details = ['Channel A forward signal', 'Channel A backward signal', 'Channel B forward signal', 'Channel B backward signal', '5 V out: powers the Servo Pi from the battery', 'Ground: shared with the Servo Pi, so the signals have a reference']
+  const details = ['Channel A forward signal', 'Channel A backward signal', 'Channel B forward signal', 'Channel B backward signal', 'Sends battery power to the Servo Pi', 'Ground: joins the Servo Pi so the signals work']
   add(new THREE.BoxGeometry(6 * PITCH, 0.0025, PITCH), M.black, -0.008, top + 0.00125, -0.027)
   const signals: THREE.Object3D[] = []
   const pinGeo = new THREE.BoxGeometry(0.0007, 0.0062, 0.0007), pinHit = new THREE.BoxGeometry(PITCH, 0.0075, PITCH)
@@ -105,7 +105,7 @@ export function driverBoard(ghost?: THREE.Material): THREE.Group {
   root.userData.signals = signals
 
   add(new THREE.BoxGeometry(0.0016, 0.0008, 0.001), M.led, 0.024, top + 0.0004, -0.026, { name: 'Power light', detail: 'On when the driver has battery power' }, false)
-  add(new THREE.BoxGeometry(0.006, 0.0012, 0.006), M.black, 0.012, top + 0.0006, -0.016, { name: 'Logic chip', detail: 'Reads the IN signals and tells the switches what to do' })
+  add(new THREE.BoxGeometry(0.006, 0.0012, 0.006), M.black, 0.012, top + 0.0006, -0.016, { name: 'Logic chip', detail: 'Reads the signals from the Servo Pi and works the switches' })
   if (!ghost) {
     const label = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.03 / 4), textMaterial('MOTOR DRIVER'))
     label.rotation.x = -Math.PI / 2
@@ -134,8 +134,8 @@ export function batteryPack(kind: '4aa' | '2s', ghost?: THREE.Material): THREE.G
   const W = count * gap + 0.002, H = 2 * r + 0.0015, D = len + 0.008
   const name = aa ? 'Battery Pack · 4 × AA' : 'Battery Pack · 2-cell Li-ion'
   const info: PortInfo = aa
-    ? { name, detail: '4 × 1.5 V cells in a row (series) = 6 V. Voltage drops as they run down' }
-    : { name, detail: '2 × 3.7 V cells in series = 7.4 V (8.4 V full). Rechargeable, and its voltage sags less' }
+    ? { name, detail: '4 batteries of 1.5 V in a row make 6 V. It gets weaker as it runs down' }
+    : { name, detail: '2 batteries of 3.7 V in a row make about 7.4 V. You can recharge it, and it stays strong longer' }
   // Holder: a floor and four walls, open on top so the cells show.
   const holder = new THREE.Group()
   holder.userData.port = info

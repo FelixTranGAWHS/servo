@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import type { Assembly, Part, WireEnd } from '../parts/assembly'
 import { CATALOG } from '../parts/catalog'
 import { physicalPin } from '../parts/servo-pi'
-import { ELECTRIC } from '../physics/config'
 
 /**
  * Safe-to-fail: a motor wired straight to a GPIO pin burns the pin out. The pin turns black and puffs smoke, and a
@@ -60,12 +59,11 @@ function explain(motor: Part, end: WireEnd, gpio: number): void {
   const dialog = document.createElement('dialog')
   dialog.className = 'confirm burnout'
   const p = (text: string, className = '') => Object.assign(document.createElement('p'), { textContent: text, className })
-  const ma = Math.round(ELECTRIC.gpioMaxAmps * 1000)
   dialog.append(
-    Object.assign(document.createElement('h3'), { textContent: `Pop! Pin ${physicalPin(gpio)} (GPIO ${gpio}) burnt out` }),
-    p(`${CATALOG.motor.name} #${motor.id}'s ${end === 'forward' ? 'red' : 'black'} wire is plugged straight into the Servo Pi. A GPIO pin can only give about ${ma} mA: plenty for an LED. This motor needs ${Math.round(ELECTRIC.motorNoLoadAmps * 1000)} mA just to spin, and up to ${ELECTRIC.motorStallAmps} A when it pushes hard. That's about ${Math.round(ELECTRIC.motorStallAmps / ELECTRIC.gpioMaxAmps)}× too much, so the pin overheated.`),
-    p('Fix: add a Motor Driver (Electronics). It takes the motor\'s power from the battery, and the Servo Pi only sends it tiny on/off signals. Put one on your robot and the motor wires move onto its terminals.'),
-    p('On a real board that pin (or the whole Pi) would be ruined for good. In Servo, press Stop and you get a fresh board.', 'hint'),
+    Object.assign(document.createElement('h3'), { textContent: `Pop! Pin ${physicalPin(gpio)} burnt out` }),
+    p(`${CATALOG.motor.name} #${motor.id}'s ${end === 'forward' ? 'red' : 'black'} wire is plugged right into the Servo Pi. A pin is too weak to run a motor, so it burnt out.`),
+    p('Fix: add a Motor Driver (in Electronics). The motor wires move onto it by themselves.'),
+    p('A real board would be broken for good. Here, press Stop to get a new one.', 'hint'),
   )
   const buttons = Object.assign(document.createElement('div'), { className: 'confirm-buttons' })
   const ok = Object.assign(document.createElement('button'), { className: 'primary', textContent: 'Got it' })

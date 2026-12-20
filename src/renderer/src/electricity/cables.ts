@@ -15,12 +15,16 @@ const GND_PINS = [6, 9, 14, 20, 25, 30, 34, 39] // one ground pin per driver
 const piPlugGeo = new THREE.BoxGeometry(0.0028, 0.0068, 0.0028) // a jumper-wire plug, standing up on its pin
 const motorPlugGeo = new THREE.BoxGeometry(0.0034, 0.0034, 0.0042) // the small connector at the motor's terminal
 const leadPlugGeo = new THREE.BoxGeometry(0.0045, 0.004, 0.0045)
+// Wires and plugs are a few millimeters thick: too small to click. Each gets a bigger invisible shape that catches the mouse.
+const HIT_RADIUS = 0.004
+const hitMat = new THREE.MeshBasicMaterial({ visible: false })
+const plugHitGeo = new THREE.BoxGeometry(0.008, 0.01, 0.008)
 
 /** Which end of a wire: the one at the Servo Pi pin (or driver terminal), or the one at the motor. */
 export type Side = 'pi' | 'motor'
 /** Clickable plugs carry this in userData.wire. */
 export interface PlugInfo { motorId: number; end: WireEnd; side: Side }
-interface Cable { tube: THREE.Mesh; plugs: Record<Side, THREE.Mesh>; key: string }
+interface Cable { tube: THREE.Mesh; hit: THREE.Mesh; plugs: Record<Side, THREE.Mesh>; key: string }
 /** A fixed wire: no clicking, just drawn. */
 interface Strand { tube: THREE.Mesh; plugs: THREE.Mesh[]; key: string }
 /** A plug the student picked up: it follows the mouse. */
@@ -43,9 +47,26 @@ export class Cables {
     scene.add(this.group)
   }
 
-  /** Both plugs of every motor wire, for clicking. Each has userData.wire: PlugInfo. */
-  plugs(): THREE.Object3D[] {
-    return [...this.cables.values()].flatMap((c) => [c.plugs.pi, c.plugs.motor]).filter((p) => p.visible)
+  /**
+   * The motor-wire plug a ray points at: aimed at a plug, that plug; aimed anywhere along a wire, its nearer end.
+   * Plugs have userData.wire: PlugInfo.
+   */
+  plugAt(ray: THREE.Raycaster): THREE.Object3D | null {
+    const visible = [...this.cables.values()].filter((c) => c.tube.visible)
+    const hits = ray.intersectObjects(visible.flatMap((c) => [c.plugs.pi, c.plugs.motor, c.hit]), true)
+    // Hit areas overlap where wires run side by side: take the plug or wire whose real middle is closest to the mouse.
+    let best: THREE.Object3D | null = null, bestDist = Infinity
+    for (const h of hits) {
+      const cable = visible.find((c) => c.hit === h.object)
+      const plug = cable ? null : h.object.userData.wire ? h.object : h.object.parent!
+      const points = cable ? (cable.hit.geometry as THREE.TubeGeometry).parameters.path.getPoints(20) : [plug!.position]
+      const dist = Math.min(...points.map((q) => ray.ray.distanceSqToPoint(q)))
+      if (dist >= bestDist) continue
+      bestDist = dist
+      const near = (p: THREE.Object3D) => p.position.distanceToSquared(h.point)
+      best = plug ?? (near(cable!.plugs.pi) < near(cable!.plugs.motor) ? cable!.plugs.pi : cable!.plugs.motor)
+    }
+    return best
   }
 
   /** Call every frame: re-routes wires whose ends moved, and lights up wires that carry current. */
@@ -61,8 +82,9 @@ export class Cables {
     }
     for (const [id, cable] of this.cables) {
       if (seen.has(id)) continue
-      this.group.remove(cable.tube, cable.plugs.pi, cable.plugs.motor)
+      this.group.remove(cable.tube, cable.hit, cable.plugs.pi, cable.plugs.motor)
       cable.tube.geometry.dispose()
+      cable.hit.geometry.dispose()
       this.cables.delete(id)
     }
     for (const [id, strand] of this.strands) {
@@ -100,12 +122,14 @@ export class Cables {
 
         const cable = this.cable(id, motor.id, end)
         const visible = motorMesh!.visible && piMesh.visible && socket.mesh.visible
-        cable.tube.visible = cable.plugs.pi.visible = cable.plugs.motor.visible = visible
+        cable.tube.visible = cable.hit.visible = cable.plugs.pi.visible = cable.plugs.motor.visible = visible
         const key = [...motorEnd.toArray(), ...piEnd.toArray()].map((v) => v.toFixed(4)).join()
         if (key !== cable.key) {
           cable.key = key
           cable.tube.geometry.dispose()
           cable.tube.geometry = new THREE.TubeGeometry(curve, 40, RADIUS, 6)
+          cable.hit.geometry.dispose()
+          cable.hit.geometry = new THREE.TubeGeometry(curve, 20, HIT_RADIUS, 5)
           cable.plugs.pi.position.copy(piEnd).add(new THREE.Vector3(0, 0.0034, 0))
           cable.plugs.motor.position.copy(motorEnd)
         }
@@ -185,12 +209,13 @@ export class Cables {
     const plug = (side: Side, geo: THREE.BufferGeometry) => {
       const m = new THREE.Mesh(geo, material)
       m.userData.wire = { motorId, end, side } satisfies PlugInfo
+      m.add(new THREE.Mesh(plugHitGeo, hitMat))
       return m
     }
-    cable = { tube: new THREE.Mesh(new THREE.BufferGeometry(), material), plugs: { pi: plug('pi', piPlugGeo), motor: plug('motor', motorPlugGeo) }, key: '' }
-    cable.tube.raycast = () => {} // only the plugs are clickable
+    cable = { tube: new THREE.Mesh(new THREE.BufferGeometry(), material), hit: new THREE.Mesh(new THREE.BufferGeometry(), hitMat), plugs: { pi: plug('pi', piPlugGeo), motor: plug('motor', motorPlugGeo) }, key: '' }
+    cable.tube.raycast = () => {} // the fatter invisible hit tube catches clicks instead
     this.cables.set(id, cable)
-    this.group.add(cable.tube, cable.plugs.pi, cable.plugs.motor)
+    this.group.add(cable.tube, cable.hit, cable.plugs.pi, cable.plugs.motor)
     return cable
   }
 

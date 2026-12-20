@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { shaftAxis, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
+import { Assembly as Trial, ratioWords, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
 import { CATALOG, LAYER, STUD, makeGearMesh, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, wheelCenter } from '../parts/catalog'
 import { GLOW, Glow } from './glow'
+import { showHoverLabel } from './hover-label'
 import { castShadows } from './scene'
 
 /** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth). */
@@ -217,7 +218,9 @@ export class BuildTool {
       const side = along > 0 ? 1 : -1
       this.wheelTarget = { motorId: part.id, side }
       this.ghost.children.forEach((c) => orient(c, axis))
-      this.showGhost(wheelCenter(part, side, teethOf(this.tool)), this.assembly.canAttachWheel(part.id, side))
+      this.showGhost(wheelCenter(part, side, teethOf(this.tool)), this.assembly.canAttachWheel(part.id, side, teethOf(this.tool)))
+      const teeth = teethOf(this.tool)
+      if (teeth) showHoverLabel(e, this.dom, `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth))
       return
     }
 
@@ -297,6 +300,24 @@ export class BuildTool {
     const mesh = shaftMesh(wheel.teeth, shaftAxis(motor), undefined, wheel.color)
     mesh.position.copy(wheelCenter(motor, wheel.side, wheel.teeth))
     return mesh
+  }
+
+  /** What a gear put here would do, in a line for the label on its ghost. */
+  private gearPreview(shaftId: number, side: 1 | -1, teeth: Teeth): string {
+    const name = (id: number) => { const p = this.assembly.parts.find((q) => q.id === id)!; return `${CATALOG[p.type].name} #${p.id}` }
+    if (!this.assembly.canAttachWheel(shaftId, side)) return 'This shaft end already has a wheel or gear on it'
+    const blocked = this.assembly.gearBlockedBy(shaftId, side, teeth)
+    if (blocked) return `It would cut into ${name(blocked.id)}. Raise the shaft on bricks, or move it to the edge`
+    // Try it on a copy of the build, to see what it meshes with and how that changes each shaft's speed.
+    const trial = new Trial()
+    trial.load(this.assembly.snapshot())
+    const gear = trial.attachWheel(shaftId, side, teeth)!
+    const partners = trial.meshingWith(gear)
+    if (!partners.length) return 'Not touching another gear. Gears mesh when shafts are 2 studs apart (8T + 24T), 3 (24T + 24T, 8T + 40T) or 4 (24T + 40T)'
+    const shafts = [shaftId, ...partners.map((g) => g.motorId)]
+    const turned = shafts.map((id) => ({ id, drive: trial.driveOf(id) })).filter((s) => s.drive && s.drive.ratio !== 1)
+    return `Meshes with ${partners.map((g) => `${wheelName(g)} #${g.id}`).join(', ')}`
+      + turned.map((s) => ` · ${name(s.id)} turns ${ratioWords(s.drive!.ratio)}`).join('')
   }
 
   /** Puts a wheel (or a gear, given its teeth) on one end of a motor's or axle's shaft, if that end is free. */

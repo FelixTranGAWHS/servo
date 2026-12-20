@@ -4,6 +4,7 @@ import { CATALOG } from '../parts/catalog'
 import { PINOUT, type PortInfo } from '../parts/servo-pi'
 import { pinTop, type Cables, type PlugInfo } from '../electricity/cables'
 import { GLOW, Glow } from './glow'
+import { showHoverLabel } from './hover-label'
 
 /**
  * The Servo Pi and its wires, up close (Select tool only):
@@ -111,16 +112,7 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
   /** Is the mouse over this motor (any part of it)? */
   const overMotor = (motor: Part) => { const m = meshes.get(motor.id); return !!m && ray.intersectObject(m, true).some((h) => h.object instanceof THREE.Mesh) }
 
-  function showLabel(e: PointerEvent, title: string, sub: string): void {
-    const rect = dom.getBoundingClientRect()
-    label.replaceChildren(Object.assign(document.createElement('b'), { textContent: title }),
-      Object.assign(document.createElement('span'), { className: 'sub', textContent: sub }))
-    label.hidden = false
-    // Beside the mouse, but pushed back inside the view near its edges (14 px is the label's offset from the mouse).
-    label.style.left = `${Math.max(0, Math.min(e.clientX - rect.left, rect.width - label.offsetWidth - 22))}px`
-    const y = e.clientY - rect.top
-    label.style.top = `${y + label.offsetHeight + 22 > rect.height ? y - label.offsetHeight - 28 : y}px`
-  }
+  const showLabel = (e: PointerEvent, title: string, sub: string) => showHoverLabel(e, dom, title, sub)
 
   const motorName = (motor: Part) => `${CATALOG.motor.name} #${motor.id}`
   const wireName = (motor: Part, end: WireEnd) => `${end === 'forward' ? 'Red' : 'Black'} wire · ${motorName(motor)}`

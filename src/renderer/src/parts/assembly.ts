@@ -63,6 +63,29 @@ export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teet
 export const LAYER_PER_STUD = 0.4
 /** A gear's pitch radius in studs. 16 teeth per stud of radius, so an 8- and a 24-tooth gear mesh 2 studs apart. */
 export const gearRadius = (teeth: Teeth) => teeth / 16
+/** A gear's disk on its shaft end, in studs: along the shaft from a0 to a1, centered at (u, v) across it, outer radius r. */
+interface Disk { axis: 'x' | 'z'; a0: number; a1: number; u: number; v: number; r: number }
+/** Gear thickness, the gap to its motor or axle, and how far the teeth reach past the pitch circle, in studs (0.04 m). */
+export const GEAR_STUDS = { width: 0.2, gap: 0.05, tooth: 0.06 }
+function gearDisk(shaft: Box, side: 1 | -1, teeth: Teeth): Disk {
+  const axis = shaftAxis(shaft)
+  const end = axis === 'x' ? (side > 0 ? shaft.x + shaft.w : shaft.x) : (side > 0 ? shaft.z + shaft.d : shaft.z)
+  const near = end + side * GEAR_STUDS.gap, far = near + side * GEAR_STUDS.width
+  return {
+    axis, a0: Math.min(near, far), a1: Math.max(near, far),
+    u: axis === 'x' ? shaft.z + shaft.d / 2 : shaft.x + shaft.w / 2, v: (shaft.y + shaft.h / 2) * LAYER_PER_STUD,
+    r: gearRadius(teeth) + GEAR_STUDS.tooth,
+  }
+}
+/** Does the gear cut into this box? (A circle against a rectangle, across the shaft, where the two overlap along it.) */
+function diskHits(d: Disk, b: Box): boolean {
+  const [b0, b1, u0, u1] = d.axis === 'x' ? [b.x, b.x + b.w, b.z, b.z + b.d] : [b.z, b.z + b.d, b.x, b.x + b.w]
+  if (!(b0 < d.a1 - 1e-9 && d.a0 < b1 - 1e-9)) return false
+  const v0 = b.y * LAYER_PER_STUD, v1 = (b.y + b.h) * LAYER_PER_STUD
+  const du = d.u - Math.max(u0, Math.min(d.u, u1)), dv = d.v - Math.max(v0, Math.min(d.v, v1))
+  return du * du + dv * dv < d.r * d.r - 1e-9
+}
+
 /** How the turning passes from a motor to a shaft: the shaft's speed = ratio × the motor's (negative: the other way). */
 export interface Drive { motor: Part; ratio: number }
 /** "Wheel" or "Gear 24T". */
@@ -233,9 +256,10 @@ export class Assembly {
     return this.parts.filter((p) => p.y + p.h === box.y && footprintsOverlap(p, box))
   }
 
-  /** On the floor or resting on a part, and not inside any part. */
+  /** On the floor or resting on a part, and not inside any part or gear. */
   canPlace(box: Box): boolean {
     if (box.y < 0 || this.parts.some((p) => overlaps(p, box))) return false
+    if (this.wheels.some((w) => w.teeth && diskHits(gearDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w.teeth), box))) return false
     return box.y === 0 || this.supportsOf(box).length > 0
   }
 
@@ -354,15 +378,27 @@ export class Assembly {
     return MOTOR_PIN_PAIRS.find((p) => !used.has(p.forward) && !used.has(p.backward)) ?? MOTOR_PIN_PAIRS[0]
   }
 
-  /** A wheel fits on a motor's or axle's shaft end if that end is free. */
-  canAttachWheel(motorId: number, side: 1 | -1): boolean {
+  /** A wheel fits on a motor's or axle's shaft end if that end is free. A gear also mustn't cut into any part (see gearBlockedBy). */
+  canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth): boolean {
     const motor = this.parts.find((p) => p.id === motorId)
     return (motor?.type === 'motor' || motor?.type === 'axle') && !this.wheels.some((w) => w.motorId === motorId && w.side === side)
+      && !(teeth && this.gearBlockedBy(motorId, side, teeth))
+  }
+
+  /**
+   * The part a gear on this shaft end would cut into, or null if it's clear. The floor doesn't count: gears never touch it
+   * when the robot runs. So a motor flat on a plate takes a gear only past the plate's edge (like a wheel), or raised on bricks.
+   */
+  gearBlockedBy(motorId: number, side: 1 | -1, teeth: Teeth): Part | null {
+    const shaft = this.parts.find((p) => p.id === motorId)
+    if (!shaft) return null
+    const disk = gearDisk(shaft, side, teeth)
+    return this.parts.find((p) => p !== shaft && diskHits(disk, p)) ?? null
   }
 
   /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
   attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth): Wheel | null {
-    if (!this.canAttachWheel(motorId, side)) return null
+    if (!this.canAttachWheel(motorId, side, teeth)) return null
     const wheel: Wheel = { id: this.nextId++, motorId, side }
     if (teeth) wheel.teeth = teeth
     this.wheels.push(wheel)

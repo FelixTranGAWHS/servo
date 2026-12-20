@@ -274,8 +274,8 @@ test('copy and paste keep picked colors, on parts and wheel hubs', () => {
 
 test('gears mesh at the right spacing and pass the turning on: slower and the other way, through a whole gear train', () => {
   const a = new Assembly()
-  a.place('plate', { x: 0, y: 0, z: 0, w: 4, h: 1, d: 10 })
-  const motor = a.place('motor', { x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 })! // shafts along x, side by side 2 studs apart
+  a.place('plate', { x: 0, y: 0, z: 0, w: 2, h: 1, d: 10 })
+  const motor = a.place('motor', { x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 })! // shafts along x, side by side 2 studs apart, at the plate's edge
   const axle = a.place('axle', { x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 })!
   const small = a.attachWheel(motor.id, 1, 8)!
   const big = a.attachWheel(axle.id, 1, 24)! // 8T + 24T radii = 0.5 + 1.5 = 2 studs: they mesh
@@ -298,4 +298,17 @@ test('gears mesh at the right spacing and pass the turning on: slower and the ot
   assert.equal(a.driveOf(loose.id), null)
   const copy = a.copy([axle.id])!
   assert.equal(copy.wheels.find((w) => w.teeth)?.teeth, 24) // copies keep their gears
+})
+
+test('a gear may not cut into a part, and a part may not be built through a gear', () => {
+  const a = new Assembly()
+  const plate = a.place('plate', { x: 0, y: 0, z: 0, w: 4, h: 1, d: 6 })!
+  const motor = a.place('motor', { x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 })! // in the middle of the plate
+  assert.equal(a.gearBlockedBy(motor.id, 1, 8), plate) // its gear would sink into the plate beside it
+  assert.equal(a.attachWheel(motor.id, 1, 8), null)
+  assert.ok(a.attachWheel(motor.id, 1)) // a wheel is fine there (it really rolls on things)
+  const edge = a.place('motor', { x: 3, y: 1, z: 0, w: 1, h: 2, d: 2 })! // its +x end is the plate's edge
+  assert.equal(a.gearBlockedBy(edge.id, 1, 40), null) // past the edge only the floor is near, and gears never touch it
+  a.attachWheel(edge.id, 1, 24)
+  assert.equal(a.place('brick1x2', { x: 4, y: 0, z: 0, w: 1, h: 3, d: 2 }), null) // right where the gear is
 })

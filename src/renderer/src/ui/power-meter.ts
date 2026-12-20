@@ -68,7 +68,8 @@ export function createPowerMeter(assembly: Assembly) {
       table.append(el('span', '', r.label), el('span', 'pm-num', amps(r.amps)), el('span', 'pm-num', unlimited ? '∞' : r.hours === null ? '–' : duration(r.hours * 3600)))
     }
     out.push(table)
-    if (b.motors) out.push(note(`${b.motors} motor${b.motors === 1 ? '' : 's'} on Motor Drivers. A motor pulls the most current when it's stuck (stalled), so pushing a wall drains a battery fastest.`, 'pm-note soft'))
+    const [, half, full] = b.rows
+    if (b.motors) out.push(note(`${b.motors} motor${b.motors === 1 ? '' : 's'} on Motor Drivers. 100% drives twice as fast as 50%, but drains the battery ${(full.amps / half.amps).toFixed(1)}× faster. Stuck (stalled) motors drain it fastest of all.`, 'pm-note soft'))
     if (b.direct) out.push(directNote(b.direct))
     if (b.battery?.off && !unlimited) out.push(note('The battery is switched off: turn it on in its Properties (right-click it).', 'pm-note warn'))
     const spares = assembly.parts.filter((p) => p.type.startsWith('battery') && p !== b.battery).length

@@ -45,7 +45,8 @@ export function openVolts(type: BatteryType, charge: number): number {
 }
 
 /**
- * Current from the battery for one motor: (volts it gets − back-EMF) / winding resistance, times the PWM duty.
+ * Current from the battery for one motor: (volts it gets − back-EMF) / winding resistance, times the PWM duty,
+ * and less again at low power (ELECTRIC.fullPowerPenalty: going slow saves energy, going flat out costs it).
  * speed null means nothing holds it back, so it spins freely at the speed those volts give.
  * shortcut: averages PWM instead of simulating it; good to about 10%, which is closer than real motors match each other.
  */
@@ -53,7 +54,7 @@ export function motorAmps(power: number, volts: number, speed: number | null): n
   const p = Math.min(1, Math.abs(power))
   const applied = p * volts
   const w = speed ?? (applied / RATED) * PHYSICS.motorNoLoadSpeed
-  return p * Math.max(0, (applied - KE * w) / OHMS)
+  return p ** (1 + ELECTRIC.fullPowerPenalty) * Math.max(0, (applied - KE * w) / OHMS)
 }
 
 /** Draw of the Servo Pi (through its regulator) at this battery voltage. */
@@ -158,7 +159,7 @@ export function powerBudget(assembly: Assembly): Budget {
   const base = (assembly.hasPi() ? piAmps(volts) : 0) + drivers * ELECTRIC.driverAmps
   const mv = Math.max(0, volts - ELECTRIC.driverDropVolts)
   const free = (mv / RATED) * PHYSICS.motorNoLoadSpeed
-  // Driving: full power on a flat floor, where a light robot's wheels turn at about 3/4 of their free speed.
+  // Driving on a flat floor, where a light robot's wheels turn at about 3/4 of their free speed at that power.
   const row = (label: string, perMotor: number) => {
     const amps = base + onDriver.length * perMotor
     return { label, amps, hours: battery && amps > 0 ? (capacityMah / 1000) * charge / amps : null }
@@ -167,7 +168,8 @@ export function powerBudget(assembly: Assembly): Budget {
     battery, volts, charge, capacityMah, motors: onDriver.length, direct: motors.length - onDriver.length,
     rows: [
       row('Just the Servo Pi', 0),
-      row('Driving', motorAmps(1, mv, free * 0.75)),
+      row('Driving at 50%', motorAmps(0.5, mv, free * 0.5 * 0.75)),
+      row('Driving at 100%', motorAmps(1, mv, free * 0.75)),
       row('Stuck (stalled)', motorAmps(1, mv, 0)),
     ],
   }

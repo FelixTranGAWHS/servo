@@ -97,9 +97,12 @@ test('power budget: the Servo Pi alone runs for hours; stalled motors empty the 
   const b = powerBudget(a)
   assert.equal(b.motors, 1)
   assert.equal(b.capacityMah, BATTERIES.battery.capacityMah)
-  const [idle, driving, stalled] = b.rows
-  assert.ok(idle.hours! > 2 && idle.hours! < 4) // about 0.57 A from 1.5 Ah
-  assert.ok(idle.amps < driving.amps && driving.amps < stalled.amps)
+  const [idle, half, full, stalled] = b.rows
+  assert.ok(idle.hours! > 5 && idle.hours! < 8) // about 0.23 A from 1.5 Ah
+  assert.ok(idle.amps < half.amps && half.amps < full.amps && full.amps < stalled.amps)
+  // Half power goes half as fast, so per meter it must use well under half the motor energy of full power.
+  const motor = (r: typeof half) => r.amps - idle.amps
+  assert.ok(motor(half) / 0.5 < 0.3 * motor(full) / 1)
 })
 
 test('a Motor Driver keeps its pins when another one is deleted, and the freed pins go to the next new driver', () => {

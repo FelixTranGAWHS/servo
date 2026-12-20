@@ -34,12 +34,12 @@ export function defineServoBlocks(motors: () => Part[]): void {
           .appendField(new Blockly.FieldDropdown(motorOptions), 'MOTOR')
           .appendField(new Blockly.FieldDropdown([['forward', 'forward'], ['backward', 'backward']]), 'DIR')
           .appendField('at')
-          .appendField(new Blockly.FieldNumber(100, 0, 100, 1), 'SPEED')
-          .appendField('% speed')
+          .appendField(new Blockly.FieldNumber(50, 0, 100, 1), 'SPEED')
+          .appendField('% power')
         this.setPreviousStatement(true)
         this.setNextStatement(true)
         this.setColour(45)
-        this.setTooltip('Spin a motor. 100% is full speed.')
+        this.setTooltip('Spin a motor. 100% is twice as fast as 50%, but uses about 1.5–2 times the battery per meter.')
       },
     },
     servo_motor_stop: {

@@ -26,11 +26,17 @@ export const ELECTRIC = {
   motorRatedVolts: 6, // V: the motor torque and speed above are at this voltage; both scale with the voltage it gets
   motorStallAmps: 1.5, // A at 6 V when the shaft is held still (Adafruit measured 1.5 A)
   motorNoLoadAmps: 0.16, // A at 6 V spinning freely (Adafruit measured 160 mA)
-  piWatts: 3.0, // W: a Pi 4 idles at about 2.85 W and running a program adds a little
+  // W: the Servo Pi is a light board, like a Pi Zero 2 W running a program (about 1–1.5 W). Its draw never stops, so a
+  // big number here hides the speed-vs-energy choice. A Pi 4 is about 3 W: use that to match a Pi 4 robot.
+  piWatts: 1.2,
   regulatorEfficiency: 0.85, // the Servo Pi's power-in regulator turns battery volts into its own 5 V and loses a bit as heat
   piLowVolts: 4.6, // V at the battery: below this the Pi shows its under-voltage warning (like a real Pi's lightning bolt)
   driverAmps: 0.02, // A each Motor Driver uses for its own chips
   driverDropVolts: 0.3, // V lost across the driver's switches (MOSFET drivers lose ~0.3 V; old L298-style ones lose 2–3 V)
+  // Speed vs. energy, the trade-off students weigh: a motor's current is multiplied by power^this. At 2 a motor at 50%
+  // drives half as fast but draws about 1/16 of full-power current, so a whole robot gets about twice as far per charge.
+  // Real motors lose more to heat the harder they're driven, but less steeply than this: set 0 to match a real robot.
+  fullPowerPenalty: 2,
   gpioMaxAmps: 0.016, // A a GPIO pin can safely give: plenty for an LED, about 1/100 of what a motor needs
 }
 

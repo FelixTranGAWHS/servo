@@ -20,7 +20,8 @@ print('done!')
  * The code panel docked on the right: write the Servo Pi's program as blocks or JavaScript
  * (Python and C++ come next), then Run it. Running also starts the physics, so the robot moves.
  */
-export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startPhysics: () => void, highlight: (motorIds: number[]) => void): Blockly.WorkspaceSvg {
+export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startPhysics: () => void, highlight: (motorIds: number[]) => void,
+  powerProblem: () => string | null): Blockly.WorkspaceSvg {
   const panel = document.getElementById('code-panel')!
   const output = document.getElementById('code-output')!
   const pythonView = document.getElementById('python-view')!
@@ -71,7 +72,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   tabs.forEach((tab) => tab.addEventListener('click', () => {
     const next = tab.dataset.lang as Language
     if (next === 'python' || next === 'cpp') {
-      log(`${tab.textContent} is coming soon. For now, use Blocks or JavaScript.`, 'info')
+      codeLog(`${tab.textContent} is coming soon. For now, use Blocks or JavaScript.`, 'info')
       return
     }
     // First visit to JavaScript: start from the blocks' code, so students see what their blocks became.
@@ -94,36 +95,41 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
 
   const setRunning = (on: boolean) => { runButton.textContent = on ? '■ Stop program' : '▶ Run'; runButton.classList.toggle('running', on) }
   runButton.addEventListener('click', () => {
-    if (runner.running) { runner.stop(); setRunning(false); log('Stopped.', 'info'); return }
+    if (runner.running) { runner.stop(); setRunning(false); codeLog('Stopped.', 'info'); return }
     if (!assembly.parts.some((p) => p.type === 'pi')) {
-      log('Add a Servo Pi first: it is the computer that runs your program.', 'error')
+      codeLog('Add a Servo Pi first: it is the computer that runs your program.', 'error')
       return
     }
     if (language === 'blocks' && !workspace.getBlocksByType('servo_on_start').some((b) => b.getInputTargetBlock('DO'))) {
-      log('Nothing to run yet: snap your blocks inside "when program starts" (Start category).', 'error')
+      codeLog('Nothing to run yet: snap your blocks inside "when program starts" (Start category).', 'error')
       return
     }
+    const noPower = powerProblem()
+    if (noPower) { codeLog(noPower, 'error'); return }
     const code = language === 'blocks' ? javascriptGenerator.workspaceToCode(workspace) : jsEditor.value
     output.replaceChildren()
     startPhysics()
     setRunning(true)
-    log('Running…', 'info')
+    codeLog('Running…', 'info')
     for (const m of assembly.parts) {
-      if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) log(`TT Motor #${m.id} doesn't turn any wheel, so it can't move the robot. Put a Wheel on the end of its white shaft, or line an Axle up end-to-end with the shaft (a wheel on that axle then turns too).`, 'error')
-      if (m.type === 'motor' && !assembly.isPlugged(m)) log(`TT Motor #${m.id} has an unplugged wire, so it won't move. Click the loose plug to pick it up, then click where it goes.`, 'error')
+      if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`TT Motor #${m.id} doesn't turn any wheel, so it can't move the robot. Put a Wheel on the end of its white shaft, or line an Axle up end-to-end with the shaft (a wheel on that axle then turns too).`, 'error')
+      if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`TT Motor #${m.id} has an unplugged wire, so it won't move. Click the loose plug to pick it up, then click where it goes.`, 'error')
     }
     runner.run(code, {
-      print: (text) => log(text),
-      error: (text) => { setRunning(false); log(text, 'error') },
-      done: () => { setRunning(false); log('Program finished. Motors keep doing what they were last told: press Stop (top) to stop them.', 'info') },
+      print: (text) => codeLog(text),
+      error: (text) => { setRunning(false); codeLog(text, 'error') },
+      done: () => { setRunning(false); codeLog('Program finished. Motors keep doing what they were last told: press Stop (top) to stop them.', 'info') },
     })
   })
 
-  function log(text: string, kind: 'info' | 'error' | 'print' = 'print'): void {
-    output.append(Object.assign(document.createElement('div'), { className: kind, textContent: text }))
-    output.scrollTop = output.scrollHeight
-  }
   return workspace
+}
+
+/** Adds a line to the code panel's output: something the program printed, a note, or an error. */
+export function codeLog(text: string, kind: 'info' | 'error' | 'print' = 'print'): void {
+  const output = document.getElementById('code-output')!
+  output.append(Object.assign(document.createElement('div'), { className: kind, textContent: text }))
+  output.scrollTop = output.scrollHeight
 }
 
 const WIDTH_KEY = 'servo.codePanelWidth' // remembered between sessions, on this computer

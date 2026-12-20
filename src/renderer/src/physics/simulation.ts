@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import { PHYSICS } from './config'
-import { CASTER, LAYER, STUD, WHEEL, axisVector, partCenter, wheelCenter } from '../parts/catalog'
-import { shaftAxis, type Assembly, type Part } from '../parts/assembly'
+import { ELECTRIC, PHYSICS } from './config'
+import { CASTER, LAYER, STUD, WHEEL, axisVector, partCenter, partMass, wheelCenter } from '../parts/catalog'
+import { isBattery, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -22,7 +22,8 @@ interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vec
 export class Simulation {
   private world = new RAPIER.World({ x: 0, y: PHYSICS.gravity, z: 0 })
   private links: Link[] = []
-  private motors: { joint: RAPIER.RevoluteImpulseJoint; motor: Part }[] = []
+  /** Every driven wheel's hinge, with the bodies on both sides of it (to measure how fast it turns). */
+  private motors: { joint: RAPIER.RevoluteImpulseJoint; motor: Part; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3 }[] = []
   private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
@@ -50,9 +51,10 @@ export class Simulation {
         const c = partCenter(p)
         const collider = RAPIER.ColliderDesc.cuboid((p.w * STUD) / 2, (p.h * LAYER) / 2, (p.d * STUD) / 2)
           .setTranslation(c.x, c.y, c.z)
-          .setDensity(PHYSICS.partDensity)
           .setFriction(PHYSICS.partFriction)
           .setRestitution(PHYSICS.restitution)
+        // Batteries get their real mass (cells are dense); other parts the average plastic density.
+        if (isBattery(p.type)) collider.setMass(partMass(p.type, p)); else collider.setDensity(PHYSICS.partDensity)
         this.world.createCollider(collider, body)
         if (p.type === 'caster') {
           // The ball is part of the robot's body (so it can poke through the plate without colliding with it).
@@ -93,7 +95,7 @@ export class Simulation {
       // A wheel on a motor is driven by it; so is a wheel on an axle coupled to a motor's shaft (see Assembly.driverOf).
       // shortcut: each driven wheel gets the motor's full torque, so a motor driving 3 wheels is 3× too strong; split it when tuning to the real robot.
       const driver = motor.type === 'motor' ? motor : assembly.driverOf(motor.id)
-      if (driver) this.motors.push({ joint, motor: driver })
+      if (driver) this.motors.push({ joint, motor: driver, chassis: bodyOf.get(motor.id)!, wheel: body, axis })
       else {
         // Axle wheels spin freely, but a real bearing has a little friction: without it a bump rolls the robot forever.
         joint.setMotorMaxForce(PHYSICS.axleFriction)
@@ -105,23 +107,41 @@ export class Simulation {
   }
 
   /**
-   * Sets each motor's power, from -1 (full reverse) to 1 (full forward).
+   * Sets each motor's power, from -1 (full reverse) to 1 (full forward), and the volts it gets (rated 6 V if not given).
    * Damping = stall / no-load speed gives a real DC motor's torque–speed line:
-   * full torque when stalled, falling to zero at top speed.
+   * full torque when stalled, falling to zero at top speed. Both ends of that line scale with the voltage.
    * Positive power spins clockwise seen from the shaft's +x (or +z) end, which rolls away from the default camera.
    */
-  setMotorPowers(powerOf: (motor: Part) => number): void {
+  setMotorPowers(powerOf: (motor: Part) => number, voltsOf: (motor: Part) => number = () => ELECTRIC.motorRatedVolts): void {
     for (const { joint, motor } of this.motors) {
       const power = Math.max(-1, Math.min(1, powerOf(motor)))
-      if (power === 0) {
+      const scale = voltsOf(motor) / ELECTRIC.motorRatedVolts
+      if (power === 0 || scale <= 0) {
         // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction.
         joint.setMotorMaxForce(PHYSICS.motorGearFriction)
         joint.configureMotorVelocity(0, 1)
       } else {
-        joint.setMotorMaxForce(PHYSICS.motorStallTorque)
-        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed, PHYSICS.motorStallTorque / PHYSICS.motorNoLoadSpeed)
+        joint.setMotorMaxForce(PHYSICS.motorStallTorque * scale)
+        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale, PHYSICS.motorStallTorque / PHYSICS.motorNoLoadSpeed)
       }
     }
+  }
+
+  /**
+   * How fast a motor's output shaft turns (rad/s, always ≥ 0): its driven wheels' spin relative to the robot, averaged.
+   * Null if it turns no wheel. The power model uses it: a motor straining against a load draws more current.
+   */
+  motorSpeed(motorId: number): number | null {
+    const mine = this.motors.filter((m) => m.motor.id === motorId)
+    if (!mine.length) return null
+    let sum = 0
+    for (const { chassis, wheel, axis } of mine) {
+      const q = chassis.rotation()
+      const a = axis.clone().applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w))
+      const w = wheel.angvel(), c = chassis.angvel()
+      sum += Math.abs((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z)
+    }
+    return sum / mine.length
   }
 
   /** Advances physics by dt seconds of real time, in fixed steps so speed doesn't depend on the monitor. */

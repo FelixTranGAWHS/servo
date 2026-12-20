@@ -40,9 +40,12 @@ export class ProgramRunner {
     this.pins.clear()
   }
 
+  /** A GPIO pin's value as the program left it: 0 (off) to 1 (fully on). */
+  pin(gpio: number): number { return this.pins.get(gpio) ?? 0 }
+
   /**
-   * Power for a motor, -1 to 1, from its two pins. For now every motor counts as wired to its pins through
-   * a motor driver; real wires (and burning out a pin wired without a driver) come in milestone 5.
+   * Power for a motor, -1 to 1, from its two pins: what the program asks for. Whether the motor really gets it
+   * (battery, Motor Driver, burnt pins) is up to electricity/power.ts.
    */
   motorPower(motor: Part): number {
     if (!motor.pins) return 0

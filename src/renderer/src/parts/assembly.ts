@@ -7,9 +7,11 @@ export type PartType =
   | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
   | 'bar1x8' | 'bar1x12'
   | 'motor' | 'axle' | 'pi' | 'caster'
+  | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
 
 /** Plates, bricks and bars: the frame a build is made of (everything else is a mechanism or electronics). */
 export const isStructure = (type: PartType) => /^(plate|brick|bar)/.test(type)
+export const isBattery = (type: PartType) => type.startsWith('battery')
 
 /** An axis-aligned block: min corner (x, y, z) and size (w, h, d), all integers. */
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
@@ -29,7 +31,16 @@ export interface Part extends Box {
   /** Quarter turns around the vertical axis (0–3). Odd turns swap w and d; 2 turns face the part the other way. */
   rot?: number
   loose?: Partial<Record<WireEnd, boolean>>; detached?: Partial<Record<WireEnd, boolean>>
+  /** Batteries: how full it starts (0–1, default full), and its on/off switch (default on). */
+  charge?: number; off?: boolean
+  /** Motor Drivers: which pin pairs its signal wires use (0 = the first two pairs, … 3), kept while other drivers come and go. */
+  slot?: number
 }
+
+/** One of a Motor Driver's two channels: each runs one motor from two GPIO pins (IN1, IN2) out of two terminals (OUT1, OUT2). */
+export type Channel = 'A' | 'B'
+/** Where a GPIO's motor wire goes when a Motor Driver uses that pin: out 1 is the forward wire's terminal, out 2 the backward. */
+export interface DriverTerminal { driver: Part; channel: Channel; out: 1 | 2 }
 
 /** Pin pairs handed to new motors in order, as on many real Pi motor boards. */
 export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6], [12, 13], [19, 26], [20, 21], [16, 27]]
@@ -106,8 +117,9 @@ export class Assembly {
   }
 
   /**
-   * Parent in the build tree, or null for a top-level part. The Servo Pi is the brain, so it's always on top; a motor
-   * wired to it sits under it; a wheel sits under its motor or axle; anything else sits under the part it's mounted on.
+   * Parent in the build tree, or null for a top-level part. The Servo Pi is the brain, so it's always on top; its battery,
+   * its Motor Drivers and the motors wired to it sit under it (a motor on a driver sits under that driver); a wheel sits
+   * under its motor or axle; anything else sits under the part it's mounted on.
    */
   parentOf(id: number): number | null {
     const wheel = this.wheels.find((w) => w.id === id)
@@ -115,7 +127,11 @@ export class Assembly {
     const part = this.parts.find((p) => p.id === id)
     if (!part || part.type === 'pi') return null
     const pi = this.parts.find((p) => p.type === 'pi')
-    if (pi && part.type === 'motor' && (['forward', 'backward'] as const).some((e) => this.piEndIn(part, e))) return pi.id
+    if (pi && (part.type === 'driver' || this.battery() === part)) return pi.id
+    const ends = (['forward', 'backward'] as const).filter((e) => part.type === 'motor' && this.piEndIn(part, e))
+    const driver = ends.map((e) => this.terminalFor(part.pins![e])?.driver).find((d) => d)
+    if (driver) return driver.id
+    if (pi && ends.length) return pi.id
     if (part.type === 'axle') { const motor = this.driverOf(part.id); if (motor) return motor.id } // a driven axle hangs off its motor
     return this.supportsOf(part)[0]?.id ?? null // support is always lower down, so this never loops
   }
@@ -173,12 +189,51 @@ export class Assembly {
     const part: Part = { id: this.nextId++, type, ...box }
     if (rot % 4) part.rot = rot % 4
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
+    if (type === 'driver') {
+      const taken = new Set(this.parts.map((p) => p.slot))
+      const slot = [0, 1, 2, 3].find((s) => !taken.has(s))
+      if (slot !== undefined) part.slot = slot // a 5th driver is a spare: the header has pins for 4
+    }
     for (const s of this.supportsOf(box)) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
     this.parts.push(part)
     return part
   }
 
   hasPi(): boolean { return this.parts.some((p) => p.type === 'pi') }
+
+  /**
+   * The GPIO pins a Motor Driver's signal wires use: the 1st driver takes the first two motor pin pairs (17/18 for channel A,
+   * 22/23 for B), the 2nd driver the next two, and so on. Null with no Servo Pi to wire to (or past the 4th driver).
+   * shortcut: these signal wires are fixed, not plugged by hand like motor wires; let students move them when sensors need pins.
+   */
+  driverPins(driverId: number): Record<Channel, MotorPins> | null {
+    const slot = this.parts.find((p) => p.id === driverId && p.type === 'driver')?.slot
+    return slot !== undefined && this.hasPi() ? { A: MOTOR_PIN_PAIRS[2 * slot], B: MOTOR_PIN_PAIRS[2 * slot + 1] } : null
+  }
+
+  /** If a Motor Driver uses this GPIO pin, the driver terminal a motor wire on that pin really goes to. */
+  terminalFor(gpio: number): DriverTerminal | null {
+    for (const driver of this.parts) {
+      const pins = driver.type === 'driver' ? this.driverPins(driver.id) : null
+      for (const channel of ['A', 'B'] as const) {
+        if (pins?.[channel].forward === gpio) return { driver, channel, out: 1 }
+        if (pins?.[channel].backward === gpio) return { driver, channel, out: 2 }
+      }
+    }
+    return null
+  }
+
+  /** Does this motor wire go to a Motor Driver (safe), rather than straight onto a Servo Pi pin (burns the pin)? */
+  onDriver(motor: Part, end: WireEnd): boolean { return !!motor.pins && this.terminalFor(motor.pins[end]) !== null }
+
+  /** The Motor Driver the battery plugs into (the one with the first pins), which also makes the Servo Pi's 5 V. */
+  powerDriver(): Part | null {
+    const wired = this.parts.filter((p) => p.type === 'driver' && this.driverPins(p.id))
+    return wired.sort((a, b) => a.slot! - b.slot!)[0] ?? null
+  }
+
+  /** The battery powering the build: the first one, its lead plugged into the Servo Pi. Others are spares. */
+  battery(): Part | null { return this.hasPi() ? this.parts.find((p) => isBattery(p.type)) ?? null : null }
 
   /** Is this wire's Pi end in a Servo Pi pin? */
   piEndIn(motor: Part, end: WireEnd): boolean { return !!motor.pins && !motor.loose?.[end] && this.hasPi() }

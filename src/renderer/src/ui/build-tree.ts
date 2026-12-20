@@ -53,10 +53,14 @@ export function createBuildTree(container: HTMLElement, assembly: Assembly, tool
     const dot = Object.assign(document.createElement('span'), { className: 'dot' })
     dot.style.background = `#${(part ? CATALOG[part.type].color : 0x202224).toString(16).padStart(6, '0')}`
     const name = Object.assign(document.createElement('span'), { className: 'tree-name', textContent: `${part ? CATALOG[part.type].name : 'Wheel'} #${id}` })
+    const detail = (text: string, warn = false) => name.append(Object.assign(document.createElement('span'), { className: `tree-detail${warn ? ' warn' : ''}`, textContent: ` ${text}` }))
     if (part?.type === 'motor' && part.pins) {
-      const wired = assembly.isPlugged(part)
-      name.append(Object.assign(document.createElement('span'), { className: `tree-detail${wired ? '' : ' warn'}`, textContent: wired ? ` GPIO ${part.pins.forward}/${part.pins.backward}` : ' unplugged' }))
+      const t = assembly.terminalFor(part.pins.forward)
+      if (!assembly.isPlugged(part)) detail('unplugged', true)
+      else detail(`${t ? `${t.channel} · ` : ''}GPIO ${part.pins.forward}/${part.pins.backward}`, !t)
     }
+    if (part?.type === 'driver') { const pins = assembly.driverPins(part.id); detail(pins ? `A ${pins.A.forward}/${pins.A.backward} · B ${pins.B.forward}/${pins.B.backward}` : 'spare') }
+    if (part && part.type.startsWith('battery')) detail(assembly.battery() !== part ? 'spare' : part.off ? 'off' : `${Math.round((part.charge ?? 1) * 100)}%`, !!part.off)
     const eye = Object.assign(document.createElement('button'), { className: 'eye', innerHTML: isHidden ? EYE_OFF : EYE, title: isHidden ? 'Show' : 'Hide' })
     eye.addEventListener('click', (e) => { e.stopPropagation(); tool.setHidden(id, !isHidden); refresh() })
     el.append(fold, dot, name, eye)

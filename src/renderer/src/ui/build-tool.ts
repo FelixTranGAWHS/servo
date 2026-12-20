@@ -177,9 +177,10 @@ export class BuildTool {
     this.glow.clear()
     if (!this.enabled) return
     if (this.tool === 'select') {
-      // Inspect only: light up the part under the mouse. The Servo Pi lights up its ports instead (see port-hover.ts).
+      // Inspect only: light up the part under the mouse. The Servo Pi and Motor Drivers light up their ports instead (see port-hover.ts).
       const id = this.pick(e)
-      if (id !== null && !this.hoverTaken() && this.assembly.parts.find((p) => p.id === id)?.type !== 'pi') this.glow.show(this.meshes.get(id)!)
+      const type = this.assembly.parts.find((p) => p.id === id)?.type
+      if (id !== null && !this.hoverTaken() && type !== 'pi' && type !== 'driver') this.glow.show(this.meshes.get(id)!)
       return
     }
     if (this.tool === 'delete') {

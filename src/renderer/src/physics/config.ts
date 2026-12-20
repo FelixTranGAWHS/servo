@@ -17,3 +17,30 @@ export const PHYSICS = {
   motorGearFriction: 0.02, // N·m it takes to turn an unpowered motor's shaft by hand (the gearbox resists)
   axleFriction: 0.004, // N·m it takes to turn a free axle in its bearings: enough to stop a robot rolling on after a bump
 }
+
+/**
+ * Electricity: simple numbers, not a circuit simulation. Sources: Adafruit's bench test of a TT motor (product 3777),
+ * Raspberry Pi 4 power measurements (raspi.tv, 2019) and battery datasheets. Measure your real robot and tune these.
+ */
+export const ELECTRIC = {
+  motorRatedVolts: 6, // V: the motor torque and speed above are at this voltage; both scale with the voltage it gets
+  motorStallAmps: 1.5, // A at 6 V when the shaft is held still (Adafruit measured 1.5 A)
+  motorNoLoadAmps: 0.16, // A at 6 V spinning freely (Adafruit measured 160 mA)
+  piWatts: 3.0, // W: a Pi 4 idles at about 2.85 W and running a program adds a little
+  regulatorEfficiency: 0.85, // the Servo Pi's power-in regulator turns battery volts into its own 5 V and loses a bit as heat
+  piLowVolts: 4.6, // V at the battery: below this the Pi shows its under-voltage warning (like a real Pi's lightning bolt)
+  driverAmps: 0.02, // A each Motor Driver uses for its own chips
+  driverDropVolts: 0.3, // V lost across the driver's switches (MOSFET drivers lose ~0.3 V; old L298-style ones lose 2–3 V)
+  gpioMaxAmps: 0.016, // A a GPIO pin can safely give: plenty for an LED, about 1/100 of what a motor needs
+}
+
+/**
+ * Battery packs. volts: open-circuit voltage from full (charge 1) to empty (charge 0), sampled at charge 1, 0.9, … 0.
+ * capacity: the usable charge at robot-sized currents (alkaline AAs give much less at 0.5 A than their rated 2500+ mAh).
+ * resistance: internal resistance, which makes the voltage sag while motors pull hard.
+ */
+export const BATTERIES = {
+  battery: { name: '4 × AA alkaline', volts: [6.2, 5.8, 5.6, 5.4, 5.25, 5.1, 4.95, 4.8, 4.6, 4.3, 4.0], capacityMah: 1500, resistance: 0.6, massKg: 0.11 },
+  battery2s: { name: '2-cell Li-ion (2S)', volts: [8.4, 8.1, 7.9, 7.75, 7.6, 7.5, 7.4, 7.3, 7.1, 6.8, 6.0], capacityMah: 2600, resistance: 0.1, massKg: 0.11 },
+}
+export type BatteryType = keyof typeof BATTERIES

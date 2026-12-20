@@ -22,6 +22,8 @@ const GROUPS: { title: string; items: { tool: PartType | 'wheel'; name: string; 
   ] },
   { title: 'Electronics', items: [
     { tool: 'pi', name: 'Servo Pi', desc: 'runs your code' },
+    { tool: 'driver', name: 'Motor Driver', desc: 'lets the Pi run 2 motors' },
+    { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
   ] },
 ]
 
@@ -56,8 +58,8 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
       if (item.sizes) {
         const sizes = Object.assign(document.createElement('span'), { className: 'sizes' })
         for (const size of item.sizes) {
-          const { w, d } = CATALOG[size]
-          const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: `${w}×${d}`, title: CATALOG[size].name })
+          const { w, d, size: label } = CATALOG[size]
+          const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: label ?? `${w}×${d}`, title: CATALOG[size].name })
           pill.dataset.part = size
           pill.addEventListener('click', (e) => { e.stopPropagation(); onPick(size) })
           sizes.append(pill)

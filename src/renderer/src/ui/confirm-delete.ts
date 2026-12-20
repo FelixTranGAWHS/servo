@@ -12,7 +12,10 @@ export function confirmDelete(assembly: Assembly, ids: number[]): Promise<boolea
   // Deleting the Pi keeps its motors, but their wires come out: worth saying, since they sit under it in the tree.
   const unwired = assembly.parts.some((p) => all.includes(p.id) && p.type === 'pi') && assembly.parts.filter((p) => p.type === 'pi').every((p) => all.includes(p.id))
     ? assembly.parts.filter((p) => p.type === 'motor' && !all.includes(p.id) && assembly.isPlugged(p)) : []
-  if (!extra.length && !unwired.length) return Promise.resolve(true)
+  // Deleting a Motor Driver keeps its motors, but their wires fall back onto the Servo Pi's own pins.
+  const moved = all.some((id) => assembly.parts.find((p) => p.id === id)?.type === 'driver') && !unwired.length
+    ? assembly.parts.filter((p) => p.type === 'motor' && !all.includes(p.id) && p.pins && all.includes(assembly.terminalFor(p.pins.forward)?.driver.id ?? -1)) : []
+  if (!extra.length && !unwired.length && !moved.length) return Promise.resolve(true)
 
   const dialog = document.createElement('dialog')
   dialog.className = 'confirm'
@@ -24,6 +27,7 @@ export function confirmDelete(assembly: Assembly, ids: number[]): Promise<boolea
       Object.assign(document.createElement('ul'), { innerHTML: '' }),
     ] : []),
     ...(unwired.length ? [Object.assign(document.createElement('p'), { textContent: `${unwired.map((p) => name(p.id)).join(', ')} will stay, but ${unwired.length === 1 ? 'its wires' : 'their wires'} will be unplugged.` })] : []),
+    ...(moved.length ? [Object.assign(document.createElement('p'), { textContent: `${moved.map((p) => name(p.id)).join(', ')} will stay, but ${moved.length === 1 ? 'its wires go' : 'their wires go'} straight onto the Servo Pi's pins (without a driver, running a motor burns a pin).` })] : []),
     Object.assign(document.createElement('p'), { className: 'hint', textContent: 'You can undo with Ctrl+Z.' }),
   )
   dialog.querySelector('ul')?.append(...extra.map((id) => Object.assign(document.createElement('li'), { textContent: name(id) })))

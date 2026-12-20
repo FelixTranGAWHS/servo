@@ -1,6 +1,7 @@
-import type { Assembly, Part, Wheel } from '../parts/assembly'
-import { CATALOG, LAYER, STUD, WHEEL } from '../parts/catalog'
-import { PHYSICS } from '../physics/config'
+import { isBattery, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { CATALOG, LAYER, STUD, WHEEL, partMass } from '../parts/catalog'
+import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
+import { openVolts } from '../electricity/power'
 import type { BuildTool } from './build-tool'
 import type { EditActions } from './edit-actions'
 import { physicalPin } from '../parts/servo-pi'
@@ -58,7 +59,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
     } else {
       rows.push(['Size', `${item.w} × ${item.d} studs, ${item.h} layer${item.h > 1 ? 's' : ''} (${mm(item.w * STUD)} × ${mm(item.d * STUD)} × ${mm(item.h * LAYER)})`])
-      rows.push(['Mass', grams(item.w * STUD * item.h * LAYER * item.d * STUD * PHYSICS.partDensity)])
+      rows.push(['Mass', grams(partMass(item.type, item))])
       rows.push(['Position', `x ${item.x}, z ${item.z} studs, layer ${item.y}, turned ${(item.rot ?? 0) * 90}°`])
       const mates = assembly.mates.filter((m) => m.a === id || m.b === id)
         .map((m) => `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, m.a === id ? m.b : m.a)}`)
@@ -67,14 +68,15 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['Forward pin', pinPicker(item, 'forward')])
         rows.push(['Backward pin', pinPicker(item, 'backward')])
         rows.push(['In code', `Motor(forward=${item.pins.forward}, backward=${item.pins.backward})`])
-        const wire = (end: 'forward' | 'backward') => `${end === 'forward' ? 'Red' : 'Black'} wire → ` + (
-          assembly.wireOn(item, end) ? `GPIO ${item.pins![end]} (pin ${physicalPin(item.pins![end])})`
-          : !assembly.piEndIn(item, end) ? 'unplugged from the Servo Pi'
-          : 'unplugged from the motor')
         rows.push(['Wires', !assembly.hasPi() ? 'Add a Servo Pi to plug this motor in.'
-          : `${wire('forward')}\n${wire('backward')}${assembly.isPlugged(item) ? '' : '\nThis motor needs both wires plugged in at both ends to run. Hover a loose plug and click it to pick it up.'}`])
+          : `${wire(item, 'forward')}\n${wire(item, 'backward')}${assembly.isPlugged(item) ? '' : '\nThis motor needs both wires plugged in at both ends to run. Hover a loose plug and click it to pick it up.'}`])
+        if (assembly.isPlugged(item) && !(assembly.onDriver(item, 'forward') && assembly.onDriver(item, 'backward'))) {
+          rows.push(['Careful', "Wired straight to the Servo Pi's pins: a pin can't give a motor enough current. Add a Motor Driver and the wires move onto it."])
+        }
       }
       if (item.type === 'pi') rows.push(['About', 'The computer that runs your program. Motors and sensors connect to its GPIO pins (2–27).'])
+      if (item.type === 'driver') driverRows(item, rows)
+      if (isBattery(item.type)) batteryRows(item, rows)
     }
     panel.replaceChildren(
       Object.assign(document.createElement('h3'), { textContent: 'Properties' }),
@@ -87,9 +89,68 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     panel.hidden = false
   }
 
+  function wire(motor: Part, end: WireEnd): string {
+    const gpio = motor.pins![end], t = assembly.terminalFor(gpio)
+    return `${end === 'forward' ? 'Red' : 'Black'} wire → ` + (
+      !assembly.piEndIn(motor, end) ? 'unplugged from the Servo Pi'
+      : !assembly.motorEndIn(motor, end) ? 'unplugged from the motor'
+      : t ? `${title(assembly, t.driver.id)} channel ${t.channel} OUT${t.out} (GPIO ${gpio})`
+      : `Servo Pi pin ${physicalPin(gpio)} (GPIO ${gpio})`)
+  }
+
+  function driverRows(driver: Part, rows: [string, string | HTMLElement][]): void {
+    const pins = assembly.driverPins(driver.id)
+    if (!pins) {
+      rows.push(['Signal wires', assembly.hasPi() ? 'Spare: the Servo Pi has room for 4 Motor Drivers.' : 'Add a Servo Pi: the driver\'s signal wires plug into it.'])
+      return
+    }
+    const on = (gpio: number) => assembly.parts.find((m) => m.type === 'motor' && m.pins && (m.pins.forward === gpio || m.pins.backward === gpio) && assembly.isPlugged(m))
+    for (const c of ['A', 'B'] as const) {
+      const motor = on(pins[c].forward) ?? on(pins[c].backward)
+      rows.push([`Channel ${c}`, `IN1/IN2 ← GPIO ${pins[c].forward}/${pins[c].backward}\n${motor ? `runs ${title(assembly, motor.id)}` : 'no motor yet'}\nIn code: Motor(forward=${pins[c].forward}, backward=${pins[c].backward})`])
+    }
+    rows.push(['About', 'Two H-bridges: each flips which way the battery\'s current flows through a motor, switched by two of the Pi\'s pins. The battery plugs into it, and it makes 5 V for the Servo Pi.'])
+  }
+
+  function batteryRows(battery: Part, rows: [string, string | HTMLElement][]): void {
+    const spec = BATTERIES[battery.type as BatteryType]
+    const charge = battery.charge ?? 1
+    rows.push(['Cells', spec.name])
+    rows.push(['Voltage', `${openVolts(battery.type as BatteryType, charge).toFixed(2)} V now (${spec.volts[0]} V full, ${spec.volts.at(-1)} V empty)`])
+    rows.push(['Capacity', `${spec.capacityMah} mAh at robot currents`])
+    const slider = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(charge * 100)) })
+    const label = Object.assign(document.createElement('div'), { className: 'prop-value', textContent: `${slider.value}%` })
+    slider.addEventListener('input', () => { label.textContent = `${slider.value}%` })
+    slider.addEventListener('change', () => {
+      const v = Number(slider.value) / 100
+      if (v === 1) delete battery.charge; else battery.charge = v
+      edited(); showProperties(battery.id)
+    })
+    const chargeBox = document.createElement('div')
+    chargeBox.append(slider, label)
+    rows.push(['Charge', chargeBox])
+    const box = Object.assign(document.createElement('label'), { className: 'switch' })
+    const check = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !battery.off })
+    check.addEventListener('change', () => {
+      if (check.checked) delete battery.off; else battery.off = true
+      edited(); showProperties(battery.id)
+    })
+    box.append(check, document.createTextNode(check.checked ? 'On' : 'Off'))
+    rows.push(['Switch', box])
+    const used = assembly.battery() === battery
+    const driver = assembly.powerDriver()
+    rows.push(['Lead', !assembly.hasPi() ? 'Add a Servo Pi: the lead plugs into it by itself.'
+      : !used ? 'Spare: only the first battery is plugged in. This one is just weight.'
+      : driver ? `Plugged into ${title(assembly, driver.id)}'s Battery in. The driver powers the motors, and the Servo Pi through its 5V wire.`
+      : 'Plugged into the Servo Pi\'s Power in.'])
+  }
+
   function pinPicker(motor: Part, which: 'forward' | 'backward'): HTMLElement {
     const select = document.createElement('select')
-    for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, motor.pins![which] === n))
+    for (const n of GPIO) {
+      const t = assembly.terminalFor(n)
+      select.add(new Option(t ? `GPIO ${n} · ${CATALOG.driver.name} #${t.driver.id} ${t.channel} OUT${t.out}` : `GPIO ${n}`, String(n), false, motor.pins![which] === n))
+    }
     select.addEventListener('change', () => { assembly.plugWire(motor, which, Number(select.value)); edited(); showProperties(motor.id) })
     return select
   }

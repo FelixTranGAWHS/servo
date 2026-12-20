@@ -1,0 +1,114 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Assembly } from '../parts/assembly.ts'
+import { PowerSystem, motorAmps, openVolts, powerBudget } from './power.ts'
+import { BATTERIES } from '../physics/config.ts'
+
+/** A plate with a Servo Pi, and optionally a Motor Driver and a 4 × AA battery, plus one motor (on pins 17/18). */
+function build({ driver = true, battery = true } = {}) {
+  const a = new Assembly()
+  a.place('plate6x8', { x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 })
+  a.place('pi', { x: 0, y: 1, z: 0, w: 3, h: 2, d: 2 })
+  if (driver) a.place('driver', { x: 3, y: 1, z: 0, w: 2, h: 2, d: 2 })
+  if (battery) a.place('battery', { x: 0, y: 1, z: 2, w: 2, h: 2, d: 2 })
+  const motor = a.place('motor', { x: 0, y: 1, z: 5, w: 1, h: 2, d: 2 })!
+  return { a, motor }
+}
+
+test('battery voltage follows its discharge curve', () => {
+  assert.equal(openVolts('battery', 1), 6.2)
+  assert.equal(openVolts('battery', 0), 4.0)
+  assert.ok(Math.abs(openVolts('battery', 0.95) - 6.0) < 1e-9) // halfway between the 100% and 90% points
+  assert.equal(openVolts('battery2s', 1), 8.4)
+})
+
+test('a motor draws its no-load current spinning free and its stall current held still (at 6 V)', () => {
+  assert.ok(Math.abs(motorAmps(1, 6, null) - 0.16) < 1e-9)
+  assert.ok(Math.abs(motorAmps(1, 6, 0) - 1.5) < 1e-9)
+  assert.equal(motorAmps(0, 6, 0), 0)
+})
+
+test('Motor Drivers take motor pin pairs in order; their terminals carry those pins', () => {
+  const { a, motor } = build()
+  const d1 = a.parts.find((p) => p.type === 'driver')!
+  const d2 = a.place('driver', { x: 3, y: 1, z: 2, w: 2, h: 2, d: 2 })!
+  assert.deepEqual(a.driverPins(d1.id), { A: { forward: 17, backward: 18 }, B: { forward: 22, backward: 23 } })
+  assert.deepEqual(a.driverPins(d2.id), { A: { forward: 24, backward: 25 }, B: { forward: 5, backward: 6 } })
+  assert.deepEqual(a.terminalFor(18), { driver: d1, channel: 'A', out: 2 })
+  assert.equal(a.terminalFor(4), null)
+  assert.ok(a.onDriver(motor, 'forward') && a.onDriver(motor, 'backward'))
+})
+
+test('build tree: battery and driver under the Servo Pi, a motor on a driver under the driver', () => {
+  const { a, motor } = build()
+  const pi = a.parts.find((p) => p.type === 'pi')!, driver = a.parts.find((p) => p.type === 'driver')!, battery = a.parts.find((p) => p.type === 'battery')!
+  assert.equal(a.parentOf(driver.id), pi.id)
+  assert.equal(a.parentOf(battery.id), pi.id)
+  assert.equal(a.parentOf(motor.id), driver.id)
+  const spare = a.place('battery2s', { x: 2, y: 1, z: 2, w: 1, h: 2, d: 2 })!
+  assert.equal(a.parentOf(spare.id), a.parts[0].id) // a spare battery just sits on its plate
+})
+
+test('no battery: the Servo Pi is off, so nothing runs and no pin burns', () => {
+  const { a, motor } = build({ battery: false, driver: false })
+  const r = new PowerSystem(a).step(0.01, [{ motor, power: 1, speed: 0 }])
+  assert.equal(r.state, 'no-battery')
+  assert.equal(r.drive.size, 0)
+  assert.equal(r.burnt.length, 0)
+})
+
+test('a motor wired straight to the Servo Pi burns out the pin it is driven from, and does not run', () => {
+  const { a, motor } = build({ driver: false })
+  const power = new PowerSystem(a)
+  const r = power.step(0.01, [{ motor, power: 0.5, speed: 0 }])
+  assert.deepEqual(r.burnt.map((b) => b.gpio), [17, 18]) // current would go out of one pin and back into the other
+  assert.equal(r.drive.size, 0)
+  assert.equal(power.step(0.01, [{ motor, power: 0.5, speed: 0 }]).burnt.length, 0) // already burnt: no second pop-up
+})
+
+test('through a Motor Driver the motor runs on the battery, which sags under load and drains', () => {
+  const { a, motor } = build()
+  const power = new PowerSystem(a)
+  const idle = power.step(0.01, [])
+  const stalled = power.step(0.01, [{ motor, power: 1, speed: 0 }])
+  assert.equal(stalled.state, 'ok')
+  assert.ok(stalled.volts < idle.volts, 'stalling pulls the voltage down')
+  const drive = stalled.drive.get(motor.id)!
+  assert.ok(Math.abs(drive.volts - (stalled.volts - 0.3)) < 1e-9, 'the motor gets the battery volts minus the driver drop')
+  assert.ok(stalled.amps > 1 && stalled.amps < 2)
+  // An hour at that draw takes amps × 1 h out of the 1500 mAh pack.
+  const before = power.charge
+  power.step(3600, [{ motor, power: 1, speed: 0 }])
+  assert.ok(power.charge < before && power.charge >= 0)
+})
+
+test('a flat battery stops everything; unlimited power is a perfect 6 V supply', () => {
+  const { a, motor } = build()
+  a.parts.find((p) => p.type === 'battery')!.charge = 0
+  assert.equal(new PowerSystem(a).step(0.01, [{ motor, power: 1, speed: 0 }]).state, 'empty')
+  const r = new PowerSystem(a, true).step(0.01, [{ motor, power: 1, speed: 0 }])
+  assert.equal(r.state, 'unlimited')
+  assert.deepEqual(r.drive.get(motor.id), { power: 1, volts: 6 })
+  assert.equal(r.timeLeft, null)
+})
+
+test('power budget: the Servo Pi alone runs for hours; stalled motors empty the pack fastest', () => {
+  const { a } = build()
+  const b = powerBudget(a)
+  assert.equal(b.motors, 1)
+  assert.equal(b.capacityMah, BATTERIES.battery.capacityMah)
+  const [idle, driving, stalled] = b.rows
+  assert.ok(idle.hours! > 2 && idle.hours! < 4) // about 0.57 A from 1.5 Ah
+  assert.ok(idle.amps < driving.amps && driving.amps < stalled.amps)
+})
+
+test('a Motor Driver keeps its pins when another one is deleted, and the freed pins go to the next new driver', () => {
+  const { a } = build()
+  const d1 = a.parts.find((p) => p.type === 'driver')!
+  const d2 = a.place('driver', { x: 3, y: 1, z: 2, w: 2, h: 2, d: 2 })!
+  a.remove(d1.id)
+  assert.deepEqual(a.driverPins(d2.id)!.A, { forward: 24, backward: 25 })
+  assert.equal(a.powerDriver(), d2) // the battery now plugs into the one that's left
+  const d3 = a.place('driver', { x: 3, y: 1, z: 0, w: 2, h: 2, d: 2 })!
+  assert.deepEqual(a.driverPins(d3.id)!.A, { forward: 17, backward: 18 })
+})

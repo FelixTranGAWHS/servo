@@ -9,7 +9,9 @@ import { GLOW, Glow } from './glow'
  * The Servo Pi and its wires, up close (Select tool only):
  * - Hovering lights up the port, chip or pin under the mouse and shows what it is.
  * - Every wire has a plug at both ends. Hover a plug and click it to unplug that end: it hangs loose.
- * - Click a loose plug to pick it up, then click a gold GPIO pin (Pi end) or its motor (motor end) to plug it in.
+ * - Click a loose plug to pick it up, then click a gold GPIO pin or a Motor Driver's OUT terminal (Pi end), or its
+ *   motor (motor end), to plug it in.
+ * Motor Drivers light up their terminals and pins the same way.
  *   Click empty space or press Esc to let go of it.
  * Returns the click handler, which the build tool calls before its own, and whether the mouse is on a plug or port.
  */
@@ -34,14 +36,52 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     ray.setFromCamera(mouse, camera)
   }
 
-  /** The port, chip or pin under the mouse on any Servo Pi. */
-  function portUnder(): { target: THREE.Object3D; info: PortInfo } | null {
+  /** The port, chip or pin under the mouse on any Servo Pi or Motor Driver, and the board it's on. */
+  function portUnder(): { target: THREE.Object3D; info: PortInfo; board: Part } | null {
     // Only the boards' models (the part's own invisible click box would always be hit first).
-    const boards = assembly.parts.filter((p) => p.type === 'pi').flatMap((p) => meshes.get(p.id)?.visible ? meshes.get(p.id)!.children : [])
+    const boards = assembly.parts.filter((p) => p.type === 'pi' || p.type === 'driver').flatMap((p) => meshes.get(p.id)?.visible ? meshes.get(p.id)!.children : [])
     const hit = ray.intersectObjects(boards, true).find((h) => h.object instanceof THREE.Mesh) // outlines are lines, which "hit" from far away
     let target: THREE.Object3D | null = hit?.object ?? null
     while (target && !target.userData.port) target = target.parent
-    return target ? { target, info: target.userData.port as PortInfo } : null
+    let owner: THREE.Object3D | null = target
+    while (owner && owner.userData.id === undefined) owner = owner.parent
+    const board = owner && partOf(owner.userData.id as number)
+    return target && board ? { target, info: target.userData.port as PortInfo, board } : null
+  }
+  /** The GPIO a motor wire plugged here would be driven by: a Pi signal pin no driver uses, or a driver's OUT terminal. */
+  function gpioAt(port: { info: PortInfo; board: Part }): number | null {
+    if (port.info.terminal) {
+      const pins = assembly.driverPins(port.board.id)
+      return pins ? pins[port.info.terminal.channel][port.info.terminal.out === 1 ? 'forward' : 'backward'] : null
+    }
+    const gpio = port.info.pin ? gpioOf(port.info.pin) : null
+    return gpio !== null && !assembly.terminalFor(gpio) ? gpio : null
+  }
+  /** On the Servo Pi: the driver signal wire on this pin, if any, as a label line. */
+  function signalOn(pin: number): string | null {
+    const gpio = gpioOf(pin), t = gpio === null ? null : assembly.terminalFor(gpio)
+    if (t) return `Signal wire to ${CATALOG.driver.name} #${t.driver.id} (IN${(t.channel === 'A' ? 0 : 2) + t.out}, channel ${t.channel})`
+    const powering = assembly.powerDriver()
+    if (pin === 2 && powering) return `5 V in from ${CATALOG.driver.name} #${powering.id}: the battery powers the Servo Pi through it`
+    const slot = [6, 9, 14, 20, 25, 30, 34, 39].indexOf(pin)
+    const grounded = assembly.parts.find((p) => p.type === 'driver' && p.slot === slot && assembly.driverPins(p.id))
+    if (slot >= 0 && grounded) return `Ground wire to ${CATALOG.driver.name} #${grounded.id}`
+    return null
+  }
+  /** Label for a Motor Driver's terminal or signal pin, which depends on the pins the driver was given. */
+  function driverDetail(info: PortInfo, board: Part): string {
+    const pins = assembly.driverPins(board.id)
+    if (!pins) return assembly.hasPi() ? 'Spare driver: the Servo Pi has signals for 4 drivers' : 'Add a Servo Pi to wire this driver to'
+    if (info.terminal) {
+      const gpio = pins[info.terminal.channel][info.terminal.out === 1 ? 'forward' : 'backward']
+      const on = assembly.wireAt(gpio)
+      return `${info.terminal.out === 1 ? 'Forward (red)' : 'Backward (black)'} motor wire · switched by GPIO ${gpio}${on ? ` · ${wireName(on.motor, on.end)}` : ''}`
+    }
+    if (info.signal !== undefined && info.signal < 4) {
+      const gpio = [pins.A.forward, pins.A.backward, pins.B.forward, pins.B.backward][info.signal]
+      return `${info.detail} · from GPIO ${gpio} (pin ${PINOUT.indexOf(`GPIO${gpio}`)})`
+    }
+    return info.detail
   }
   const plugUnder = () => ray.intersectObjects(cables.plugs(), false)[0]?.object ?? null
   /** Is the mouse over this motor (any part of it)? */
@@ -93,22 +133,30 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     }
     const port = portUnder()
     if (!port) {
-      if (holding) showLabel(e, wireName(holding.motor, holding.end), 'Click a gold GPIO pin to plug this end in · click empty space to let go')
+      if (holding) showLabel(e, wireName(holding.motor, holding.end), 'Click a gold GPIO pin, or a Motor Driver\'s OUT terminal, to plug this end in · click empty space to let go')
       return
     }
-    const { target, info } = port
+    const { target, info, board } = port
     // A pin is too thin to see lit up, so its whole (invisible) pin-sized hit box is drawn as a blue cube.
-    if (info.pin) {
+    if (info.pin || info.signal !== undefined || info.terminal) {
       marker.geometry = (target as THREE.Mesh).geometry
       marker.matrix.copy(target.matrixWorld)
       marker.visible = true
     }
     glow.show(target, GLOW.port)
+    const onDriver = board.type === 'driver'
+    if (holding) {
+      const gpio = gpioAt(port)
+      if (gpio !== null) return showLabel(e, info.name, `Click to plug this end in here (GPIO ${gpio})`)
+      const why = info.pin && gpioOf(info.pin) !== null ? 'A Motor Driver\'s signal wire is on this pin: plug the motor into that driver\'s OUT terminals'
+        : 'Motor wires go on gold GPIO pins or a Motor Driver\'s OUT terminals: this one has no signal for your code to switch'
+      return showLabel(e, info.name, why)
+    }
+    if (onDriver) return showLabel(e, info.name, driverDetail(info, board))
     if (!info.pin) return showLabel(e, info.name, info.detail)
     const gpio = gpioOf(info.pin)
-    if (holding) return showLabel(e, info.name, gpio === null ? 'Motor wires go on gold GPIO pins: this one has no signal for your code to switch' : 'Click to plug this end in here')
     const on = gpio === null ? null : assembly.wireAt(gpio)
-    showLabel(e, info.name, on ? `${wireName(on.motor, on.end)} (${on.end})` : info.detail)
+    showLabel(e, info.name, signalOn(info.pin) ?? (on ? `${wireName(on.motor, on.end)} (${on.end})` : info.detail))
   }
 
   dom.addEventListener('pointerleave', hide)
@@ -138,8 +186,8 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
         return true
       }
       const port = portUnder()
-      const gpio = port?.info.pin ? gpioOf(port.info.pin) : null
-      if (port?.info.pin && gpio === null) return true // not a signal pin: keep holding (the label explains why)
+      const gpio = port ? gpioAt(port) : null
+      if (port && gpio === null && (port.info.pin || port.info.terminal || port.info.signal !== undefined)) return true // not a place for it: keep holding (the label explains why)
       if (gpio !== null) assembly.plugWire(holding.motor, holding.end, gpio)
       drop() // the cables redraw next frame; the label comes back on the next mouse move
       return true

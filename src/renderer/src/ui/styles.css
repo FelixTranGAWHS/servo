@@ -71,7 +71,8 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
   transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s, visibility 0.38s;
 }
 #sidebar section { display: flex; flex-direction: column; min-height: 0; }
-#sidebar section.grow { flex: 1; }
+#sidebar section:not(.grow) { flex: none; } /* the parts list keeps its height: the sidebar scrolls instead of squashing it */
+#sidebar section.grow { flex: 1 0 auto; }
 #sidebar h4 { margin: 8px 6px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--ink-faint); }
 #library { display: flex; flex-direction: column; gap: 2px; }
 /* A group header (Structure, Motion…) folds its cards away. The cards' box animates from full height to 0. */
@@ -189,3 +190,43 @@ dialog.confirm .hint { color: var(--ink-faint); font-size: 12.5px; }
 .confirm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .confirm-buttons button { padding: 7px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-weight: 700; cursor: pointer; }
 .confirm-buttons button.danger { border-color: var(--red); background: var(--red); color: #fff; }
+dialog.burnout h3 { color: #c93338; }
+.confirm-buttons button.primary { border-color: var(--blue); background: var(--blue); color: #fff; }
+
+/* ---- Power meter (top right of the 3D view) ---- */
+#power-panel { position: absolute; top: 14px; right: 14px; width: 272px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); font-size: 12.5px; z-index: 3; }
+.pm-content { display: flex; flex-direction: column; gap: 8px; }
+.pm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pm-title { font-weight: 800; font-size: 14px; }
+.pm-battery { color: var(--ink-faint); font-size: 12px; white-space: nowrap; }
+.pm-gauge { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 8px; }
+.pm-volts { font-weight: 800; font-size: 24px; line-height: 1; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+.pm-charge { color: var(--ink-soft); text-align: right; }
+.pm-bar { grid-column: 1 / -1; height: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+.pm-fill { height: 100%; border-radius: inherit; transition: width 0.3s; }
+.pm-fill.good { background: var(--green); }
+.pm-fill.mid { background: var(--yellow); }
+.pm-fill.low { background: var(--red); }
+.pm-table { display: grid; grid-template-columns: 1fr auto auto; gap: 3px 10px; }
+.pm-th { font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--ink-faint); }
+.pm-num { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.pm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pm-stat { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: 10px; background: var(--bg); }
+.pm-num.big { font-size: 15px; }
+.pm-label { font-size: 10.5px; color: var(--ink-faint); }
+.pm-loads { display: flex; flex-direction: column; gap: 4px; }
+.pm-load { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; row-gap: 2px; }
+.pm-load-name { overflow: hidden; color: var(--ink-soft); text-overflow: ellipsis; white-space: nowrap; }
+.pm-load-bar { grid-column: 1 / -1; min-width: 2px; height: 4px; border-radius: 999px; transition: width 0.2s; }
+.pm-load-bar.pi { background: #2fbf71; }
+.pm-load-bar.driver { background: #6a42c2; }
+.pm-load-bar.motor { background: #f2c200; }
+.pm-note { padding: 7px 9px; border-radius: 10px; background: var(--bg); color: var(--ink-soft); line-height: 1.35; }
+.pm-note.warn { border: 1px solid var(--yellow); background: #fff8e1; color: #4a3b12; }
+.pm-note.soft { padding: 0; background: none; color: var(--ink-faint); }
+.pm-unlimited { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.pm-unlimited input { grid-row: span 2; width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
+.pm-hint { font-weight: 400; font-size: 11.5px; color: var(--ink-faint); }
+#properties input[type=range] { width: 100%; accent-color: var(--blue); }
+#properties .switch { display: flex; align-items: center; gap: 6px; }
+#properties .switch input { accent-color: var(--blue); }

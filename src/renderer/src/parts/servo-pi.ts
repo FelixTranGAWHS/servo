@@ -6,7 +6,11 @@ import * as THREE from 'three'
  * which the hover tool reads to highlight it and show its name.
  */
 
-export interface PortInfo { name: string; detail: string; pin?: number }
+/**
+ * What a hoverable port is. pin: a header pin (physical number). terminal: a Motor Driver's motor-wire terminal.
+ * signal: a Motor Driver's signal pin (0–3 = IN1–IN4). power: where the battery lead plugs into the Servo Pi.
+ */
+export interface PortInfo { name: string; detail: string; pin?: number; terminal?: { channel: 'A' | 'B'; out: 1 | 2 }; signal?: number; power?: boolean }
 
 /** The 40-pin header, by physical pin number (1–40): what each pin is. */
 export const PINOUT: string[] = ['',
@@ -112,7 +116,7 @@ export function servoPiBoard(ghost?: THREE.Material): THREE.Group {
 
   // Front edge (+z): power, two video ports, the camera connector and the audio jack.
   const frontZ = W / 2 - 0.0035
-  add(root, new THREE.BoxGeometry(0.009, 0.0032, 0.0075), M.metal, -L / 2 + 0.0112, top + 0.0016, frontZ, { name: 'Power in (USB-C)', detail: '5 V from a battery pack or a wall adapter' })
+  add(root, new THREE.BoxGeometry(0.009, 0.0032, 0.0075), M.metal, -L / 2 + 0.0112, top + 0.0016, frontZ, { name: 'Power in', detail: 'The battery plugs in here (5–12 V): the board makes its own 5 V from it', power: true })
   for (const [x, k] of [[-L / 2 + 0.026, 0], [-L / 2 + 0.0395, 1]] as const) {
     add(root, new THREE.BoxGeometry(0.0065, 0.003, 0.0075), M.metal, x, top + 0.0015, frontZ, { name: `Video out ${k} (micro HDMI)`, detail: 'Connect a monitor or TV' })
   }

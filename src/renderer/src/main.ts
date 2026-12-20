@@ -6,7 +6,7 @@ import { ProgramRunner } from './coding/runner'
 import { createScene } from './ui/scene'
 import { BuildTool, type Tool } from './ui/build-tool'
 import { setupPartMenu } from './ui/part-menu'
-import { resetRunButton, setupCodePanel } from './ui/code-panel'
+import { codeLog, resetRunButton, setupCodePanel } from './ui/code-panel'
 import { buildLibrary } from './ui/part-library'
 import { createBuildTree } from './ui/build-tree'
 import { setupPortHover } from './ui/port-hover'
@@ -18,6 +18,9 @@ import type { Part } from './parts/assembly'
 import { History } from './parts/history'
 import { createEditActions } from './ui/edit-actions'
 import { confirmDelete } from './ui/confirm-delete'
+import { PowerSystem, type PowerReading } from './electricity/power'
+import { createPowerMeter } from './ui/power-meter'
+import { createBurnouts } from './ui/burnout'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -27,6 +30,8 @@ const meshes = new Map<number, THREE.Object3D>()
 const runner = new ProgramRunner()
 const labels = createMotorLabels(assembly, meshes) // name tags over the motors, shown with the code panel
 const history = new History(assembly) // for Ctrl+Z
+const meter = createPowerMeter(assembly) // ⚡ Power: the budget while building, live readings while playing
+const burnouts = createBurnouts(assembly, meshes) // pins burnt by motors wired without a Motor Driver
 
 const status = document.getElementById('status')!
 const changed = () => {
@@ -34,13 +39,14 @@ const changed = () => {
   status.textContent = `${count} part${count === 1 ? '' : 's'} · ${assembly.mates.length} mate${assembly.mates.length === 1 ? '' : 's'}`
   tree?.refresh()
   labels.sync()
+  meter.refresh()
   history.record()
 }
 const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
 const edit = createEditActions(tool, assembly, history, (t, clicked) => pickTool(t, clicked))
 tool.confirmDelete = (ids) => confirmDelete(assembly, ids)
 /** A wire moved: it can change where a motor sits in the tree (wired motors sit under the Servo Pi). */
-const rewired = () => { history.record(); menu.refresh(); tree.refresh() }
+const rewired = () => { history.record(); menu.refresh(); tree.refresh(); meter.refresh() }
 const menu = setupPartMenu(tool, assembly, edit, rewired)
 const tree = createBuildTree(document.getElementById('build-tree')!, assembly, tool, { open: menu.showProperties })
 changed()
@@ -58,16 +64,21 @@ tool.onSelect = menu.showProperties
 
 // Play / Stop: physics runs only while playing. Stopping puts every part back where it was built.
 let sim: Simulation | null = null
+let power: PowerSystem | null = null // the battery's state while playing: each Play starts from the charge set in its Properties
+let reading: PowerReading | null = null
 const playButton = document.getElementById('play')!
 function togglePlay(): void {
   if (sim) {
     sim.dispose()
     sim = null
+    power = reading = null
     runner.stop() // a program can't keep running once its robot is put back
     resetRunButton()
+    burnouts.reset() // a fresh board
   } else {
     cables.carry = null // a wire in your hand stays loose
     sim = new Simulation(assembly, meshes)
+    power = new PowerSystem(assembly, meter.unlimited())
   }
   tool.setEnabled(!sim)
   codeGlow.clear() // glow shells don't follow moving parts
@@ -97,7 +108,18 @@ document.getElementById('toggle-code')!.addEventListener('click', (e) => {
 addEventListener('click', (e) => { if ((e.target as Element).closest?.('#topbar, #sidebar')) (document.activeElement as HTMLElement).blur() })
 const codeGlow = new Glow(view.scene)
 const workspace = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay() },
-  (ids) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected)) // no glow shells while parts move
+  (ids) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected), // no glow shells while parts move
+  powerProblem)
+
+/** Why the Servo Pi can't run a program right now (no power), or null if it can. */
+function powerProblem(): string | null {
+  if (meter.unlimited()) return null
+  const battery = assembly.battery()
+  if (!battery) return 'The Servo Pi has no power. Add a Battery Pack (Electronics), or tick Unlimited power in the ⚡ Power panel.'
+  if (battery.off) return 'The battery is switched off. Right-click it, choose Properties, and switch it on.'
+  if (battery.charge === 0) return 'The battery is flat. Right-click it, choose Properties, and charge it up.'
+  return null
+}
 const codePanel = document.getElementById('code-panel')!
 
 addEventListener('keydown', (e) => {
@@ -127,8 +149,8 @@ tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
 if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, get sim() { return sim } } })
-// A motor only gets power from the program while it's plugged into the Servo Pi.
-const powerOf = (motor: Part) => (sim && assembly.isPlugged(motor) ? runner.motorPower(motor) : 0)
+/** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
+const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 
 /** Puts the build back one step. Not while the robot runs: Stop first. */
 function undo(): void {
@@ -144,8 +166,21 @@ view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
   fly(dt)
   labels.setVisible(!codePanel.hidden)
-  sim?.setMotorPowers(powerOf)
+  if (sim && power) {
+    power.unlimited = meter.unlimited() // can be switched while playing
+    const motors = assembly.parts.filter((p) => p.type === 'motor')
+    reading = power.step(Math.min(dt, 0.1), motors.map((motor) => ({ motor, power: runner.motorPower(motor), speed: sim!.motorSpeed(motor.id) })))
+    for (const b of reading.burnt) burnouts.burn(b.motor, b.end, b.gpio)
+    if (reading.state === 'empty' && runner.running) {
+      runner.stop()
+      resetRunButton()
+      codeLog('The battery went flat, so the Servo Pi shut down and your program stopped.', 'error')
+    }
+  }
+  sim?.setMotorPowers((m) => driveOf(m)?.power ?? 0, (m) => driveOf(m)?.volts ?? 0)
   sim?.step(dt)
-  cables.update(powerOf)
+  burnouts.update(dt)
+  cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (reading?.state === 'ok' || reading?.state === 'unlimited' ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
+  meter.update(reading)
   view.render()
 })

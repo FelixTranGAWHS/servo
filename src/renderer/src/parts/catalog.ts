@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { shaftAxis, type Box, type PartType } from './assembly'
+import { isBattery, shaftAxis, type Box, type PartType } from './assembly'
 import { servoPiBoard } from './servo-pi'
+import { batteryPack, driverBoard } from './power-parts'
+import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 
 export const STUD = 0.04 // m between stud centers
 export const LAYER = STUD * 0.4 // m, one plate's thickness (same ratio as LEGO)
@@ -11,7 +13,7 @@ export const LAYER = STUD * 0.4 // m, one plate's thickness (same ratio as LEGO)
  * Sizes in studs (w, d) and plate layers (h). Plates are 1 layer thin, bricks 3 layers tall (like LEGO), and bars are
  * 1-layer metal strips with a row of holes instead of studs, like the hole-grid metal in robot kits.
  */
-export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: number; color: number }> = {
+export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: number; color: number; size?: string }> = {
   plate2x4: { name: 'Plate 2×4', w: 2, h: 1, d: 4, color: 0x4f7cff },
   plate: { name: 'Plate 4×6', w: 4, h: 1, d: 6, color: 0x4f7cff },
   plate2x8: { name: 'Plate 2×8', w: 2, h: 1, d: 8, color: 0x4f7cff },
@@ -28,6 +30,14 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   axle: { name: 'Axle', w: 1, h: 2, d: 2, color: 0x9aa3ad }, // pillow-block bearings holding a free-spinning rod
   caster: { name: 'Ball Caster', w: 1, h: 1, d: 1, color: 0x9aa3ad }, // a ball that rolls any way, so 2-motor robots can turn
   pi: { name: 'Servo Pi', w: 3, h: 2, d: 2, color: 0x1f7a3d }, // the computer that runs your code: an 85 × 56 mm board on a stud mount
+  driver: { name: 'Motor Driver', w: 2, h: 2, d: 2, color: 0x6a42c2 }, // runs two motors from the battery, switched by the Pi's pins
+  battery: { name: 'Battery Pack 4×AA', w: 2, h: 2, d: 2, color: 0x3a7bd5, size: '4×AA' },
+  battery2s: { name: 'Battery Pack Li-ion', w: 1, h: 2, d: 2, color: 0x16a085, size: 'Li-ion' },
+}
+
+/** A part's mass in kg: batteries weigh what real ones do (they're heavy for their size); other parts go by volume. */
+export function partMass(type: PartType, b: Pick<Box, 'w' | 'h' | 'd'>): number {
+  return isBattery(type) ? BATTERIES[type as BatteryType].massKg : b.w * STUD * b.h * LAYER * b.d * STUD * PHYSICS.partDensity
 }
 
 /** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
@@ -85,14 +95,17 @@ export function makePartMesh(type: PartType, b: Box, ghost?: THREE.Material, rot
   const W = b.w * STUD, H = b.h * LAYER, D = b.d * STUD
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type)) {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
-    const model = type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost) : piModel(ghost)
+    const model = type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
+      : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : piModel(ghost)
     const turned = type === 'pi' ? b.w < b.d : shaftAxis(b) === 'z'
     // The box's shape says if it's turned 90°; rot ≥ 2 adds a half turn, so it faces the other way (e.g. motor wires at the front).
-    model.rotation.y = (turned ? Math.PI / 2 : 0) + (rot >= 2 ? Math.PI : 0)
+    // A square part's box looks the same every way round, so it just turns by its quarter turns.
+    model.rotation.y = b.w === b.d ? (rot * Math.PI) / 2 : (turned ? Math.PI / 2 : 0) + (rot >= 2 ? Math.PI : 0)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -236,6 +249,15 @@ function piModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
   addMount(g, ghost, 3, 2)
   const board = servoPiBoard(ghost)
+  board.position.y = MOUNT_TOP
+  g.add(board)
+  return g
+}
+
+/** A board or battery model (bottom at y = 0) on a stud mount of w × d studs. */
+function boardModel(board: THREE.Group, ghost: THREE.Material | undefined, w: number, d: number): THREE.Group {
+  const g = new THREE.Group()
+  addMount(g, ghost, w, d)
   board.position.y = MOUNT_TOP
   g.add(board)
   return g

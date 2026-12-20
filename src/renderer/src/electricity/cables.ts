@@ -131,7 +131,12 @@ export class Cables {
           cable.hit.geometry.dispose()
           cable.hit.geometry = new THREE.TubeGeometry(curve, 20, HIT_RADIUS, 5)
           cable.plugs.pi.position.copy(piEnd).add(new THREE.Vector3(0, 0.0034, 0))
+          cable.plugs.pi.quaternion.identity()
           cable.plugs.motor.position.copy(motorEnd)
+          cable.plugs.motor.quaternion.identity()
+          // A loose or held end: its plug points the way the wire runs, with the wire going into its back.
+          if (!piIn || held === 'pi') onWireEnd(cable.plugs.pi, curve, piEnd, Y, 0.0034)
+          if (!motorIn || held === 'motor') onWireEnd(cable.plugs.motor, curve, motorEnd, Z, 0.0021)
         }
         // Current flows through the wire whose pin is switched on: it glows warm yellow.
         const on = end === 'forward' ? Math.max(p, 0) : Math.max(-p, 0)
@@ -263,6 +268,15 @@ function findPort(mesh: THREE.Object3D, test: (port: { pin?: number; power?: boo
   let hit: THREE.Object3D | null = null
   mesh.traverse((o) => { if (!hit && o.userData.port && test(o.userData.port)) hit = o })
   return hit
+}
+
+const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
+/** Puts a plug on the end of a wire: turned so its long side (axis) follows the wire, moved out so the wire ends in its back. */
+function onWireEnd(plug: THREE.Object3D, curve: THREE.Curve<THREE.Vector3>, end: THREE.Vector3, axis: THREE.Vector3, halfLength: number): void {
+  const atStart = curve.getPoint(0).distanceToSquared(end) < curve.getPoint(1).distanceToSquared(end)
+  const out = atStart ? curve.getTangent(0).negate() : curve.getTangent(1)
+  plug.quaternion.setFromUnitVectors(axis, out)
+  plug.position.copy(curve.getPoint(atStart ? 0 : 1)).addScaledVector(out, halfLength) // the wire's real end: arc() stops a little above its target
 }
 
 /** The header pin (by physical pin number) on a Servo Pi mesh: its pin-sized hit box. */

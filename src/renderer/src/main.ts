@@ -67,16 +67,20 @@ let sim: Simulation | null = null
 let power: PowerSystem | null = null // the battery's state while playing: each Play starts from the charge set in its Properties
 let reading: PowerReading | null = null
 const playButton = document.getElementById('play')!
+// Where the camera was when Play started: Stop puts it back, since the robot jumps home and you may have followed it far away.
+let playView: { position: THREE.Vector3; target: THREE.Vector3 } | null = null
 function togglePlay(): void {
   if (sim) {
     sim.dispose()
     sim = null
+    if (playView) { view.camera.position.copy(playView.position); view.controls.target.copy(playView.target); view.controls.update() }
     power = reading = null
     runner.stop() // a program can't keep running once its robot is put back
     resetRunButton()
     burnouts.reset() // a fresh board
   } else {
     cables.carry = null // a wire in your hand stays loose
+    playView = { position: view.camera.position.clone(), target: view.controls.target.clone() }
     sim = new Simulation(assembly, meshes)
     power = new PowerSystem(assembly, meter.unlimited())
     if (!runner.running) document.getElementById('run-code')!.click() // Play runs the program too (Run explains what's missing, if anything)

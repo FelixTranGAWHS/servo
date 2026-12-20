@@ -1,7 +1,10 @@
 import * as THREE from 'three'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 // A cartoon-style colored outline around a part: each of its meshes is drawn again, puffed out a little along
 // its surface normals and seen only from behind, so a rim of color shows around the edges.
+// The puffed copy uses smoothed normals (see shellGeometry), and is solid, not see-through: hard edges would split it
+// into cracked, jagged pieces, and see-through copies overlapping (a plate's studs on its body) would show darker patches.
 const vertexShader = `
   uniform float thickness;
   void main() {
@@ -9,16 +12,36 @@ const vertexShader = `
   }`
 const fragmentShader = `
   uniform vec3 color;
-  void main() { gl_FragColor = vec4(color, 0.95); }`
+  void main() { gl_FragColor = vec4(color, 1.0);
+  #include <colorspace_fragment>
+  }`
 
 export const glowMaterial = (color: number, thickness = 0.0013) => new THREE.ShaderMaterial({
   uniforms: { thickness: { value: thickness }, color: { value: new THREE.Color(color) } },
-  vertexShader, fragmentShader, side: THREE.BackSide, transparent: true, depthWrite: false,
+  vertexShader, fragmentShader, side: THREE.BackSide,
 })
 
 // Ports are small boxes, where an outline barely shows, so they get a see-through blue coat drawn on top instead.
 const portMaterial = new THREE.MeshBasicMaterial({ color: 0x2f6bff, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-export const GLOW = { hover: glowMaterial(0x4f7cff), selected: glowMaterial(0x1f5bff, 0.0022), danger: glowMaterial(0xff5a5f), port: portMaterial as THREE.Material }
+// Teal: it stands out on blue plates, orange bricks and yellow motors alike (a blue outline vanished on blue plates).
+export const GLOW = { hover: glowMaterial(0x2ee6c8), selected: glowMaterial(0x00b3a4, 0.0022), danger: glowMaterial(0xff5a5f), port: portMaterial as THREE.Material }
+
+const smoothed = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+/**
+ * A copy of a shape whose corners are shared between faces, with normals averaged across them, so pushing it out along
+ * its normals keeps it in one closed piece. Made once per shape and reused.
+ */
+function shellGeometry(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  let s = smoothed.get(g)
+  if (s) return s
+  const bare = new THREE.BufferGeometry()
+  bare.setAttribute('position', g.getAttribute('position'))
+  if (g.index) bare.setIndex(g.index)
+  s = mergeVertices(bare, 1e-6)
+  s.computeVertexNormals()
+  smoothed.set(g, s)
+  return s
+}
 
 /** Shows a glow around one object at a time. Only for build mode: the glow doesn't follow moving parts. */
 export class Glow {
@@ -46,7 +69,7 @@ export class Glow {
     target.traverse((m) => {
       if (!(m instanceof THREE.Mesh) || m instanceof THREE.InstancedMesh || !m.visible) return
       if ((m.material as THREE.Material).visible === false) return // e.g. the invisible click box around a motor
-      const shell = new THREE.Mesh(m.geometry, material)
+      const shell = new THREE.Mesh(shellGeometry(m.geometry), material)
       shell.matrixAutoUpdate = false
       shell.matrix.copy(m.matrixWorld)
       shell.userData.material = material

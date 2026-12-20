@@ -114,6 +114,28 @@ const overlaps = (a: Box, b: Box) => footprintsOverlap(a, b) && spansOn(a, b, 1)
 /** Do the two boxes touch face to face (not just at an edge or corner) along axis i? */
 const touchOn = (a: Box, b: Box, i: number) =>
   (lo(a, i) + len(a, i) === lo(b, i) || lo(b, i) + len(b, i) === lo(a, i)) && across(i).every((k) => spansOn(a, b, k))
+/** A connector pin between two touching parts: its middle on the face they share (grid steps), and the axis it crosses along. */
+export interface Pin { x: number; y: number; z: number; axis: Axis }
+/**
+ * The pins joining two touching parts: one per stud of the face they share (at least one, on a strip thinner than a stud,
+ * like the edge of a plate standing up). None if they don't touch face to face.
+ */
+export function pinsBetween(a: Box, b: Box): Pin[] {
+  const i = [0, 1, 2].find((k) => touchOn(a, b, k))
+  if (i === undefined) return []
+  const at = lo(a, i) + len(a, i) === lo(b, i) ? lo(b, i) : lo(a, i) // the shared face
+  const rows = across(i).map((k) => {
+    const start = Math.max(lo(a, k), lo(b, k)), size = Math.min(lo(a, k) + len(a, k), lo(b, k) + len(b, k)) - start
+    const n = Math.max(1, Math.floor(size / STUD_U))
+    return Array.from({ length: n }, (_, j) => start + size / 2 + (j - (n - 1) / 2) * STUD_U)
+  })
+  return rows[0].flatMap((u) => rows[1].map((v) => {
+    const p = [0, 0, 0]
+    p[i] = at; p[across(i)[0]] = u; p[across(i)[1]] = v
+    return { x: p[0], y: p[1], z: p[2], axis: AXES[i] }
+  }))
+}
+
 /** Two shafts (motor or axle) on one line with their boxes touching end to end: one spins the other. */
 function shaftsMeet(a: Placed, b: Placed): boolean {
   const axis = shaftAxis(a), i = AXES.indexOf(axis)

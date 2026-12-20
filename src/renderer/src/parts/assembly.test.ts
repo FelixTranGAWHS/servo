@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Assembly, LAYER_U, STUD_U, ratioWords, shaftAxis, wheelName, type Box } from './assembly.ts'
+import { Assembly, LAYER_U, STUD_U, pinsBetween, ratioWords, shaftAxis, wheelName, type Box } from './assembly.ts'
 import { orientation, worldSize } from './orientation.ts'
 
 /** Tests are written in studs (x, z, w, d) and plate layers (y, h): this turns them into grid steps. */
@@ -359,4 +359,15 @@ test('turning or tipping a motor turns its shaft', () => {
   assert.equal(shaftAxis({ ...box, rot: 1 }), 'z')
   assert.equal(shaftAxis({ ...box, up: 'x+' }), 'y') // on its side against a wall: the shaft stands up
   assert.equal(shaftAxis({ ...box, up: 'x+', rot: 1 }), 'z') // turned on the wall: level again
+})
+
+test('connector pins: one per stud of the shared face, at least one on a thin edge, none if not touching', () => {
+  const plate = plateAt(0, 0)
+  const brick = S({ x: 3, y: 1, z: 0, w: 1, h: 3, d: 4 })
+  const pins = pinsBetween(plate, brick)
+  assert.equal(pins.length, 4) // a 1×4 brick on studs
+  assert.deepEqual(pins[0], { x: 17.5, y: 2, z: 2.5, axis: 'y' }) // on the plate's top, under the first stud
+  const wall = { x: 10, y: 2, z: 0, w: 2, h: 20, d: 30 } // a 4×6 plate standing on its edge
+  assert.equal(pinsBetween(plate, wall).length, 6) // 1 across its thin edge, by 6 along it
+  assert.deepEqual(pinsBetween(plate, S({ x: 10, y: 0, z: 0, w: 1, h: 3, d: 2 })), [])
 })

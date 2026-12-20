@@ -56,6 +56,10 @@ export class BuildTool {
   confirmDelete: (ids: number[]) => Promise<boolean> = async () => true
   /** Left click on a part with the Select tool. */
   onSelect: (id: number) => void = () => {}
+  /** After each mouse move: where the ghost would snap on (null if nowhere), and the part lit up under the mouse (or null). */
+  onAimed: (box: Box | null, id: number | null) => void = () => {}
+  private aimedBox: Box | null = null
+  private aimedId: number | null = null
 
   constructor(
     private scene: THREE.Scene,
@@ -202,6 +206,11 @@ export class BuildTool {
   }
 
   private aim(e: PointerEvent): void {
+    this.aimedBox = this.aimedId = null
+    this.aimAt(e)
+    this.onAimed(this.aimedBox, this.aimedId)
+  }
+  private aimAt(e: PointerEvent): void {
     this.lastMove = e
     this.target = this.wheelTarget = this.deleteTarget = this.pasteTarget = null
     this.ghost.visible = false
@@ -212,6 +221,7 @@ export class BuildTool {
       const id = this.pick(e)
       const type = this.assembly.parts.find((p) => p.id === id)?.type
       if (id !== null && !this.hoverTaken() && type !== 'pi' && type !== 'driver') this.glow.show(this.meshes.get(id)!)
+      if (id !== null && type) this.aimedId = id
       return
     }
     if (this.tool === 'delete') {
@@ -262,7 +272,9 @@ export class BuildTool {
         }
       }
       this.target = box
-      this.showGhost(partCenter(box), this.assembly.canPlace(box))
+      const ok = this.assembly.canPlace(box)
+      if (ok) this.aimedBox = box
+      this.showGhost(partCenter(box), ok)
       return
     }
 
@@ -294,6 +306,7 @@ export class BuildTool {
     const { x, z } = footprint(w, d)
     const y = this.assembly.restingY({ x, y: from, z, w, h, d }, from)
     this.target = { x, y: y ?? from, z, w, h, d }
+    if (y !== null) this.aimedBox = this.target
     this.showGhost(partCenter(this.target), y !== null)
   }
 

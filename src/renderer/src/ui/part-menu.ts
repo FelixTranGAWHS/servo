@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, pinsBetween, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -96,7 +96,11 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       const n = (v: number) => String(Math.round(v * 10) / 10)
       rows.push(['Position', `x ${n(item.x / STUD_U)}, z ${n(item.z / STUD_U)} studs, layer ${n(item.y / LAYER_U)}, turned ${(item.rot ?? 0) * 90}°${item.up ? ', standing on its side' : ''}`])
       const mates = assembly.mates.filter((m) => m.a === id || m.b === id)
-        .map((m) => `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, m.a === id ? m.b : m.a)}`)
+        .map((m) => {
+          const other = m.a === id ? m.b : m.a, part = assembly.parts.find((p) => p.id === other)
+          const pins = m.kind === 'fixed' && part ? pinsBetween(item, part).length : 0
+          return `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, other)}${pins ? ` · ${pins} pin${pins > 1 ? 's' : ''}` : ''}`
+        })
       rows.push(['Mates', mates.join('\n') || 'None (resting on the floor)'])
       if (item.type === 'motor' && item.pins) {
         rows.push(['Forward pin', pinPicker(item, 'forward')])

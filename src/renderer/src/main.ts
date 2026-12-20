@@ -17,6 +17,7 @@ import { GLOW, Glow } from './ui/glow'
 import type { Part } from './parts/assembly'
 import { History } from './parts/history'
 import { createEditActions } from './ui/edit-actions'
+import { createConnectors } from './ui/connectors'
 import { confirmDelete } from './ui/confirm-delete'
 import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
@@ -33,6 +34,7 @@ const history = new History(assembly) // for Ctrl+Z
 const meter = createPowerMeter(assembly) // ⚡ Power: the budget while building, live readings while playing
 const burnouts = createBurnouts(assembly, meshes) // pins burnt by motors wired without a Motor Driver
 
+const connectors = createConnectors(view.scene, assembly) // pins where parts join: on the ghost, under the mouse, or all (J)
 const status = document.getElementById('status')!
 const changed = () => {
   const count = assembly.parts.length + assembly.wheels.length
@@ -40,6 +42,7 @@ const changed = () => {
   tree?.refresh()
   labels.sync()
   meter.refresh()
+  connectors.refresh()
   history.record()
 }
 const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
@@ -61,6 +64,7 @@ buildLibrary(document.getElementById('library')!, pickTool)
 for (const t of ['delete', 'select'] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
 pickTool('select', false)
 tool.onSelect = menu.showProperties
+tool.onAimed = connectors.show
 
 // Play / Stop: physics runs only while playing. Stopping puts every part back where it was built.
 let sim: Simulation | null = null
@@ -86,6 +90,7 @@ function togglePlay(): void {
     if (!runner.running) document.getElementById('run-code')!.click() // Play runs the program too (Run explains what's missing, if anything)
   }
   tool.setEnabled(!sim)
+  connectors.setEnabled(!sim)
   codeGlow.clear() // glow shells don't follow moving parts
   document.getElementById('hint')!.hidden = !sim || assembly.looseMotors().length === 0
   playButton.classList.toggle('running', !!sim)
@@ -142,6 +147,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'F5') { e.preventDefault(); togglePlay() } // Space flies the camera up (see fly-keys.ts)
   if (e.code === 'KeyR') rotate()
   if (e.code === 'KeyT') tip()
+  if (e.code === 'KeyJ') connectors.toggleAll()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
   if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
   if (ctrl && e.code === 'KeyZ') { undo(); return }

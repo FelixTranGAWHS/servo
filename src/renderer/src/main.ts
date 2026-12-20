@@ -79,6 +79,7 @@ function togglePlay(): void {
     cables.carry = null // a wire in your hand stays loose
     sim = new Simulation(assembly, meshes)
     power = new PowerSystem(assembly, meter.unlimited())
+    if (!runner.running) document.getElementById('run-code')!.click() // Play runs the program too (Run explains what's missing, if anything)
   }
   tool.setEnabled(!sim)
   codeGlow.clear() // glow shells don't follow moving parts

@@ -63,6 +63,7 @@ export function createScene(container: HTMLElement) {
     renderer.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    renderer.render(scene, camera) // resizing wipes the canvas: redraw now, or it shows white until the next frame
   }
   new ResizeObserver(fit).observe(container)
   fit()

@@ -20,6 +20,7 @@ const M = {
   holder: std(0x2a2d33, 0, 0.6),
   cellBody: std(0x1c1c1e, 0.2, 0.35),
   cellBand: std(0xcf9060, 0.3, 0.4), // the classic soft copper band at the + end
+  liCell: std(0x16a085, 0.2, 0.35),
   cellEnd: std(0xd3d8de, 0.85, 0.28),
   insulator: std(0xf3f1ea),
   switchWhite: std(0xf3f1ea, 0, 0.4),
@@ -149,14 +150,17 @@ export function batteryPack(kind: '4aa' | '2s', ghost?: THREE.Material): THREE.G
     const cell = new THREE.Group()
     cell.userData.port = info
     root.add(cell)
-    const L = len - 0.002, band = L * 0.3
-    add(new THREE.CylinderGeometry(r, r, L - band, 28).rotateX(Math.PI / 2), M.cellBody, x, y, -dir * band / 2, undefined, false, cell)
-    add(new THREE.CylinderGeometry(r, r, band, 28).rotateX(Math.PI / 2), M.cellBand, x, y, dir * (L - band) / 2, undefined, false, cell)
-    if (!ghost) for (const [sign, z] of [['+', dir * (L - band) / 2], ['−', -dir * (L / 2 - band / 2)]] as const) {
-      const mark = new THREE.Mesh(new THREE.PlaneGeometry(r, r), sign === '+' ? darkPlus() : textMaterial(sign))
-      mark.rotation.x = -Math.PI / 2
-      mark.position.set(x, y + r + 0.0002, z)
-      cell.add(mark)
+    if (!aa) add(new THREE.CylinderGeometry(r, r, len - 0.002, 28).rotateX(Math.PI / 2), M.liCell, x, y, 0, undefined, false, cell)
+    else { // AA: black body, copper band at the + end, and + / − marks
+      const L = len - 0.002, band = L * 0.3
+      add(new THREE.CylinderGeometry(r, r, L - band, 28).rotateX(Math.PI / 2), M.cellBody, x, y, -dir * band / 2, undefined, false, cell)
+      add(new THREE.CylinderGeometry(r, r, band, 28).rotateX(Math.PI / 2), M.cellBand, x, y, dir * (L - band) / 2, undefined, false, cell)
+      if (!ghost) for (const [sign, z] of [['+', dir * (L - band) / 2], ['−', -dir * (L / 2 - band / 2)]] as const) {
+        const mark = new THREE.Mesh(new THREE.PlaneGeometry(r, r), sign === '+' ? darkPlus() : textMaterial(sign))
+        mark.rotation.x = -Math.PI / 2
+        mark.position.set(x, y + r + 0.0002, z)
+        cell.add(mark)
+      }
     }
     add(new THREE.CylinderGeometry(r * 0.98, r * 0.98, 0.001, 28).rotateX(Math.PI / 2), M.cellEnd, x, y, -dir * (len / 2 - 0.0005), undefined, false, cell)
     add(new THREE.CylinderGeometry(r * 0.35, r * 0.35, 0.0016, 16).rotateX(Math.PI / 2), M.cellEnd, x, y, dir * (len / 2 - 0.0002), undefined, false, cell) // + nub

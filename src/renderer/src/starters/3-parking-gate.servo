@@ -1,0 +1,418 @@
+{
+ "servo": 1,
+ "build": {
+  "parts": [
+   {
+    "id": 1,
+    "type": "plate6x8",
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "w": 30,
+    "h": 2,
+    "d": 40
+   },
+   {
+    "id": 2,
+    "type": "pi",
+    "x": 0,
+    "y": 2,
+    "z": 0,
+    "w": 15,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 3,
+    "type": "battery",
+    "x": 15,
+    "y": 2,
+    "z": 0,
+    "w": 10,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 4,
+    "type": "servo",
+    "x": 26,
+    "y": 2,
+    "z": 20,
+    "w": 4,
+    "h": 5,
+    "d": 5,
+    "up": "x+",
+    "gpio": 4
+   },
+   {
+    "id": 5,
+    "type": "bar1x12",
+    "x": 30,
+    "y": 2,
+    "z": 20,
+    "w": 2,
+    "h": 5,
+    "d": 60,
+    "up": "x+"
+   },
+   {
+    "id": 6,
+    "type": "brick2x2",
+    "x": 5,
+    "y": 2,
+    "z": 20,
+    "w": 10,
+    "h": 6,
+    "d": 10
+   },
+   {
+    "id": 7,
+    "type": "servo",
+    "x": 5,
+    "y": 8,
+    "z": 25,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 14
+   },
+   {
+    "id": 8,
+    "type": "plate2x4",
+    "x": 5,
+    "y": 12,
+    "z": 20,
+    "w": 10,
+    "h": 2,
+    "d": 20,
+    "color": 15022389
+   },
+   {
+    "id": 9,
+    "type": "led",
+    "x": 20,
+    "y": 2,
+    "z": 30,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 15
+   },
+   {
+    "id": 10,
+    "type": "ledGreen",
+    "x": 20,
+    "y": 2,
+    "z": 35,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 7
+   },
+   {
+    "id": 11,
+    "type": "button",
+    "x": 10,
+    "y": 2,
+    "z": 35,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 8
+   }
+  ],
+  "mates": [
+   {
+    "kind": "fixed",
+    "a": 2,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 3,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 3,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 4,
+    "b": 1
+   },
+   {
+    "kind": "revolute",
+    "a": 5,
+    "b": 4
+   },
+   {
+    "kind": "fixed",
+    "a": 6,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 6
+   },
+   {
+    "kind": "revolute",
+    "a": 8,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 9
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 1
+   }
+  ],
+  "wheels": [],
+  "nextId": 12,
+  "raised": 0
+ },
+ "code": {
+  "language": "blocks",
+  "blocks": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "servo_on_start",
+      "id": "T:F**t8{y]@3:l[lPo2n",
+      "x": 30,
+      "y": 30,
+      "inputs": {
+       "DO": {
+        "block": {
+         "type": "servo_led",
+         "id": "_ro0cFGc=x9dUa:3~ih[",
+         "fields": {
+          "LED": "9",
+          "STATE": "on"
+         },
+         "next": {
+          "block": {
+           "type": "servo_led",
+           "id": "5:@7Z+}T?P^(M]c]g0dM",
+           "fields": {
+            "LED": "10",
+            "STATE": "off"
+           },
+           "next": {
+            "block": {
+             "type": "servo_servo_angle",
+             "id": "hBJ+T0mKOg|!!rL/3ul]",
+             "fields": {
+              "SERVO": "4"
+             },
+             "inputs": {
+              "ANGLE": {
+               "shadow": {
+                "type": "math_number",
+                "id": "RCSl!ZTBu?9@O4DDJ]VM",
+                "fields": {
+                 "NUM": 90
+                }
+               }
+              }
+             },
+             "next": {
+              "block": {
+               "type": "servo_servo_angle",
+               "id": "*LX+0u8HXO!1~ThtrI{S",
+               "fields": {
+                "SERVO": "7"
+               },
+               "inputs": {
+                "ANGLE": {
+                 "shadow": {
+                  "type": "math_number",
+                  "id": "6QU4i#g).r92qjV}mN$K",
+                  "fields": {
+                   "NUM": 90
+                  }
+                 }
+                }
+               },
+               "next": {
+                "block": {
+                 "type": "servo_forever",
+                 "id": "L9kA76UuXz*bEi_F82*B",
+                 "inputs": {
+                  "DO": {
+                   "block": {
+                    "type": "servo_button_wait",
+                    "id": "d790_}aO*nTmh^,q0gc%",
+                    "fields": {
+                     "BUTTON": "11",
+                     "WHEN": "press"
+                    },
+                    "next": {
+                     "block": {
+                      "type": "servo_led",
+                      "id": "jmKixt=GWe;Q6:YksKgd",
+                      "fields": {
+                       "LED": "9",
+                       "STATE": "off"
+                      },
+                      "next": {
+                       "block": {
+                        "type": "servo_led",
+                        "id": "E`F}ms#+FO,:m$]N:~~!",
+                        "fields": {
+                         "LED": "10",
+                         "STATE": "on"
+                        },
+                        "next": {
+                         "block": {
+                          "type": "servo_servo_angle",
+                          "id": "`r[hS[:[0F@N-YM+)[gU",
+                          "fields": {
+                           "SERVO": "4"
+                          },
+                          "inputs": {
+                           "ANGLE": {
+                            "shadow": {
+                             "type": "math_number",
+                             "id": "j}V$%GKf@!-(EU!iCl*C",
+                             "fields": {
+                              "NUM": 0
+                             }
+                            }
+                           }
+                          },
+                          "next": {
+                           "block": {
+                            "type": "servo_servo_angle",
+                            "id": "!M%wkVM0.D|A6^}c:%$D",
+                            "fields": {
+                             "SERVO": "7"
+                            },
+                            "inputs": {
+                             "ANGLE": {
+                              "shadow": {
+                               "type": "math_number",
+                               "id": "gFX1T^Y#;yM9BVT~::[{",
+                               "fields": {
+                                "NUM": 0
+                               }
+                              }
+                             }
+                            },
+                            "next": {
+                             "block": {
+                              "type": "servo_wait",
+                              "id": ")RP.16z0(!v|U#ctA@Eh",
+                              "fields": {
+                               "SECONDS": 3
+                              },
+                              "next": {
+                               "block": {
+                                "type": "servo_servo_angle",
+                                "id": "3W}?b%@18E2B0F[?8Ui.",
+                                "fields": {
+                                 "SERVO": "4"
+                                },
+                                "inputs": {
+                                 "ANGLE": {
+                                  "shadow": {
+                                   "type": "math_number",
+                                   "id": "hpp5Iuq9yXC[qACF+(ha",
+                                   "fields": {
+                                    "NUM": 90
+                                   }
+                                  }
+                                 }
+                                },
+                                "next": {
+                                 "block": {
+                                  "type": "servo_servo_angle",
+                                  "id": "!$FQ32UC/GCy-mYJ:iO%",
+                                  "fields": {
+                                   "SERVO": "7"
+                                  },
+                                  "inputs": {
+                                   "ANGLE": {
+                                    "shadow": {
+                                     "type": "math_number",
+                                     "id": "[-;}LnkK]~YvvvEIU,?(",
+                                     "fields": {
+                                      "NUM": 90
+                                     }
+                                    }
+                                   }
+                                  },
+                                  "next": {
+                                   "block": {
+                                    "type": "servo_led",
+                                    "id": "lXt4VzWnD|()@6+W/,HX",
+                                    "fields": {
+                                     "LED": "10",
+                                     "STATE": "off"
+                                    },
+                                    "next": {
+                                     "block": {
+                                      "type": "servo_led",
+                                      "id": "/Hk3|OerS3k61@7Ik2|m",
+                                      "fields": {
+                                       "LED": "9",
+                                       "STATE": "on"
+                                      }
+                                     }
+                                    }
+                                   }
+                                  }
+                                 }
+                                }
+                               }
+                              }
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "javascript": "",
+  "python": "# Parking gate: press the button and the barrier lifts, the sign turns, and the light goes green.\n# After 3 seconds it all goes back. Try changing the angles, or the wait.\nfrom gpiozero import AngularServo, LED, Button\nfrom time import sleep\n\nbarrier = AngularServo(4, min_angle=0, max_angle=180)  # 90 = down (across the road), 0 = straight up\nsign = AngularServo(14, min_angle=0, max_angle=180)     # 90 = facing the cars, 0 = turned away\nred = LED(15)\ngreen = LED(7)\nbutton = Button(8)\n\nred.on()\nbarrier.angle = 90\nsign.angle = 90\n\nwhile True:\n    button.wait_for_press()\n    red.off()\n    green.on()\n    barrier.angle = 0\n    sign.angle = 0\n    sleep(3)\n    barrier.angle = 90\n    sign.angle = 90\n    green.off()\n    red.on()\n"
+ },
+ "unlimitedPower": false
+}

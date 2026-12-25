@@ -10,6 +10,8 @@ export interface SaveFile {
   build: AssemblyState
   code: { language: 'blocks' | 'javascript'; blocks: object | null; javascript: string }
   unlimitedPower: boolean
+  /** The mission it's set up for, if any: it shows its course and checks the run. */
+  mission?: 'delivery'
 }
 
 export const FILE_VERSION = 1
@@ -58,5 +60,5 @@ export function parseSave(text: string, sizeOf: (type: string) => { w: number; h
     blocks: c?.blocks && typeof c.blocks === 'object' ? c.blocks : null,
     javascript: typeof c?.javascript === 'string' ? c.javascript : '',
   }
-  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true }
+  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true, ...(f.mission === 'delivery' ? { mission: 'delivery' as const } : {}) }
 }

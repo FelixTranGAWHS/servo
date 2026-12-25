@@ -45,6 +45,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   ledGreen: { name: 'Green LED', w: 1, h: 2, d: 1, color: 0x2bff4a, size: 'Green' },
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
+  cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
 }
 
 /** A part's own size in grid steps, before it's turned or tipped (the catalog lists studs and layers). */

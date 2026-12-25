@@ -22,6 +22,7 @@ import { confirmDelete } from './ui/confirm-delete'
 import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
+import { createMission } from './ui/mission-panel'
 import { readColors, readDistances, type ColorReading, type DistanceReading } from './physics/sensors'
 import { createSensorReadout } from './ui/sensor-readout'
 import { setupFileMenu } from './ui/file-menu'
@@ -158,8 +159,11 @@ const { workspace, code } = setupCodePanel(assembly, runner, () => { if (!sim) t
   (ids) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected), // no glow shells while parts move
   powerProblem)
 
+// ⚑ Mission (M): the Delivery Bot course on the floor, and a card that checks each run and scores it.
+const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
+
 const file = setupFileMenu({
-  assembly, tool, history, code, power: meter,
+  assembly, tool, history, code, power: meter, mission,
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
   opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
 })
@@ -199,6 +203,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyU') buildUnder()
   if (e.code === 'KeyL') tool.liftBuild()
   if (e.code === 'KeyJ') connectors.toggleAll()
+  if (e.code === 'KeyM') mission.set(!mission.on())
   if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
   if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
@@ -222,7 +227,7 @@ const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, ass
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, file, get sim() { return sim } } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, file, mission, get sim() { return sim } } })
 /** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
 const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 
@@ -266,12 +271,13 @@ view.renderer.setAnimationLoop(() => {
   }
   sim?.setMotorPowers((m) => driveOf(m)?.power ?? 0, (m) => driveOf(m)?.volts ?? 0)
   sim?.step(dt)
+  mission.update(sim ? { fastest: sim.fastest(), usedMah: reading?.usedMah ?? 0, unlimited: meter.unlimited() } : null, dt)
   burnouts.update(dt)
   sinceSensed += dt
   if (sinceSensed > 1 / 15) {
     sinceSensed = 0
     distances = readDistances(assembly, meshes)
-    colors = readColors(assembly, meshes)
+    colors = readColors(assembly, meshes, mission.paint)
     readout.update(distances, colors)
     runner.feed()
   }

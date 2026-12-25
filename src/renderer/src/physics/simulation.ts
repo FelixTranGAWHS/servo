@@ -164,6 +164,11 @@ export class Simulation {
     return sum / mine.length
   }
 
+  /** The fastest any body moves (m/s): near 0 once the robot and everything it pushed have come to rest. */
+  fastest(): number {
+    return Math.max(0, ...[...new Set(this.links.map((l) => l.body))].map((b) => { const v = b.linvel(); return Math.hypot(v.x, v.y, v.z) }))
+  }
+
   /** Advances physics by dt seconds of real time, in fixed steps so speed doesn't depend on the monitor. */
   step(dt: number): void {
     this.leftover += Math.min(dt, 0.1) // after a pause or a slow frame, don't try to catch up all at once

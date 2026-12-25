@@ -19,6 +19,7 @@ const sizeOf = (type: string) => (type in CATALOG ? partSize(type as keyof typeo
 export function setupFileMenu(deps: {
   assembly: Assembly; tool: BuildTool; history: History; code: CodeStore
   power: { unlimited(): boolean; setUnlimited(on: boolean): void }
+  mission: { on(): boolean; set(on: boolean): void }
   /** Stops Play, if it's on: a build is only opened or changed while building. */
   stopPlay(): void
   /** After a build is opened: redraw what shows it (menus, tree). */
@@ -26,7 +27,7 @@ export function setupFileMenu(deps: {
 }) {
   const { assembly, tool, history, code, power } = deps
   let file: OpenedFile | null = null
-  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited() })
+  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.on() ? { mission: 'delivery' as const } : {}) })
   const key = () => JSON.stringify(current())
   let saved = key()
   const dirty = () => key() !== saved
@@ -69,6 +70,7 @@ export function setupFileMenu(deps: {
     tool.reload()
     history.reset() // undo mustn't bring the old build back
     power.setUnlimited(f.unlimitedPower)
+    deps.mission.set(f.mission === 'delivery')
     const problem = code.set(f.code)
     file = from
     saved = key()

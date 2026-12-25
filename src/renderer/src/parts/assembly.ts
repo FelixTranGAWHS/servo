@@ -12,6 +12,7 @@ export type PartType =
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
   | 'distance' | 'color'
+  | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
 /** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
 export const isStructure = (type: PartType) => /^(plate|brick|bar|rod)/.test(type)

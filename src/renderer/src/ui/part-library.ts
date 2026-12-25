@@ -31,6 +31,9 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
     { tool: 'color', name: 'Color Sensor', desc: 'sees the color below it' },
   ] },
+  { title: 'Mission', items: [
+    { tool: 'cargo', name: 'Cargo Box', desc: 'carry or push it from A to B (Delivery Bot mission)' },
+  ] },
 ]
 
 /** Builds the parts sidebar, with a little picture of each part rendered from its real 3D model. */

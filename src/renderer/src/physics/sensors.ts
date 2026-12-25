@@ -50,8 +50,8 @@ export function readDistances(assembly: Assembly, meshes: Map<number, THREE.Obje
   }))
 }
 
-/** What every Color Sensor sees right now: the color of the part, wheel or floor below its eye. */
-export function readColors(assembly: Assembly, meshes: Map<number, THREE.Object3D>): Map<number, ColorReading> {
+/** What every Color Sensor sees right now: the color of the part, wheel or floor below its eye (paint gives the floor's color where it's painted, like a mission's line). */
+export function readColors(assembly: Assembly, meshes: Map<number, THREE.Object3D>, paint?: (x: number, z: number) => number | null): Map<number, ColorReading> {
   const sensors = sensorsOf(assembly, meshes, 'color')
   if (!sensors.length) return new Map()
   const partOf = new Map([...meshes].map(([id, m]) => [m, assembly.parts.find((p) => p.id === id)]))
@@ -59,7 +59,7 @@ export function readColors(assembly: Assembly, meshes: Map<number, THREE.Object3
     const { from, to, object } = cast(mesh, meshes, COLOR_RANGE)
     const seen = object && object !== 'floor' ? partOf.get(object) : undefined
     // A part's own color (or the one the student painted it); a wheel's piece by its material; nothing in range is dark.
-    const hex = object === 'floor' ? FLOOR_COLOR : seen ? seen.color ?? CATALOG[seen.type].color
+    const hex = object === 'floor' ? paint?.(to.x, to.z) ?? FLOOR_COLOR : seen ? seen.color ?? CATALOG[seen.type].color
       : object ? ((object as THREE.Mesh).material as THREE.MeshStandardMaterial).color?.getHex() ?? 0 : 0
     const rgb: [number, number, number] = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]
     return [part.id, { rgb, name: colorName(rgb), from, to }]

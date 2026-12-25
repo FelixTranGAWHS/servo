@@ -196,6 +196,9 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
     }
   }
   // Blockly's "print" block normally shows a browser alert; ours writes to the program output instead.
+  // Every other loop (repeat, repeat until …) pauses a moment each time round too: with an empty body, "repeat until the
+  // Color Sensor sees red" would otherwise spin forever without new sensor readings (or Stop) ever reaching it.
+  javascriptGenerator.INFINITE_LOOP_TRAP = 'await sleep(0);\n'
   javascriptGenerator.forBlock.text_print = (block) => `print(${javascriptGenerator.valueToCode(block, 'TEXT', JsOrder.NONE) || "''"});\n`
 }
 

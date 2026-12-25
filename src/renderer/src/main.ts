@@ -140,6 +140,7 @@ function buildUnder(): void {
   underButton.classList.toggle('active', tool.under)
 }
 underButton.addEventListener('click', buildUnder)
+document.getElementById('lift')!.addEventListener('click', () => tool.liftBuild())
 document.getElementById('reset-view')!.addEventListener('click', view.resetView)
 // Hide or show the parts menu (the CSS animates it; see body.side-hidden in styles.css).
 document.getElementById('toggle-sidebar')!.addEventListener('click', (e) => {
@@ -183,6 +184,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') tip()
   if (e.code === 'KeyE') lieOnEdge()
   if (e.code === 'KeyU') buildUnder()
+  if (e.code === 'KeyL') tool.liftBuild()
   if (e.code === 'KeyJ') connectors.toggleAll()
   if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac

@@ -425,13 +425,16 @@ test('a Distance Sensor gets its own trigger and echo pins, apart from the LEDs'
   assert.equal(a.place('led', S({ x: 2, y: 1, z: 0, w: 1, h: 2, d: 1 }))!.gpio, 7)
 })
 
-test('a part hung under a plate on the floor lifts the build to make room, and is held by the plate', () => {
+test('Lift raises the build so parts can hang under it, and deleting its lowest part keeps the rest', () => {
   const a = new Assembly()
   const plate = a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))!
-  assert.equal(a.place('color', S({ x: 0, y: -1, z: 0, w: 1, h: 1, d: 1 })), null) // not with place: that never goes under the floor
-  const sensor = a.placeBelow('color', S({ x: 0, y: -1, z: 0, w: 1, h: 1, d: 1 }))!
-  assert.equal(sensor.y, 0)
-  assert.equal(plate.y, LAYER_U) // lifted one layer
-  assert.ok(a.mates.some((m) => m.a === sensor.id && m.b === plate.id))
-  assert.equal(a.placeBelow('brick1x2', S({ x: 7, y: -3, z: 0, w: 1, h: 3, d: 2 })), null) // nothing above it to hang from
+  const pi = a.place('pi', S({ x: 0, y: 1, z: 0, w: 3, h: 2, d: 2 }))!
+  assert.equal(a.place('color', S({ x: 0, y: -1, z: 0, w: 1, h: 1, d: 1 })), null) // under the floor: no room yet
+  a.lift(LAYER_U)
+  const sensor = a.place('color', S({ x: 0, y: 0, z: 0, w: 1, h: 1, d: 1 }))!
+  assert.ok(a.mates.some((m) => m.a === sensor.id && m.b === plate.id)) // hangs from the plate
+  const wall = a.place('brick2x4', S({ x: 8, y: 0, z: 0, w: 2, h: 3, d: 4 }))! // something else on the floor nearby
+  assert.deepEqual(a.remove(sensor.id), [sensor.id]) // the lifted build stays
+  assert.deepEqual(a.remove(pi.id), [pi.id]) // and so does its lowest layer, with nothing on the floor under it
+  assert.ok(a.parts.includes(plate) && a.parts.includes(wall))
 })

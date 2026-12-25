@@ -182,7 +182,8 @@ function shaftsMeet(a: Placed, b: Placed): boolean {
 }
 
 /** Everything in a build, as plain data: for undo (and later, save files). */
-export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number }
+/** raised: how far the build was lifted (the Lift button), in grid steps; its base at that height counts as ground. */
+export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number; raised?: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
 export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }[] }
@@ -192,13 +193,15 @@ export class Assembly {
   mates: Mate[] = []
   wheels: Wheel[] = []
   private nextId = 1
+  /** How far the build was lifted (grid steps): parts at this height stand on the ground, like parts on the floor. */
+  private raised = 0
 
   snapshot(): AssemblyState {
-    return structuredClone({ parts: this.parts, mates: this.mates, wheels: this.wheels, nextId: this.nextId })
+    return structuredClone({ parts: this.parts, mates: this.mates, wheels: this.wheels, nextId: this.nextId, raised: this.raised })
   }
   load(state: AssemblyState): void {
     const s = structuredClone(state)
-    this.parts = s.parts; this.mates = s.mates; this.wheels = s.wheels; this.nextId = s.nextId
+    this.parts = s.parts; this.mates = s.mates; this.wheels = s.wheels; this.nextId = s.nextId; this.raised = s.raised ?? 0
   }
 
   /** Copies parts by id. Wheels come along with their motor or axle. Returns null if no parts were picked. */
@@ -340,12 +343,9 @@ export class Assembly {
     return hit.every((p) => barHoleAt(p, a, mid(box, i), mid(box, k))) ? hit : null
   }
 
-  /**
-   * On the floor or touching a part, and not inside any part or gear. A rod must instead go through at least one bar's hole.
-   * below: it may reach under the floor, for a part hung under the build (placeBelow lifts the build to make room).
-   */
-  canPlace(box: Box, type?: PartType, below = false): boolean {
-    if (box.y < 0 && !below) return false
+  /** On the floor or touching a part, and not inside any part or gear. A rod must instead go through at least one bar's hole. */
+  canPlace(box: Box, type?: PartType): boolean {
+    if (box.y < 0) return false
     if (type && isRod(type)) { if (!this.rodThrough(box)?.length) return false }
     else if (this.parts.some((p) => overlaps(p, box))) return false
     if (this.wheels.some((w) => diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w), box))) return false
@@ -396,16 +396,8 @@ export class Assembly {
     return part
   }
 
-  /**
-   * Hangs a part under the build (box is below a part, touching its underside). If it would reach under the floor, the whole
-   * build is lifted first, so the new part lands on the floor and the build stands on it. Returns null if it doesn't fit.
-   */
-  placeBelow(type: PartType, box: Box, rot = 0): Part | null {
-    if (!this.canPlace(box, type, true)) return null
-    const lift = Math.max(0, -box.y)
-    for (const p of this.parts) p.y += lift
-    return this.place(type, { ...box, y: box.y + lift }, rot)
-  }
+  /** Raises the whole build by dy grid steps (the Lift button), to make room to hang parts under it. On Play it drops to the floor. */
+  lift(dy: number): void { for (const p of this.parts) p.y += dy; this.raised += dy }
 
   hasPi(): boolean { return this.parts.some((p) => p.type === 'pi') }
 
@@ -522,13 +514,14 @@ export class Assembly {
   }
 
   /**
-   * Deletes a part or wheel. Parts left floating (no longer joined to anything on the floor) go too, and so do wheels on
-   * deleted motors or axles, so the build always stays valid. Returns every id removed.
+   * Deletes a part or wheel. Parts left floating (no longer joined to anything on the ground) go too, and so do wheels on
+   * deleted motors or axles, so the build always stays valid. Returns every id removed. A lifted build (see lift) stands on
+   * the ground at the height it was lifted to, so deleting a part hung under it keeps the rest.
    */
   remove(id: number): number[] {
     const gone = new Set([id])
     const fixed = this.mates.filter((m) => m.kind === 'fixed' && m.a !== id && m.b !== id)
-    const held = new Set(this.parts.filter((p) => p.id !== id && p.y === 0).map((p) => p.id))
+    const held = new Set(this.parts.filter((p) => p.id !== id && (p.y === 0 || p.y === this.raised)).map((p) => p.id))
     for (let changed = true; changed; ) {
       changed = false
       for (const m of fixed) if (held.has(m.a) !== held.has(m.b)) { held.add(m.a); held.add(m.b); changed = true }
@@ -538,6 +531,7 @@ export class Assembly {
     for (const w of this.wheels) if (gone.has(w.motorId)) gone.add(w.id)
     this.wheels = this.wheels.filter((w) => !gone.has(w.id))
     this.mates = this.mates.filter((m) => !gone.has(m.a) && !gone.has(m.b))
+    if (!this.parts.length) this.raised = 0 // an empty build starts again on the floor
     return [...gone]
   }
 

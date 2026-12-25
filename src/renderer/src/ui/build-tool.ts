@@ -363,17 +363,17 @@ export class BuildTool {
     this.showGhost(partCenter(this.target), y !== null)
   }
 
-  /** Under (U): the part hangs below the one you point at (any face of it), upright, snapped to the stud grid under the cursor. */
+  /** Under: the part hangs below the one you point at (any face of it), upright, snapped to the stud grid under the cursor. */
   private aimUnder(e: PointerEvent, type: PartType, part: Part | undefined, at: THREE.Vector3): void {
     const name = CATALOG[type].name
-    if (!part) { showHoverLabel(e, this.dom, name, 'Under is on (U): point at a part to hang this below it'); return }
+    if (!part) { showHoverLabel(e, this.dom, name, 'Under is on: point at a part to hang this below it'); return }
     this.face('y+')
     const { w, h, d } = this.size(type)
     const box = { x: STUD_U * Math.round((at.x / U - w / 2) / STUD_U), y: part.y - h, z: STUD_U * Math.round((at.z / U - d / 2) / STUD_U), w, h, d }
     const ok = this.assembly.canPlace(box, type) && this.assembly.contactsOf(box).some((p) => p.id === part.id)
     this.target = box
     if (ok) this.aimedBox = box
-    showHoverLabel(e, this.dom, `${name} under`, ok ? 'Hangs from its underside' : box.y < 0 ? 'No room above the floor: press Lift (L) to raise your build' : 'No room under it here')
+    showHoverLabel(e, this.dom, `${name} under`, ok ? 'Hangs from its underside' : box.y < 0 ? 'No room above the floor: press Lift to raise your build' : 'No room under it here')
     this.showGhost(partCenter({ ...box, y: Math.max(0, box.y) }), ok)
   }
 

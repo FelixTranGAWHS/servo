@@ -21,11 +21,11 @@ export interface Bridge {
   attach(win: Window, ui: PanelUI): void
   /** The second window is closing: its program comes back here. */
   detach(win: Window, code: ReturnType<CodeStore['get']>): void
-  keys: { save(as: boolean): void; /** The Open gallery, or Starters; they show in the main window. */ open(starters: boolean): void; play(): void; dock(): void }
+  keys: { save(): void; /** The Open gallery: it shows in the main window. */ open(): void; play(): void }
 }
 
 /**
- * The ⧉ button (P) moves the code panel to a second window, for the second monitor; closing that window (or ⧉ again, or P)
+ * The ⧉ button moves the code panel to a second window, for the second monitor; closing that window (or ⧉ again, or P)
  * brings it back. Returns the code panel in use, wherever it is, for the rest of the app (saving, logging, Stop).
  */
 export function setupSecondWindow(deps: Omit<Bridge, "attach" | "detach"> & { home: PanelUI }): PanelUI & { popOut(): void; isOut(): boolean } {

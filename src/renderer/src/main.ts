@@ -48,7 +48,7 @@ const history = new History(assembly) // for Ctrl+Z
 const meter = createPowerMeter(assembly) // ⚡ Power: the budget while building, live readings while playing
 const burnouts = createBurnouts(assembly, meshes) // pins burnt by motors wired without a Motor Driver
 
-const connectors = createConnectors(view.scene, assembly) // pins where parts join: on the ghost, under the mouse, or all (J)
+const connectors = createConnectors(view.scene, assembly) // pins where parts join: on the ghost, or under the mouse
 const status = document.getElementById('status')!
 const changed = () => {
   const count = assembly.parts.length + assembly.wheels.length
@@ -171,13 +171,13 @@ const codePanelHTML = document.getElementById('code-panel')!.outerHTML // before
 const startPhysics = () => { if (!sim) togglePlay() }
 const highlight = (ids: number[]) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected) // no glow shells while parts move
 const { workspace, code } = setupCodePanel(assembly, runner, startPhysics, highlight, powerProblem)
-// ⧉ (P): the code panel and the power meter move to a second window, for the second monitor. codeUI is whichever panel is in use.
+// ⧉: the code panel and the power meter move to a second window, for the second monitor. codeUI is whichever panel is in use.
 const codeUI = setupSecondWindow({
   codePanelHTML, assembly, runner, startPhysics, highlight, powerProblem, home: { code, codeLog, resetRunButton },
-  keys: { save: (as) => file.save(as), open: (starters) => { focus(); if (starters) file.starters(); else file.open() }, play: togglePlay, dock: () => codeUI.popOut() },
+  keys: { save: () => file.save(), open: () => { focus(); file.open() }, play: togglePlay },
 })
 
-// ⚑ Mission (M): the Delivery Bot course on the floor, and a card that checks each run and scores it.
+// ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def })
@@ -219,9 +219,9 @@ addEventListener('keydown', (e) => {
     return
   }
   // Save and Open work everywhere, even while typing code.
-  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.code === 'KeyO' || e.code === 'KeyN')) {
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.code === 'KeyO')) {
     e.preventDefault()
-    if (e.code === 'KeyS') file.save(e.shiftKey); else if (e.code === 'KeyO') file.open(); else file.starters()
+    if (e.code === 'KeyS') file.save(); else file.open()
     return
   }
   // Typing code (or in a menu) must not start the physics or rotate a part.
@@ -229,13 +229,6 @@ addEventListener('keydown', (e) => {
   if (e.code === 'F5') { e.preventDefault(); togglePlay() } // Space flies the camera up (see fly-keys.ts)
   if (e.code === 'KeyR') rotate()
   if (e.code === 'KeyT') tip()
-  if (e.code === 'KeyE') lieOnEdge()
-  if (e.code === 'KeyU') buildUnder()
-  if (e.code === 'KeyL') tool.liftBuild()
-  if (e.code === 'KeyJ') connectors.toggleAll()
-  if (e.code === 'KeyM') missions.toggleMenu()
-  if (e.code === 'KeyP') codeUI.popOut()
-  if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
   if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
   if (ctrl && e.code === 'KeyZ') { undo(); return }
@@ -248,8 +241,7 @@ addEventListener('keydown', (e) => {
     if (tool.selected.size) edit.remove().then(menu.refresh)
     else pickTool('delete', false)
   }
-  if (e.code === 'Escape') { pickTool('select', false); tool.select([]) }
-  if (e.code === 'KeyQ') pickTool('select', false) // put down the part in hand, keep the selection
+  if (e.code === 'Escape') { pickTool('select', false); tool.select([]) } // put down the part in hand
 })
 
 const cables = new Cables(view.scene, assembly, meshes)

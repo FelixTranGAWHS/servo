@@ -14,7 +14,7 @@
         <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#111111"><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(0 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(45 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(90 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(135 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(180 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(225 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(270 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(315 32 32)" /><circle cx="32" cy="32" r="21" /></g><circle cx="32" cy="32" r="12.5" fill="#ffffff" /><path d="M27 26 L34 32 L27 38" fill="none" stroke="#111111" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" /><path d="M35 39 L39 39" stroke="#111111" stroke-width="4" stroke-linecap="round" /></svg>
         <span>servo</span>
         <div class="file-buttons">
-          <button id="file" class="pill" title="Open, save, or start from a ready-made build (Ctrl+O open · Ctrl+S save · Ctrl+N starters)">File ▾</button>
+          <button id="file" class="pill" title="Open, save, or start from a ready-made build (Ctrl+O open · Ctrl+S save)">File ▾</button>
         </div>
       </div>
       <div class="topbar-center">
@@ -22,11 +22,11 @@
       </div>
       <div class="topbar-right">
         <span id="status" class="chip"></span>
-        <button id="lift" class="pill" title="Lift your whole build up one layer, to make room to hang parts under it with Under (U). On Play it drops back to the floor (L)"><span class="icon">⇡</span> Lift</button>
+        <button id="lift" class="pill" title="Lift your whole build up one layer, to make room to hang parts under it with Under. On Play it drops back to the floor"><span class="icon">⇡</span> Lift</button>
         <button id="clear-all" class="icon-button" title="Delete everything and start over (you can undo with Ctrl+Z)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
         </button>
-        <button id="mission" class="pill" title="Missions and stories: Delivery Bot, Stop the burglar, Smart doorbell (M, then 1, 2 or 3)"><span class="icon">⚑</span> Mission ▾</button>
+        <button id="mission" class="pill" title="Missions and stories: Delivery Bot, Stop the burglar, Smart doorbell"><span class="icon">⚑</span> Mission ▾</button>
         <button id="toggle-power" class="pill" title="Show or hide the power meter: battery, current and time left"><span class="icon">⚡</span> Power</button>
         <button id="toggle-code" class="pill" title="Open or close the code panel (Tab)"><span class="icon">{ }</span> Code</button>
       </div>
@@ -40,11 +40,11 @@
       <section>
         <h4>Tools</h4>
         <div class="tool-row">
-          <button data-part="select" class="tool-button" title="Point at parts and ports to see what they are (Esc)">↖ Select</button>
+          <button data-part="select" class="tool-button" title="Point at parts and ports to see what they are (Esc puts down the part you're holding)">↖ Select</button>
           <button id="rotate" class="tool-button" title="Turn the part you're placing. A stood-up part turns to face the next way (R)">⟳ Rotate</button>
           <button id="tip" class="tool-button" title="Stand the part you're placing on its side, like a wall, or put it flat on a wall (T)" aria-pressed="false">⊥ Stand up</button>
-          <button id="under" class="tool-button" title="Hang the part you're placing under the part you point at, like a motor or sensor under a robot. Lift (L) makes room under a build on the floor (U)" aria-pressed="false">⊤ Under</button>
-          <button id="edge" class="tool-button" title="A stood-up part lies on its long edge, like a beam, instead of standing tall like a post (E)" aria-pressed="false">⊢ On edge</button>
+          <button id="under" class="tool-button" title="Hang the part you're placing under the part you point at, like a motor or sensor under a robot. Lift makes room under a build on the floor" aria-pressed="false">⊤ Under</button>
+          <button id="edge" class="tool-button" title="A stood-up part lies on its long edge, like a beam, instead of standing tall like a post" aria-pressed="false">⊢ On edge</button>
           <button data-part="delete" class="tool-button danger" title="Click a part to delete it (Delete)">✕ Delete</button>
         </div>
       </section>
@@ -61,7 +61,7 @@
         With nothing holding it, the motor's body rolls around instead of the robot moving.
         <b>Fix:</b> put the motor on a plate, and give the plate a caster or more wheels so it rests on the ground.
       </div>
-      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · M missions and stories · P code window · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · Ctrl+N starters · F5 play · B press buttons (playing) · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
+      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · R rotate · T stand up · Esc put down part · Delete remove · Ctrl+Z undo · Ctrl+C / Ctrl+V copy, paste · Ctrl+S save · Ctrl+O open · Tab code · F5 play · B press buttons (playing)</span><button id="help-toggle" title="Hide or show the list of keys" aria-expanded="true">‹</button></div>
       <button id="reset-view" class="round-button" title="Reset the camera">⌂</button>
       <div id="part-menu" hidden></div>
       <div id="properties" hidden></div>
@@ -76,7 +76,7 @@
           <button data-lang="javascript">JavaScript</button>
         </span>
         <button id="run-code">▶ Run</button>
-        <button id="pop-out" class="icon-button" title="Move the code to its own window, for a second monitor. Close that window to bring it back (P)">⧉</button>
+        <button id="pop-out" class="icon-button" title="Move the code to its own window, for a second monitor. Close that window to bring it back">⧉</button>
       </div>
       <div id="blocks-view">
         <div id="blockly-area"></div>

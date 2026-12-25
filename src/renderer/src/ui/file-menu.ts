@@ -98,7 +98,7 @@ export function setupFileMenu(deps: {
       title()
       remember()
     } catch (e) {
-      tell(`Couldn't save: ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, '')}. Try Save as (Ctrl+Shift+S) and pick another folder.`)
+      tell(`Couldn't save: ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, '')}. Try File ▾ › Save as… and pick another folder.`)
     }
   }
 
@@ -154,10 +154,10 @@ export function setupFileMenu(deps: {
   // File ▾: one menu for all of these.
   const menu = document.getElementById('file-menu')!
   const fileButton = document.getElementById('file')!
-  const items: [string, string, () => void][] = [['Open…', 'Ctrl+O', open], ['Save', 'Ctrl+S', () => save()], ['Save as…', 'Ctrl+Shift+S', () => save(true)], ['Starters…', 'Ctrl+N', starters]]
+  const items: [string, string, () => void][] = [['Open…', 'Ctrl+O', open], ['Save', 'Ctrl+S', () => save()], ['Save as…', '', () => save(true)], ['Starters…', '', starters]]
   for (const [label, keys, run] of items) {
     const b = Object.assign(document.createElement('button'), { textContent: label })
-    b.append(Object.assign(document.createElement('kbd'), { textContent: keys }))
+    if (keys) b.append(Object.assign(document.createElement('kbd'), { textContent: keys }))
     b.addEventListener('click', () => { menu.hidden = true; run() })
     menu.append(b)
   }

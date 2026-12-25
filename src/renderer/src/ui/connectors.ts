@@ -3,7 +3,7 @@ import { pinsBetween, type Assembly, type Box } from '../parts/assembly'
 import { U, orient } from '../parts/catalog'
 
 // Connector pins: where parts that touch are joined (Assembly.contactsOf makes a fixed mate for each pair).
-// They glow on the ghost of a part you're placing (where it will snap on), on the part under the mouse, or everywhere (J).
+// They glow on the ghost of a part you're placing (where it will snap on), or on the part under the mouse.
 // Drawn through other parts, so a joint hidden behind or inside the build still shows. Build mode only.
 
 const pinGeo = new THREE.CylinderGeometry(0.0022, 0.0022, 0.009, 12)
@@ -12,7 +12,7 @@ const pinMat = new THREE.MeshBasicMaterial({ color: 0x2ee6c8, depthTest: false, 
 export function createConnectors(scene: THREE.Scene, assembly: Assembly) {
   const group = new THREE.Group()
   scene.add(group)
-  let all = false, enabled = true
+  let enabled = true
   let shown: { box: Box | null; id: number | null } = { box: null, id: null }
 
   const partOf = (id: number) => assembly.parts.find((p) => p.id === id)
@@ -22,7 +22,7 @@ export function createConnectors(scene: THREE.Scene, assembly: Assembly) {
     const pairs: [Box, Box][] = []
     for (const m of assembly.mates) {
       const a = partOf(m.a), b = partOf(m.b)
-      if (m.kind === 'fixed' && a && b && (all || shown.id === a.id || shown.id === b.id)) pairs.push([a, b])
+      if (m.kind === 'fixed' && a && b && (shown.id === a.id || shown.id === b.id)) pairs.push([a, b])
     }
     if (shown.box) for (const p of assembly.contactsOf(shown.box)) pairs.push([shown.box, p])
     for (const [a, b] of pairs) {
@@ -43,8 +43,6 @@ export function createConnectors(scene: THREE.Scene, assembly: Assembly) {
       shown = { box, id }
       draw()
     },
-    /** J: show every joint in the build, or stop. Returns whether they're shown. */
-    toggleAll(): boolean { all = !all; draw(); return all },
     /** The build changed: redraw. */
     refresh: draw,
     /** Off while playing: pins don't follow moving parts. */

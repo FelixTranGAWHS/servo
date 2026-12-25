@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { Walk, type Story } from './story.ts'
+import { BUILD_AREA, STORY_SCALE, Walk, type Story } from './story.ts'
 import { stopTheBurglar } from './burglar.ts'
 import { smartDoorbell } from './doorbell.ts'
 import { MOTION, inCone } from '../physics/motion.ts'
@@ -20,7 +20,7 @@ test('a walk: not there before it starts, walks its legs at its speed, waits, an
 
 /** Plays a story at 20 frames a second, with one Motion Sensor at the build looking along `facing`, and a program. */
 function play(story: Story, facing: THREE.Vector3 | null, program: (motion: boolean, t: number) => { buzzer: boolean; light: boolean }) {
-  const eye = new THREE.Vector3(0.12, 0.03, 0.16)
+  const eye = new THREE.Vector3(0.12, 0.03, 0.16) // on the build mat
   let last = -Infinity
   for (let t = 0; t < 30 && !story.done(); t += 0.05) {
     const sees = new Set(facing ? story.cast.flatMap((c) => {
@@ -59,4 +59,21 @@ test('Smart doorbell: light on the visitor, ring on the press', () => {
   const early = smartDoorbell(fixed)
   assert.deepEqual(play(early, new THREE.Vector3(0, 0, 1), () => ({ light: true, buzzer: true })), [false, true, false])
   assert.match(early.notes({ motion: true, buzzer: true, led: true, button: true }).join(' '), /before anyone came.*before anyone pressed/)
+})
+
+test('no one walks across the build mat, in either story, whatever the program does (so no one walks through the build)', () => {
+  const r = 0.3 * STORY_SCALE // half a person's width (with the parcel or the sack)
+  const a = BUILD_AREA
+  for (const make of [stopTheBurglar, smartDoorbell]) {
+    for (const buzzer of [false, true]) { // with an alarm, the robber runs off another way
+      const s = make(() => 0.5)
+      for (let t = 0; t < 30; t += 0.05) {
+        s.step({ t, buzzer: buzzer && t > 10, light: false, sees: new Set() })
+        for (const c of s.cast) {
+          const p = c.walk.at(t)
+          if (p) assert.ok(p.x + r < a.x0 || p.x - r > a.x1 || p.z + r < a.z0 || p.z - r > a.z1, `${c.name} is on the build mat at ${t.toFixed(2)} s`)
+        }
+      }
+    }
+  }
 })

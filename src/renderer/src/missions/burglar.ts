@@ -1,27 +1,27 @@
-import { ADD, Walk, type Character, type Frame, type Has, type Story } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story } from './story.ts'
 
-// Stop the burglar: a living room at night. The cat strolls in first and curls up on its rug, in front of the build;
-// later a robber sneaks in through the door on the left and heads for the safe. Sound the alarm within 2 s of the robber
-// coming in, and never for the cat. A Motion Sensor facing forward (as placed) sees the cat; turned to face the door it
-// sees only the robber. The times change a little every run, so a program that just waits can't win.
+// Stop the burglar: a model living room at night. The cat strolls in first and curls up on its rug, in front of the
+// build; later a robber sneaks in through the door on the left and heads for the safe. Sound the alarm within 2 s of the
+// robber coming in, and never for the cat. A Motion Sensor facing forward (as placed) sees the cat; turned to face the
+// door it sees only the robber. The times change a little every run, so a program that just waits can't win.
 
-/** The room (m): left wall with the door, back wall with the safe, the cat's rug. The build sits near the middle. */
-export const ROOM = { left: -2.7, right: 2.9, back: -1.7, front: 2.2, door: { z0: 0, z1: 0.9 }, safe: { x: -1.2, z: -1.4 }, rug: { x: 0, z: 1.45 } }
-const IN_DOOR = { x: -2.75, z: 0.45 }
-const OUTSIDE = { x: -3.7, z: 0.45 }
+/** The room (m, model size): left wall with the door, back wall with the safe, the cat's rug. It's open at the front and right. */
+export const ROOM = { left: -0.75, right: 0.95, back: -0.5, front: 0.95, door: { z0: 0.02, z1: 0.25 }, safe: { x: -0.42, z: -0.4 }, rug: { x: 0.18, z: 0.7 } }
+const IN_DOOR = { x: -0.78, z: 0.135 }
+const OUTSIDE = { x: -1.05, z: 0.135 }
 /** How soon after the robber comes in the alarm must sound (s). */
 export const ALARM_WINDOW = 2
 
 export function stopTheBurglar(rand = Math.random): Story {
   const robberAt = 9 + rand() * 4
-  const cat: Character = { name: 'cat', kind: 'cat', height: 0.28, walk: new Walk({ x: 3.1, z: 1.3 }, [{ x: 0.6, z: 1.35 }, ROOM.rug], 0.55, 1 + rand() * 1.5) }
-  const robber: Character = { name: 'robber', kind: 'robber', height: 1.75, walk: new Walk(IN_DOOR, [{ x: -1.6, z: 0.2 }, { x: ROOM.safe.x, z: ROOM.safe.z + 0.5, wait: 600 }], 1, robberAt) }
+  const cat: Character = { name: 'cat', kind: 'cat', height: 0.28 * S, walk: new Walk({ x: 1.05, z: 0.62 }, [{ x: 0.3, z: 0.66 }, ROOM.rug], 0.55 * S, 1 + rand() * 1.5) }
+  const robber: Character = { name: 'robber', kind: 'robber', height: 1.75 * S, walk: new Walk(IN_DOOR, [{ x: -0.45, z: 0.06 }, { x: ROOM.safe.x, z: ROOM.safe.z + 0.13, wait: 600 }], 1 * S, robberAt) }
   let falseAlarm: 'cat' | 'nothing' | null = null
   let caught: number | null = null, fled = false, robberSeen = false, catSeenAt = -Infinity, now = 0
 
   return {
     title: 'Stop the burglar',
-    brief: 'Build an alarm: when a robber sneaks in through the door, sound a Buzzer within 2 seconds. But the cat lives here too: don’t wake the house for the cat!',
+    brief: 'Build an alarm: when a robber sneaks in through the door, sound a Buzzer within 2 seconds. But the cat lives here too: don’t wake the house for the cat! Build on the blue mat.',
     goals: [`Alarm within ${ALARM_WINDOW} s of the robber coming in`, 'No false alarm (the cat is allowed in)'],
     cast: [cat, robber],
     step(f: Frame) {
@@ -33,17 +33,18 @@ export function stopTheBurglar(rand = Math.random): Story {
         fled = true
         if (f.t <= robberAt + ALARM_WINDOW) caught = f.t
         const p = robber.walk.at(f.t)!
-        robber.walk = new Walk(p, [IN_DOOR, OUTSIDE], 2.6, f.t, false) // the alarm scares him off
+        robber.walk = new Walk(p, [IN_DOOR, OUTSIDE], 2.6 * S, f.t, false) // the alarm scares him off
       }
     },
     status: () => [caught !== null ? true : now > robberAt + ALARM_WINDOW ? false : null, falseAlarm ? false : now >= robberAt ? true : null],
     done: () => caught !== null || now > robberAt + ALARM_WINDOW,
     caption(t) {
       if (caught !== null) return 'BEEP BEEP! The robber runs off empty-handed.'
-      if (t > robberAt + ALARM_WINDOW) return fled ? 'The alarm sounded, but too late: the robber was already at the safe.' : 'The robber reached the safe, and nobody heard a thing.'
+      if (now > robberAt + ALARM_WINDOW) return fled ? 'The alarm sounded, but too late: the robber was already at the safe.' : 'The robber reached the safe, and nobody heard a thing.'
       if (t >= robberAt) return 'A robber sneaks in through the door!'
       if (falseAlarm) return 'The alarm went off… and it’s only the cat. Everyone’s awake now.'
-      if (cat.walk.at(t)) return cat.walk.at(t)!.speed > 0 ? 'The cat strolls in for a nap.' : 'The cat curls up on its rug. All quiet…'
+      const c = cat.walk.at(t)
+      if (c) return c.speed > 0 ? 'The cat strolls in for a nap.' : 'The cat curls up on its rug. All quiet…'
       return 'Night time. The house is asleep.'
     },
     notes(has: Has) {

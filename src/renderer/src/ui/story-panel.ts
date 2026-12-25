@@ -8,14 +8,16 @@ import { drawPaths } from './story-scenery'
 export interface StoryDef {
   make: () => Story
   scenery: () => THREE.Group
+  /** The scene's walls, as planes facing in: a Motion Sensor's cone is drawn only on their inside. */
+  walls: THREE.Plane[]
   /** Where the camera looks from when the story is picked: the whole scene in view. */
   view: { position: [number, number, number]; target: [number, number, number] }
 }
 /** What the build does this frame, for the story. going: the story's clock runs (Play is on and the program has started). */
 export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; has: Has }
 
-/** Life-size scenes need the camera to go further back, and the white fog to start further out. */
-const WIDE = { fog: [6, 22] as const, maxDistance: 11 }
+/** The model scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
+const WIDE = { fog: [2.5, 8] as const, maxDistance: 5 }
 
 /**
  * A story (⚑ Mission ▸ a story): its scenery and characters, and a card with the story, its goals (ticked as they pass),
@@ -74,9 +76,9 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   function update(run: StoryInput, dt: number): void {
     if (!on) return
     if (!run.playing && t > 0) restart()
-    if (run.playing && run.going && !story.done()) {
-      t += dt
-      story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees })
+    if (run.playing && run.going) {
+      t += dt // the story plays on after it's decided (the robber runs off), but its result is fixed
+      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees })
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
     const status = story.status(), done = story.done()
@@ -92,6 +94,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   return {
     on: () => on,
     set,
+    walls: def.walls,
     update,
     /** The characters, as Motion Sensors see them: spots on their bodies, and how fast they move. */
     movers: (): Mover[] => (on ? story.cast.flatMap((c) => {

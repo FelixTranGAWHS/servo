@@ -1,26 +1,26 @@
-import { ADD, Walk, type Character, type Frame, type Has, type Story } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story } from './story.ts'
 
 // Smart doorbell: the build is by a front door. A visitor walks along the street and up the path, presses the doorbell
 // (the build's Push Button), waits, then leaves. The porch light (an LED) must come on as they walk up, but not before;
 // the bell (a Buzzer) must ring within 1 s of the press, and not before it.
 
-/** The front of the house (m): its wall behind the build, the door, the path up to it, and the street. */
-export const PORCH = { wall: -0.5, door: { x: -0.7, width: 0.95, height: 2.1 }, street: 3, pathHalf: 0.4 }
+/** The front of the model house (m): its wall behind the build, the door, the path up to it, and the street's sidewalk. */
+export const PORCH = { wall: -0.17, door: { x: -0.26, width: 0.24, height: 0.53 }, street: 0.87, pathHalf: 0.1 }
 /** How soon after the press the bell must ring (s), and how long the visitor holds the button (s). */
 export const RING_WINDOW = 1
 const PRESS_FOR = 0.6
 
 export function smartDoorbell(rand = Math.random): Story {
   const start = 1.5 + rand() * 1.5
-  const door = { x: PORCH.door.x, z: 0.3 }
-  const walk = new Walk({ x: 3.6, z: PORCH.street }, [{ x: PORCH.door.x, z: PORCH.street }, { ...door, wait: 4 }, { x: PORCH.door.x, z: PORCH.street }, { x: -4.5, z: PORCH.street }], 1, start, false)
-  const visitor: Character = { name: 'visitor', kind: 'visitor', height: 1.7, walk }
+  const door = { x: PORCH.door.x, z: 0 }
+  const walk = new Walk({ x: 1.25, z: PORCH.street }, [{ x: PORCH.door.x, z: PORCH.street }, { ...door, wait: 4 }, { x: PORCH.door.x, z: PORCH.street }, { x: -1.25, z: PORCH.street }], 1 * S, start, false)
+  const visitor: Character = { name: 'visitor', kind: 'visitor', height: 1.7 * S, walk }
   const press = walk.arrivals[1] + 1
   let litEarly = false, lit = false, rang: number | null = null, rangEarly = false, seen = false, now = 0
 
   return {
     title: 'Smart doorbell',
-    brief: 'Someone’s coming to visit. Turn the porch light (an LED) on when the Motion Sensor sees them walk up, and ring a Buzzer when they press the doorbell (your Push Button).',
+    brief: 'Someone’s coming to visit. Turn the porch light (an LED) on when the Motion Sensor sees them walk up, and ring a Buzzer when they press the doorbell (your Push Button). Build on the blue mat.',
     goals: ['Porch light comes on as the visitor walks up', `Bell rings within ${RING_WINDOW} s of the press`, 'No ringing before the press'],
     cast: [visitor],
     step(f: Frame) {

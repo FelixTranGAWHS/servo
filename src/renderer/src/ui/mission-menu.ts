@@ -14,6 +14,7 @@ export function setupMissionMenu(entries: { id: MissionId; title: string; about:
     current = id
     entries.find((e) => e.id === id)?.set(true)
     button.classList.toggle('active', !!id)
+    document.body.classList.toggle('mission-on', !!id) // its card sits top left: Properties moves over (styles.css)
     draw()
   }
   function draw(): void {

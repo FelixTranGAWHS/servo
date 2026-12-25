@@ -123,7 +123,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
           : item.type === 'buzzer'
             ? "Beeps while its pin is on. It's an active buzzer: it makes its own tone, so on() and off() are all it needs. It draws a little current, like an LED."
             : item.type === 'motion'
-              ? 'A PIR sensor: its white dome feels the warmth of people and animals, and turns its pin on while one moves in front of it (up to 3 m away, in a wide cone). It stays on 1.5 s after the movement stops. It doesn\'t see robots: they aren\'t warm. Try it in a story (⚑ Mission).'
+              ? 'A PIR sensor: its white dome feels the warmth of people and animals, and turns its pin on while one moves in front of it (in a wide cone, across a story’s room). It stays on 1.5 s after the movement stops. It doesn\'t see robots: they aren\'t warm. Try it in a story (⚑ Mission).'
             : 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])
       }
       if (item.type === 'distance' && item.echo !== undefined) {

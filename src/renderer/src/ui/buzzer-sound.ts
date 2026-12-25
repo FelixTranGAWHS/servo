@@ -1,7 +1,7 @@
 // The Buzzers' beep, through the computer's speakers (the browser's Web Audio). One tone for every buzzer.
 // Softer than a real buzzer on purpose: a triangle wave at A5 (880 Hz) is a gentle "boop", not a shrill alarm,
 // and kept quiet because a class may have 30 of them going. (A real one is a harsh ~2300 Hz square wave.)
-const TONE = { hz: 880, volume: 0.04 }
+const TONE = { hz: 880, volume: 0.015 }
 
 /** Returns a function to call each frame: true while any Buzzer is sounding. */
 export function createBuzzerSound(): (on: boolean) => void {

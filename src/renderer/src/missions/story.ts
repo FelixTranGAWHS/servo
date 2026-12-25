@@ -2,6 +2,14 @@
 // Its characters walk set paths (kinematic: they're moved, not pushed by physics, so they never jitter). Servo plays the
 // story out, checks each goal, and explains a failure. Positions are on the floor (x, z), in meters.
 
+/**
+ * Stories are small models (like a dollhouse), so the build looks its real size next to them: a person is 1.75 m × this.
+ * Everything in a story's layout is in the model's meters.
+ */
+export const STORY_SCALE = 0.25
+/** Where the student builds (m): every story leaves it clear, so no one walks through the build. */
+export const BUILD_AREA = { x0: -0.12, x1: 0.48, z0: -0.12, z1: 0.48 } // on the stud grid: 15 × 15 studs
+
 export interface Point { x: number; z: number }
 /** A point to walk to, and how long to stand there after (s). */
 export interface Leg extends Point { wait?: number }

@@ -29,8 +29,8 @@ import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
 import { frontPorch, livingRoom } from './ui/story-scenery'
 import { setupMissionMenu } from './ui/mission-menu'
-import { stopTheBurglar } from './missions/burglar'
-import { smartDoorbell } from './missions/doorbell'
+import { ROOM, stopTheBurglar } from './missions/burglar'
+import { PORCH, smartDoorbell } from './missions/doorbell'
 import { isLed } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
@@ -182,8 +182,8 @@ const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: 
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def })
 const stories = [
-  storyOf({ make: () => stopTheBurglar(), scenery: livingRoom, view: { position: [2.3, 3.3, 4.8], target: [-0.5, 0.4, 0.2] } }),
-  storyOf({ make: () => smartDoorbell(), scenery: frontPorch, view: { position: [3.2, 2.6, 6], target: [-0.3, 0.6, 1.2] } }),
+  storyOf({ make: () => stopTheBurglar(), scenery: livingRoom, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ROOM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ROOM.back)], view: { position: [0.75, 0.75, 1.3], target: [-0.05, 0.05, 0.12] } }),
+  storyOf({ make: () => smartDoorbell(), scenery: frontPorch, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -PORCH.wall)], view: { position: [0.75, 0.6, 1.45], target: [0, 0.08, 0.35] } }),
 ]
 const missions = setupMissionMenu([
   { id: 'delivery', title: 'Delivery Bot', about: 'A mission: carry a Cargo Box from A to B and stop at the red line, with few parts and little power', set: mission.set },
@@ -281,6 +281,7 @@ let colors = new Map<number, ColorReading>()
 // Motion Sensors see a story's people and pets (not robots: they aren't warm). The cones show what each one sees.
 const motionSensors = new MotionSensors()
 const cones = createMotionCones(view.scene)
+view.renderer.localClippingEnabled = true // cones stop at a story's walls
 let motions = new Map<number, MotionReading>()
 let elapsed = 0
 let sinceSensed = Infinity
@@ -323,7 +324,7 @@ view.renderer.setAnimationLoop(() => {
     distances = readDistances(assembly, meshes)
     colors = readColors(assembly, meshes, mission.paint)
     motions = motionSensors.read(assembly, meshes, story?.movers() ?? [], elapsed)
-    cones.update(motions, !!story)
+    cones.update(motions, !!story, story?.walls ?? [])
     readout.update(distances, colors)
     runner.feed()
   }

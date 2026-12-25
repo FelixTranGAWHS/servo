@@ -230,7 +230,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') rotate()
   if (e.code === 'KeyT') tip()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
-  if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
+  if (ctrl && ['KeyZ', 'KeyY', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
+  if (ctrl && ((e.code === 'KeyZ' && e.shiftKey) || e.code === 'KeyY')) { undo(true); return }
   if (ctrl && e.code === 'KeyZ') { undo(); return }
   if (sim) return // copy, paste and delete are for building, not while the robot runs
   if (ctrl && e.code === 'KeyC') edit.copy()
@@ -254,9 +255,9 @@ if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner
 /** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
 const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 
-/** Puts the build back one step. Not while the robot runs: Stop first. */
-function undo(): void {
-  if (sim || !history.undo()) return
+/** Puts the build back one step (or forward again: redo). Not while the robot runs: Stop first. */
+function undo(redo = false): void {
+  if (sim || !(redo ? history.redo() : history.undo())) return
   cables.carry = null
   tool.reload()
   menu.refresh()

@@ -60,7 +60,7 @@ function explain(motor: Part, end: WireEnd, gpio: number): void {
   dialog.className = 'confirm burnout'
   const p = (text: string, className = '') => Object.assign(document.createElement('p'), { textContent: text, className })
   dialog.append(
-    Object.assign(document.createElement('h3'), { textContent: `Pop! Pin ${physicalPin(gpio)} burnt out` }),
+    Object.assign(document.createElement('h3'), { textContent: `Pop! GPIO ${gpio} (pin ${physicalPin(gpio)}) burnt out` }),
     p(`${CATALOG.motor.name} #${motor.id}'s ${end === 'forward' ? 'red' : 'black'} wire is plugged right into the Servo Pi. A pin is too weak to run a motor, so it burnt out.`),
     p('Fix: add a Motor Driver (in Electronics). The motor wires move onto it by themselves.'),
     p('A real board would be broken for good. Here, press Stop to get a new one.', 'hint'),

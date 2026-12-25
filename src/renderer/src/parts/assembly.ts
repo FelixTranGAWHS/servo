@@ -161,9 +161,15 @@ function barHoleAt(bar: Part, a: number, u: number, v: number): boolean {
 const rodAxis = (b: Box) => [0, 1, 2].reduce((best, i) => (len(b, i) > len(b, best) ? i : best), 0)
 
 /** Two shafts (motor, axle or rod) on one line with their boxes touching end to end: one spins the other. */
+/**
+ * How far off two shafts may be and still couple or mesh: half a step (4 mm, about a real gear's slack). Rods sit in the
+ * middle of bar holes, half a step off the grid motor shafts sit on, so without it a motor could never turn a rod.
+ */
+const SLACK = 0.5 + 1e-6
+
 function shaftsMeet(a: Placed, b: Placed): boolean {
   const axis = shaftAxis(a), i = AXES.indexOf(axis)
-  return shaftAxis(b) === axis && across(i).every((k) => mid(a, k) === mid(b, k)) && touchOn(a, b, i)
+  return shaftAxis(b) === axis && across(i).every((k) => Math.abs(mid(a, k) - mid(b, k)) <= SLACK) && touchOn(a, b, i)
 }
 
 /** Everything in a build, as plain data: for undo (and later, save files). */
@@ -277,7 +283,7 @@ export class Assembly {
 
   /**
    * Gears this gear's teeth mesh with: on a parallel shaft, facing the same way from the same end plane, with the shafts
-   * exactly the two gears' radii apart (in any direction across the shafts).
+   * the two gears' radii apart (in any direction across the shafts), give or take SLACK.
    */
   meshingWith(gear: Wheel): Wheel[] {
     const shaft = this.parts.find((p) => p.id === gear.motorId), teeth = gear.teeth
@@ -288,7 +294,7 @@ export class Assembly {
       const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
       const end = (b: Box) => (gear.side > 0 ? lo(b, a) + len(b, a) : lo(b, a))
       if (end(other) !== end(shaft)) return false
-      return Math.abs(Math.hypot(mid(other, i) - mid(shaft, i), mid(other, k) - mid(shaft, k)) - gearRadius(teeth) - gearRadius(h.teeth!)) < 1e-6
+      return Math.abs(Math.hypot(mid(other, i) - mid(shaft, i), mid(other, k) - mid(shaft, k)) - gearRadius(teeth) - gearRadius(h.teeth!)) <= SLACK
     })
   }
 

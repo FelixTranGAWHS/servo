@@ -3,7 +3,7 @@ import { Assembly as Trial, STUD_U, LAYER_U, isRod, isShaft, isStructure, ratioW
 import { CATALOG, U, makeGearMesh, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, partSize, wheelCenter } from '../parts/catalog'
 import { AXES, dirOf, orientation, worldSize, type Axis, type Dir } from '../parts/orientation'
 import { GLOW, Glow } from './glow'
-import { showHoverLabel } from './hover-label'
+import { hideHoverLabel, showHoverLabel } from './hover-label'
 import { castShadows } from './scene'
 
 /** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth). */
@@ -22,6 +22,8 @@ const badMat = new THREE.MeshStandardMaterial({ color: 0xff5a5f, transparent: tr
 const CLICK_PX = 5 // a press that moves farther than this is a camera drag, not a click
 /** Parts that can be stood on their side. A caster's ball only works pointing down. */
 const canTip = (type: PartType) => type !== 'caster'
+/** The four ways a stood-up part can face, in the order R turns it (clockwise seen from above). */
+const SIDES: Dir[] = ['z+', 'x-', 'z-', 'x+']
 
 /** Shows a ghost where the chosen part would snap, and places it on click. */
 export class BuildTool {
@@ -30,6 +32,8 @@ export class BuildTool {
   turns = 0
   /** T: stand the next part on its side (its studs face you, or the wall it goes on). */
   tipped = false
+  /** E: a stood-up part lies on its long edge (a beam) instead of standing tall (a post). */
+  edge = false
   /** Which way the ghost's top points right now: where the part would face if placed. */
   private up: Dir = 'y+'
   /** Its quarter turns, when the part sets them itself (a rod lies along its hole); otherwise R's turns. */
@@ -91,9 +95,10 @@ export class BuildTool {
     dom.addEventListener('contextmenu', (e) => e.preventDefault()) // no browser menu: we show our own
   }
 
-  setTool(tool: Tool): void { this.tool = tool; this.rebuildGhost() }
+  setTool(tool: Tool): void { this.tool = tool; hideHoverLabel(); this.rebuildGhost() }
   rotate(): void { this.turns = (this.turns + 1) % 4; this.rebuildGhost() }
   tip(): void { this.tipped = !this.tipped; this.rebuildGhost() }
+  lieOnEdge(): void { this.edge = !this.edge; this.rebuildGhost() }
   /** The id of the visible part or wheel under the cursor, or null. Recursive, so wheels and model details count. */
   pick(e: PointerEvent): number | null {
     this.cast(e)
@@ -165,6 +170,15 @@ export class BuildTool {
 
   /** The part's size in the world, facing up (top pointing that way) and turned by R. */
   private size(type: PartType, up = this.up): Pick<Box, 'w' | 'h' | 'd'> { return worldSize(partSize(type), orientation(up, this.rot)) }
+
+  /**
+   * The turns for a stood-up part: long side up (a post) whichever way it faces, so the camera never changes its shape;
+   * along the floor with E (a beam on its edge). extra: more quarter turns (R, on a wall).
+   */
+  private tipRot(type: PartType, up: Dir, extra = 0): number {
+    const tall = (r: number) => worldSize(partSize(type), orientation(up, r)).h
+    return ((tall(1) > tall(0) ? 1 : 0) + (this.edge ? 1 : 0) + extra) % 4
+  }
 
   private rebuildGhost(): void {
     this.makeGhost()
@@ -263,6 +277,10 @@ export class BuildTool {
 
     const type = this.tool as PartType
     if (isRod(type)) return this.aimRod(e, type, part, n, hit.point)
+    if (part && isRod(part.type)) { // 8 mm thick: nothing but a wheel or gear can hang on it
+      showHoverLabel(e, this.dom, this.tool === 'paste' ? 'Paste' : CATALOG[type].name, 'Rods hold wheels and gears. Build on the Bars instead')
+      return
+    }
     if (part && n.y < -0.5) return // the underside of a part: nothing goes there
     const side = part && n.y < 0.5 ? n : null
     // On a wall: tipped parts (T), and any part aimed at a stood-up plate's studs, go flat against the face the cursor is on,
@@ -270,7 +288,7 @@ export class BuildTool {
     const studWall = side && part && isStructure(part.type) && part.up === dirOf(side)
     if (side && part && this.tool !== 'paste' && canTip(type) && (this.tipped || studWall)) {
       const out = dirOf(side)!
-      this.face(out)
+      this.face(out, this.tipRot(type, out, this.turns))
       const size = this.size(type), a = AXES.indexOf(out[0] as Axis)
       const box = { x: 0, y: 0, z: 0, ...size }
       const key = ['x', 'y', 'z'] as const, dim = ['w', 'h', 'd'] as const
@@ -285,6 +303,7 @@ export class BuildTool {
       this.target = box
       const ok = this.assembly.canPlace(box)
       if (ok) this.aimedBox = box
+      this.barHint(e, type)
       this.showGhost(partCenter(box), ok)
       return
     }
@@ -292,7 +311,10 @@ export class BuildTool {
     // Snap the footprint to the stud grid, centered on the cursor. Aimed at a part's side, the new part goes right next to
     // that side instead. Then it drops onto the highest thing under its whole footprint (Assembly.restingY), so a plate aimed
     // between two bricks bridges them. Red when nothing fits. Tipped (T), it stands on its edge with its studs facing you.
-    if (this.tool !== 'paste') this.face(this.tipped && canTip(type) ? this.facingCamera(hit.point) : 'y+')
+    if (this.tool !== 'paste' && this.tipped && canTip(type)) {
+      const up = SIDES[(SIDES.indexOf(this.facingCamera(hit.point)) + this.turns) % 4] // faces you; R turns it to face the next way
+      this.face(up, this.tipRot(type, up))
+    } else if (this.tool !== 'paste') this.face('y+')
     const from = !part ? 0 : side ? part.y : part.y + part.h // the layer the cursor points at
     const footprint = (w: number, d: number) => {
       let x = STUD_U * Math.round((hit.point.x / U - w / 2) / STUD_U), z = STUD_U * Math.round((hit.point.z / U - d / 2) / STUD_U)
@@ -314,8 +336,15 @@ export class BuildTool {
       return
     }
     const { w, h, d } = this.size(type)
-    const { x, z } = footprint(w, d)
-    const y = this.assembly.restingY({ x, y: from, z, w, h, d }, from)
+    let { x, z } = footprint(w, d)
+    // A thin stood-up part sits at the back of its stud square, facing in, so R walks it round all four sides (not two).
+    const pad = (n: number) => (STUD_U - (n % STUD_U)) % STUD_U
+    if (this.tipped && !side) { if (this.up === 'x-') x += pad(w); if (this.up === 'z-') z += pad(d) }
+    let y = this.assembly.restingY({ x, y: from, z, w, h, d }, from)
+    // Beside a part, it stays beside it: it never jumps up onto something else its footprint reaches.
+    if (side && part && y !== null && y >= part.y + part.h) y = null
+    if (y === null && side) showHoverLabel(e, this.dom, CATALOG[type].name, 'No room beside it: something is in the way')
+    else this.barHint(e, type)
     this.target = { x, y: y ?? from, z, w, h, d }
     if (y !== null) this.aimedBox = this.target
     this.showGhost(partCenter(this.target), y !== null)
@@ -373,6 +402,10 @@ export class BuildTool {
         box[key[i]] = lo + hole * STUD_U + STUD_U / 2 - 0.5
       }
     }
+    // Pointed at the face toward another bar, it crosses over to it instead: then it sticks out of this bar's back.
+    const back = { ...box, [key[a]]: sign > 0 ? bar[key[a]] - 1 : bar[key[a]] + bar[dim[a]] + 1 - length }
+    const holds = (b: Box) => (this.assembly.canPlace(b, type) ? this.assembly.rodThrough(b)!.length : 0)
+    if (holds(back) > holds(box)) Object.assign(box, back)
     this.face(a === 1 ? 'x+' : 'y+', a === 2 ? 1 : 0) // its own x (its length) along the hole
     this.target = box
     const through = this.assembly.rodThrough(box)
@@ -383,6 +416,11 @@ export class BuildTool {
     this.showGhost(partCenter(box), ok)
   }
 
+  /** Placing a bar: the keys that shape it, right where the student is looking. */
+  private barHint(e: PointerEvent, type: PartType): void {
+    if (type.startsWith('bar')) showHoverLabel(e, this.dom, CATALOG[type].name, 'T stand up · E on edge · R turn')
+  }
+
   /** The sideways direction pointing back at the camera from here: a tipped part's studs face you. */
   private facingCamera(at: THREE.Vector3): Dir {
     const to = (this.camera as THREE.PerspectiveCamera).position.clone().sub(at)
@@ -391,6 +429,8 @@ export class BuildTool {
 
   /** Places a part and its mesh, if it fits. box: its size once turned (rot) and tipped (up). Also how a saved or starter build gets loaded. */
   addPart(type: PartType, box: Box, rot = 0, up?: Dir): Part | null {
+    const size = worldSize(partSize(type), orientation(up, rot))
+    if (size.w !== box.w || size.h !== box.h || size.d !== box.d) return null // e.g. a broken save file: the box doesn't match how it's turned
     const part = this.assembly.place(type, box, rot, up)
     if (!part) return null
     this.add(part.id, this.partMesh(part))

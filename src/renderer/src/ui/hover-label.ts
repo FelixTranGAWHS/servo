@@ -10,3 +10,5 @@ export function showHoverLabel(e: PointerEvent, view: HTMLElement, title: string
   const y = e.clientY - rect.top
   label.style.top = `${y + label.offsetHeight + 22 > rect.height ? y - label.offsetHeight - 28 : y}px`
 }
+
+export function hideHoverLabel(): void { document.getElementById('hover-label')!.hidden = true }

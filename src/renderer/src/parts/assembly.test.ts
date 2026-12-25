@@ -389,3 +389,17 @@ test('a rod goes through the holes of bars lined up, joins them, and takes wheel
   assert.ok(a.attachWheel(rod.id, -1))
   assert.equal(a.place('brick1x2', S({ x: 2, y: 0, z: 0, w: 1, h: 3, d: 2 })), null) // a brick can't go through a rod
 })
+
+test('a motor turns a rod through gears, though the rod sits half a step off the motor grid (in its bar hole)', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  const barSize = worldSize({ w: 5, h: 2, d: 40 }, orientation('x+'))
+  a.place('bar1x8', { x: 0, y: 2, z: 0, ...barSize }, 0, 'x+')
+  a.place('bar1x8', { x: 20, y: 2, z: 0, ...barSize }, 0, 'x+')
+  const rod = a.place('rod8', { x: -1, y: 4, z: 2, w: 40, h: 1, d: 1 })! // shaft at y 4.5, z 2.5
+  const motor = a.place('motor', { x: 34, y: 0, z: 7, w: 5, h: 4, d: 10 })! // shaft at y 2, z 12: 9.82 steps away, ends lined up
+  a.attachWheel(rod.id, 1, 24)
+  a.attachWheel(motor.id, 1, 8) // 8T + 24T mesh at 10 steps; 9.82 is within the slack
+  assert.equal(a.driveOf(rod.id)?.motor.id, motor.id)
+  assert.equal(a.driveOf(rod.id)?.ratio, -1 / 3) // a third the speed, the other way round
+})

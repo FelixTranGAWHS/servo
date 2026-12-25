@@ -122,6 +122,14 @@ function tip(): void {
   tipButton.classList.toggle('active', tool.tipped)
 }
 tipButton.addEventListener('click', tip)
+const edgeButton = document.getElementById('edge')!
+/** A stood-up part lies on its long edge (a beam) instead of standing tall (a post). */
+function lieOnEdge(): void {
+  tool.lieOnEdge()
+  edgeButton.setAttribute('aria-pressed', String(tool.edge))
+  edgeButton.classList.toggle('active', tool.edge)
+}
+edgeButton.addEventListener('click', lieOnEdge)
 document.getElementById('reset-view')!.addEventListener('click', view.resetView)
 // Hide or show the parts menu (the CSS animates it; see body.side-hidden in styles.css).
 document.getElementById('toggle-sidebar')!.addEventListener('click', (e) => {
@@ -150,11 +158,20 @@ function powerProblem(): string | null {
 const codePanel = document.getElementById('code-panel')!
 
 addEventListener('keydown', (e) => {
+  // Tab opens and closes the code panel, but only when nothing else has the keyboard (the 3D view, or the blocks):
+  // on a button or in a text box, Tab keeps its usual job of moving between them.
+  const t = e.target as Element
+  if (e.code === 'Tab' && !e.shiftKey && (t === document.body || t instanceof HTMLCanvasElement || !!t.closest?.('#blockly-area'))) {
+    e.preventDefault()
+    document.getElementById('toggle-code')!.click()
+    return
+  }
   // Typing code (or in a menu) must not start the physics or rotate a part.
   if ((e.target as Element).closest?.('#code-panel, #properties, dialog, input, textarea, select')) return
   if (e.code === 'F5') { e.preventDefault(); togglePlay() } // Space flies the camera up (see fly-keys.ts)
   if (e.code === 'KeyR') rotate()
   if (e.code === 'KeyT') tip()
+  if (e.code === 'KeyE') lieOnEdge()
   if (e.code === 'KeyJ') connectors.toggleAll()
   if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac

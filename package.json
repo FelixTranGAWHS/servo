@@ -8,20 +8,23 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"src/**/*.test.ts\""
-  },
-  "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.21.0",
-    "blockly": "^13.5.1",
-    "pyodide": "^314.0.8",
-    "three": "^0.187.0"
+    "test": "node --test \"src/**/*.test.ts\"",
+    "dist:win": "electron-vite build && electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-vite build && electron-builder --mac --dir --publish never"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
+    "blockly": "^13.5.1",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "pyodide": "^314.0.8",
+    "three": "^0.187.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
-  }
+  },
+  "description": "A virtual engineering and robotics lab: build, wire and program robots in a 3D physics simulation.",
+  "author": "Servo"
 }

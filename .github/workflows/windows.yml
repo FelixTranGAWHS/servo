@@ -1,0 +1,29 @@
+# Builds Servo's Windows installer on a Windows machine at GitHub, after every push to main (or by hand: Actions tab,
+# "Windows installer", Run workflow). The two .exe files are attached to the run as "Servo-Windows" for 30 days.
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # runs the .ts tests directly
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Servo-Windows
+          path: |
+            dist/Servo-Setup-*.exe
+            dist/Servo-Portable-*.exe
+          retention-days: 30

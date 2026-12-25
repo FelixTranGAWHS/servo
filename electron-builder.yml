@@ -1,0 +1,28 @@
+# How the app is packaged (electron-builder). Windows is the real target: the school PCs. The Mac build is for checking
+# the packaged app while developing. GitHub Actions builds the Windows one (.github/workflows/windows.yml).
+appId: app.servo.lab
+productName: Servo
+copyright: Servo
+directories:
+  output: dist
+  buildResources: build # build/icon.png: the app's icon
+files:
+  - out/**/*
+  - package.json
+win:
+  target:
+    - target: nsis # an installer: Start menu and desktop shortcuts, and an uninstaller
+      arch: [x64]
+    - target: portable # one .exe that runs without installing, for PCs where students can't install programs
+      arch: [x64]
+nsis:
+  oneClick: true # installs for the student's own account: no administrator password needed
+  perMachine: false
+  createDesktopShortcut: true
+  shortcutName: Servo
+  artifactName: Servo-Setup-${version}.${ext}
+portable:
+  artifactName: Servo-Portable-${version}.${ext}
+mac:
+  target: dir
+  identity: null # not signed: only for testing on the development Mac

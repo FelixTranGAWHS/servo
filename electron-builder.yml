@@ -9,7 +9,9 @@ directories:
 files:
   - out/**/*
   - package.json
+# No administrator rights needed anywhere: school students can't type an admin password.
 win:
+  requestedExecutionLevel: asInvoker # Servo.exe runs as the student, never asks Windows for admin
   target:
     - target: nsis # an installer: Start menu and desktop shortcuts, and an uninstaller
       arch: [x64]
@@ -17,11 +19,13 @@ win:
       arch: [x64]
 nsis:
   oneClick: true # installs for the student's own account: no administrator password needed
-  perMachine: false
+  perMachine: false # into the student's own folder (AppData\Local\Programs\Servo), not Program Files
+  allowElevation: false # never asks for admin, even if a setting above changes
   createDesktopShortcut: true
   shortcutName: Servo
   artifactName: Servo-Setup-${version}.${ext}
 portable:
+  requestExecutionLevel: user # runs as the student, no admin prompt
   artifactName: Servo-Portable-${version}.${ext}
 mac:
   target: dir

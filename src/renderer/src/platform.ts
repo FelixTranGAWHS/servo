@@ -49,3 +49,11 @@ export async function openText(): Promise<(OpenedFile & { text: string }) | null
     input.click()
   })
 }
+
+/**
+ * Opens one of Servo's pages in a second window (the code, on a second monitor). It's a same-site window, so the page in it
+ * reaches this one through window.opener. Null if no window could be opened: the panels stay docked.
+ */
+export function openWindow(page: string, name: string): Window | null {
+  return window.open(new URL(page, location.href).href, name, 'popup,width=1100,height=850')
+}

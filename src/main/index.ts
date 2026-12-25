@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog } from 'electron'
+import { app, BrowserWindow, Menu, dialog, screen } from 'electron'
 import { join } from 'node:path'
 
 function createWindow(): void {
@@ -16,6 +16,19 @@ function createWindow(): void {
       message: "Your build has changes you haven't saved.", detail: 'To keep them, choose Keep editing, then Save (Ctrl+S).',
     })
     if (leave === 1) e.preventDefault() // preventDefault here means: close anyway
+  })
+  // The second window (the code panel's ⧉): open it on the other monitor if there is one, filling it, and close it with this one.
+  win.webContents.setWindowOpenHandler(() => ({
+    action: 'allow',
+    overrideBrowserWindowOptions: { title: 'Servo — Code', autoHideMenuBar: true, webPreferences: { backgroundThrottling: false } },
+  }))
+  win.webContents.on('did-create-window', (child) => {
+    const here = screen.getDisplayMatching(win.getBounds())
+    const other = screen.getAllDisplays().find((d) => d.id !== here.id)
+    if (other) { child.setBounds(other.workArea); child.maximize() }
+    const closeChild = () => { if (!child.isDestroyed()) child.close() }
+    win.once('closed', closeChild)
+    child.once('closed', () => { if (!win.isDestroyed()) win.removeListener('closed', closeChild) })
   })
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))

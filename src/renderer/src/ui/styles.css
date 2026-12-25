@@ -179,9 +179,9 @@ body.resizing canvas, body.resizing iframe { pointer-events: none; }
 #blockly-area .blocklyMainBackground { fill: #fbfcfe; stroke: none; }
 #python-view-box { max-height: 32%; overflow: auto; border-top: 1px solid var(--line); padding: 8px 12px; }
 #python-view-box summary { cursor: pointer; color: var(--ink-soft); font-weight: 600; }
-#python-view, #js-editor, #code-output { font: 13px/1.5 var(--mono); }
+#python-view, #js-editor, #py-editor, #code-output { font: 13px/1.5 var(--mono); }
 #python-view { margin: 6px 0 0; white-space: pre; }
-#js-editor { flex: 1; min-height: 0; border: 0; padding: 12px 14px; resize: none; outline: none; tab-size: 2; color: var(--ink); background: #fbfcfe; }
+#js-editor, #py-editor { flex: 1; min-height: 0; border: 0; padding: 12px 14px; resize: none; outline: none; tab-size: 2; color: var(--ink); background: #fbfcfe; }
 #code-output { height: 140px; overflow: auto; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--bg); }
 #code-output .info { color: var(--ink-faint); }
 #code-output .error { color: #d63c41; }
@@ -267,3 +267,11 @@ dialog.burnout h3 { color: #c93338; }
 .mp-result { font-weight: 700; color: var(--ink-soft); }
 .mp-result.ok { color: var(--green); }
 .mp-result.bad { color: var(--red); }
+
+/* ---- The second window (⧉): the code panel fills it, with the power meter beside it. ---- */
+body.second-window { grid-template: 'code dock' 1fr / 1fr auto; }
+body.second-window #code-panel { width: auto; border-left: 0; }
+body.second-window .resize-handle { display: none; }
+#second-dock { grid-area: dock; padding: 14px; overflow: auto; background: var(--bg); border-left: 1px solid var(--line); }
+#second-dock:empty { display: none; }
+#second-dock #power-panel { position: static; }

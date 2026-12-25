@@ -8,6 +8,18 @@ import type { SaveFile } from '../parts/save-file'
 
 type Language = 'blocks' | 'python' | 'javascript' | 'cpp'
 
+const PY_STARTER = `# Python for the Servo Pi, like a real Raspberry Pi's. Motor pins are in each motor's Properties (right-click it).
+from gpiozero import Motor
+from time import sleep
+
+left = Motor(forward=17, backward=18)
+
+left.forward(0.5)   # half speed
+sleep(2)            # seconds
+left.stop()
+print('done!')
+`
+
 const JS_STARTER = `// JavaScript for the Servo Pi. Motor pins are listed in each motor's Properties (right-click it).
 const left = new Motor({ forward: 17, backward: 18 })
 
@@ -18,8 +30,8 @@ print('done!')
 `
 
 /**
- * The code panel docked on the right: write the Servo Pi's program as blocks or JavaScript
- * (Python and C++ come next), then Run it. Running also starts the physics, so the robot moves.
+ * The code panel docked on the right: write the Servo Pi's program as blocks, Python or JavaScript
+ * (C++ comes later), then Run it. Running also starts the physics, so the robot moves.
  */
 export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startPhysics: () => void, highlight: (motorIds: number[]) => void,
   powerProblem: () => string | null): { workspace: Blockly.WorkspaceSvg; code: CodeStore } {
@@ -27,10 +39,11 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   const output = document.getElementById('code-output')!
   const pythonView = document.getElementById('python-view')!
   const jsEditor = document.getElementById('js-editor') as HTMLTextAreaElement
+  const pyEditor = document.getElementById('py-editor') as HTMLTextAreaElement
   const runButton = document.getElementById('run-code') as HTMLButtonElement
   let language: Language = 'blocks'
 
-  document.getElementById('toggle-code')!.addEventListener('click', () => {
+  document.getElementById('toggle-code')?.addEventListener('click', () => { // not in the second window: its panel is always open
     panel.hidden = !panel.hidden
     if (!panel.hidden) Blockly.svgResize(workspace) // Blockly measures its box, which is 0×0 while hidden
     else highlight([])
@@ -73,7 +86,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   const tabs = document.querySelectorAll<HTMLButtonElement>('#code-tabs [data-lang]')
   tabs.forEach((tab) => tab.addEventListener('click', () => {
     const next = tab.dataset.lang as Language
-    if (next === 'python' || next === 'cpp') {
+    if (next === 'cpp') {
       codeLog(`${tab.textContent} is coming soon. For now, use Blocks or JavaScript.`, 'info')
       return
     }
@@ -82,18 +95,25 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
       const fromBlocks = javascriptGenerator.workspaceToCode(workspace).trim()
       jsEditor.value = fromBlocks ? `// Made from your blocks:\n${fromBlocks}\n` : JS_STARTER
     }
+    if (next === 'python' && !pyEditor.value) {
+      const fromBlocks = blocksAsPython().trim()
+      pyEditor.value = fromBlocks ? `# Made from your blocks:\n${fromBlocks}\n` : PY_STARTER
+    }
     language = next
     tabs.forEach((t) => t.classList.toggle('active', t === tab))
     document.getElementById('blocks-view')!.hidden = next !== 'blocks'
     jsEditor.hidden = next !== 'javascript'
+    pyEditor.hidden = next !== 'python'
     if (next === 'blocks') Blockly.svgResize(workspace)
   }))
-  // Tab key inserts spaces in the editor instead of jumping to the next button.
-  jsEditor.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab') return
-    e.preventDefault()
-    jsEditor.setRangeText('  ', jsEditor.selectionStart, jsEditor.selectionEnd, 'end')
-  })
+  // Tab key inserts spaces in the editors instead of jumping to the next button (Python indents by 4, as is usual).
+  for (const [editor, indent] of [[jsEditor, '  '], [pyEditor, '    ']] as const) {
+    editor.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return
+      e.preventDefault()
+      editor.setRangeText(indent, editor.selectionStart, editor.selectionEnd, 'end')
+    })
+  }
 
   const setRunning = (on: boolean) => { runButton.textContent = on ? '■ Stop program' : '▶ Run'; runButton.classList.toggle('running', on) }
   runButton.addEventListener('click', () => {
@@ -108,11 +128,11 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     }
     const noPower = powerProblem()
     if (noPower) { codeLog(noPower, 'error'); return }
-    const code = language === 'blocks' ? javascriptGenerator.workspaceToCode(workspace) : jsEditor.value
+    const code = language === 'blocks' ? javascriptGenerator.workspaceToCode(workspace) : language === 'python' ? pyEditor.value : jsEditor.value
     output.replaceChildren()
     startPhysics()
     setRunning(true)
-    codeLog('Running…', 'info')
+    codeLog(language === 'python' ? 'Starting Python…' : 'Running…', 'info')
     for (const m of assembly.parts) {
       if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`TT Motor #${m.id} doesn't turn any wheel, so it can't move the robot. Put a Wheel on the end of its white shaft, or line an Axle up end-to-end with the shaft (a wheel on that axle then turns too).`, 'error')
       if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`TT Motor #${m.id} has an unplugged wire, so it won't move. Click the loose plug to pick it up, then click where it goes.`, 'error')
@@ -121,12 +141,12 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
       print: (text) => codeLog(text),
       error: (text) => { setRunning(false); codeLog(text, 'error') },
       done: () => { setRunning(false); codeLog('Program finished. Motors keep doing what they were last told: press Stop (top) to stop them.', 'info') },
-    })
+    }, language === 'python' ? 'python' : 'javascript')
   })
 
   /** The program, for saving: the blocks, the JavaScript, and which one is open. */
   const code: CodeStore = {
-    get: () => ({ language: language === 'javascript' ? 'javascript' : 'blocks', blocks: Blockly.serialization.workspaces.save(workspace), javascript: jsEditor.value }),
+    get: () => ({ language: language === 'cpp' ? 'blocks' : language, blocks: Blockly.serialization.workspaces.save(workspace), javascript: jsEditor.value, python: pyEditor.value }),
     set(c) {
       let problem: string | null = null
       workspace.clear()
@@ -136,6 +156,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
       }
       if (!workspace.getBlocksByType('servo_on_start').length) Blockly.serialization.blocks.append({ type: 'servo_on_start', x: 24, y: 24 }, workspace)
       jsEditor.value = c.javascript
+      pyEditor.value = c.python
       document.querySelector<HTMLButtonElement>(`#code-tabs [data-lang=${c.language}]`)!.click()
       output.replaceChildren()
       return problem

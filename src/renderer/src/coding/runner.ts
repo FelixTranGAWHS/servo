@@ -24,7 +24,7 @@ export class ProgramRunner {
 
   get running(): boolean { return this.worker !== null }
 
-  run(code: string, on: RunnerEvents): void {
+  run(code: string, on: RunnerEvents, language: 'javascript' | 'python' = 'javascript'): void {
     this.stop()
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (e) => {
@@ -41,7 +41,7 @@ export class ProgramRunner {
       }
     }
     worker.onerror = (e) => { e.preventDefault(); this.stop(); on.error(e.message) }
-    worker.postMessage({ code, sensors: this.sensors() })
+    worker.postMessage({ code, language, sensors: this.sensors() })
     this.worker = worker
   }
 

@@ -13,7 +13,7 @@ function saved(): SaveFile {
   a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
   const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   a.attachWheel(motor.id, -1)
-  return { servo: 1, build: a.snapshot(), code: { language: 'javascript', blocks: null, javascript: 'print(1)' }, unlimitedPower: true }
+  return { servo: 1, build: a.snapshot(), code: { language: 'python', blocks: null, javascript: 'print(1)', python: 'print(2)' }, unlimitedPower: true }
 }
 
 test('a saved build reads back the same, ready to load', () => {
@@ -47,6 +47,6 @@ test('missing code settings fall back to an empty Blocks program', () => {
   const f = saved() as Partial<SaveFile>
   delete f.code
   const back = parseSave(JSON.stringify(f), sizeOf) as SaveFile
-  assert.deepEqual(back.code, { language: 'blocks', blocks: null, javascript: '' })
+  assert.deepEqual(back.code, { language: 'blocks', blocks: null, javascript: '', python: '' })
   assert.equal(back.unlimitedPower, true)
 })

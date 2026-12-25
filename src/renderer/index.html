@@ -64,7 +64,7 @@
         With nothing holding it, the motor's body rolls around instead of the robot moving.
         <b>Fix:</b> put the motor on a plate, and give the plate a caster or more wheels so it rests on the ground.
       </div>
-      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · M mission · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
+      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · M mission · P code window · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
       <button id="reset-view" class="round-button" title="Reset the camera">⌂</button>
       <div id="part-menu" hidden></div>
       <div id="properties" hidden></div>
@@ -75,17 +75,19 @@
       <div id="code-head">
         <span id="code-tabs">
           <button data-lang="blocks" class="active">Blocks</button>
-          <button data-lang="python" class="soon">Python</button>
+          <button data-lang="python">Python</button>
           <button data-lang="javascript">JavaScript</button>
           <button data-lang="cpp" class="soon">C++</button>
         </span>
         <button id="run-code">▶ Run</button>
+        <button id="pop-out" class="icon-button" title="Move the code to its own window, for a second monitor. Close that window to bring it back (P)">⧉</button>
       </div>
       <div id="blocks-view">
         <div id="blockly-area"></div>
         <details id="python-view-box"><summary>Show as Python</summary><pre id="python-view"></pre></details>
       </div>
       <textarea id="js-editor" spellcheck="false" hidden></textarea>
+      <textarea id="py-editor" spellcheck="false" hidden></textarea>
       <div id="code-output"></div>
     </section>
     <script type="module" src="./src/main.ts"></script>

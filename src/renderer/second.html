@@ -1,0 +1,13 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:" />
+    <title>Servo — Code</title>
+  </head>
+  <!-- The second window (⧉ in the code panel): Servo's code panel and power meter, for a second monitor. -->
+  <body class="second-window">
+    <div id="second-dock"></div>
+    <script type="module" src="./src/second.ts"></script>
+  </body>
+</html>

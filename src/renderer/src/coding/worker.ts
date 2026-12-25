@@ -3,7 +3,11 @@
 // The API mirrors Python's gpiozero: Motor({ forward: 17, backward: 18 }).forward(0.5), LED(4).on(),
 // DistanceSensor({ echo: 15, trigger: 14 }).distance, ColorSensor().color. Sensor readings come in from the app (see runner.ts feed).
 
+import { loadPyodide } from 'pyodide'
 import type { SensorReadings } from './runner'
+import SERVO_PY from './servo.py?raw'
+import PYODIDE_DEV_URL from 'pyodide/pyodide.mjs?url'
+import { pythonError } from './python-error'
 
 export {} // a module, so names like `print` don't clash with the browser's globals
 
@@ -82,15 +86,45 @@ class ColorSensor {
 const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, seconds) * 1000))
 const print = (...values: unknown[]) => post({ type: 'print', text: values.map(String).join(' ') })
 
-self.onmessage = async (e: MessageEvent<{ code: string; sensors: SensorReadings } | { type: 'sensors'; sensors: SensorReadings }>) => {
+/**
+ * Python, with Pyodide (the real Python, compiled for the browser). servo.py gives it gpiozero-style classes that call the
+ * _servo functions below. sleep() and sensor reads pause Python without blocking the worker (Pyodide's run_sync, which
+ * needs the browser's WebAssembly stack switching), so fresh sensor readings and Stop still get through.
+ */
+async function runPython(code: string): Promise<void> {
+  // Pyodide's files: straight from node_modules while developing; copied next to the app when it's built (electron.vite.config.ts).
+  const indexURL = new URL(import.meta.env.DEV ? './' : '../pyodide/', import.meta.env.DEV ? new URL(PYODIDE_DEV_URL, location.href) : import.meta.url).href
+  const py = await loadPyodide({ indexURL, stdout: (line) => print(line), stderr: (line) => print(line) })
+  py.registerJsModule('_servo', {
+    set_pin: setPin,
+    pin: (pin: number) => pins.get(pin) ?? 0,
+    sleep,
+    // A moment's pause (a message to itself, not a timer, so it's as short as can be): readings waiting in line arrive.
+    tick: () => new Promise((resolve) => { const c = new MessageChannel(); c.port1.onmessage = () => resolve(undefined); c.port2.postMessage(0) }),
+    trigger_of: (echo: number) => sensors.distance[echo]?.trigger ?? null,
+    distance: (echo: number) => sensors.distance[echo]?.distance ?? null,
+    has_color: () => !!sensors.color,
+    color: () => sensors.color?.name ?? 'black',
+    rgb: () => sensors.color?.rgb ?? [0, 0, 0],
+  })
+  py.runPython(SERVO_PY, { filename: 'servo.py' }) // its own name, so an error's line number is always the student's
+  await py.runPythonAsync(code)
+}
+
+self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' | 'python'; sensors: SensorReadings } | { type: 'sensors'; sensors: SensorReadings }>) => {
   sensors = e.data.sensors
   if ('type' in e.data) return // fresh readings while the program runs
+  const python = e.data.language === 'python'
   try {
-    // An async function, so programs can `await sleep(1)`.
-    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-    await new AsyncFunction('Motor', 'LED', 'DistanceSensor', 'ColorSensor', 'sleep', 'print', e.data.code)(Motor, LED, DistanceSensor, ColorSensor, sleep, print)
+    if (python) await runPython(e.data.code)
+    else {
+      // An async function, so programs can `await sleep(1)`.
+      const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
+      await new AsyncFunction('Motor', 'LED', 'DistanceSensor', 'ColorSensor', 'sleep', 'print', e.data.code)(Motor, LED, DistanceSensor, ColorSensor, sleep, print)
+    }
     post({ type: 'done' })
   } catch (err) {
-    post({ type: 'error', text: err instanceof Error ? `${err.name}: ${err.message}` : String(err) })
+    const text = err instanceof Error ? (python && err.name === 'PythonError' ? pythonError(err.message) : `${err.name}: ${err.message}`) : String(err)
+    post({ type: 'error', text })
   }
 }

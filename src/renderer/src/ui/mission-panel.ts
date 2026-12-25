@@ -33,7 +33,7 @@ export function createMission(deps: { scene: THREE.Scene; assembly: Assembly; me
   document.getElementById('viewport')!.append(panel)
 
   let on = false, best: Score | null = null, record = false
-  let moved = false, still = 0
+  let moved = false, still = 0, startFront = NaN
   let final: Score | null = null // the finished run's score, fixed when it comes to rest (the Pi keeps using power after)
   function set(v: boolean): void {
     on = v
@@ -54,15 +54,17 @@ export function createMission(deps: { scene: THREE.Scene; assembly: Assembly; me
   /** Call every frame: run is the Play state (null while building). */
   function update(run: { fastest: number; usedMah: number; unlimited: boolean } | null, dt: number): void {
     if (!on) return
-    if (!run) { moved = false; still = 0; final = null }
+    if (!run) { moved = false; still = 0; final = null; startFront = NaN }
     const c = assembly.parts.find((p) => p.type === 'cargo')
     const m = c && meshes.get(c.id)
     const home = c && partCenter(c)
+    const f = front()
     const checks = judge({
       cargo: m && home ? { x: m.position.x, z: m.position.z, startX: home.x, startZ: home.z } : null,
-      front: front(), moving: !run || run.fastest > 0.01, usedMah: run?.usedMah ?? 0, unlimited: run?.unlimited ?? false,
+      front: f, moving: !run || run.fastest > 0.01, usedMah: run?.usedMah ?? 0, unlimited: run?.unlimited ?? false,
     })
-    if (run) { if (run.fastest > 0.05) moved = true; still = run.fastest > 0.01 ? 0 : still + dt }
+    // A run starts when the robot has gone 2 cm: not when it settles onto the floor at Play, or while Python is loading.
+    if (run) { if (isNaN(startFront)) startFront = f; if (Math.abs(f - startFront) > 0.02) moved = true; still = run.fastest > 0.01 ? 0 : still + dt }
     if (still === 0) final = null // moving again: the run isn't over
     const done = !!run && moved && still >= SETTLE
     add.hidden = !!c

@@ -7,6 +7,7 @@ import { createScene } from './ui/scene'
 import { BuildTool, type Tool } from './ui/build-tool'
 import { setupPartMenu } from './ui/part-menu'
 import { codeLog, resetRunButton, setupCodePanel } from './ui/code-panel'
+import { setupSecondWindow } from './ui/second-window'
 import { buildLibrary } from './ui/part-library'
 import { createBuildTree } from './ui/build-tree'
 import { setupPortHover } from './ui/port-hover'
@@ -84,7 +85,7 @@ function togglePlay(): void {
     if (playView) { view.camera.position.copy(playView.position); view.controls.target.copy(playView.target); view.controls.update() }
     power = reading = null
     runner.stop() // a program can't keep running once its robot is put back
-    resetRunButton()
+    codeUI.resetRunButton()
     burnouts.reset() // a fresh board
   } else {
     cables.carry = null // a wire in your hand stays loose
@@ -155,15 +156,21 @@ document.getElementById('toggle-code')!.addEventListener('click', (e) => {
 // Unfocus buttons after a click, so Space doesn't also "press" the last clicked button.
 addEventListener('click', (e) => { if ((e.target as Element).closest?.('#topbar, #sidebar')) (document.activeElement as HTMLElement).blur() })
 const codeGlow = new Glow(view.scene)
-const { workspace, code } = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay() },
-  (ids) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected), // no glow shells while parts move
-  powerProblem)
+const codePanelHTML = document.getElementById('code-panel')!.outerHTML // before Blockly fills it: the second window starts from this
+const startPhysics = () => { if (!sim) togglePlay() }
+const highlight = (ids: number[]) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected) // no glow shells while parts move
+const { workspace, code } = setupCodePanel(assembly, runner, startPhysics, highlight, powerProblem)
+// ⧉ (P): the code panel and the power meter move to a second window, for the second monitor. codeUI is whichever panel is in use.
+const codeUI = setupSecondWindow({
+  codePanelHTML, assembly, runner, startPhysics, highlight, powerProblem, home: { code, codeLog, resetRunButton },
+  keys: { save: (as) => file.save(as), open: () => file.open(), play: togglePlay, dock: () => codeUI.popOut() },
+})
 
 // ⚑ Mission (M): the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
 
 const file = setupFileMenu({
-  assembly, tool, history, code, power: meter, mission,
+  assembly, tool, history, code: codeUI.code, power: meter, mission,
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
   opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
 })
@@ -204,6 +211,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyL') tool.liftBuild()
   if (e.code === 'KeyJ') connectors.toggleAll()
   if (e.code === 'KeyM') mission.set(!mission.on())
+  if (e.code === 'KeyP') codeUI.popOut()
   if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
   if (ctrl && ['KeyZ', 'KeyC', 'KeyX', 'KeyV'].includes(e.code)) e.preventDefault()
@@ -265,8 +273,8 @@ view.renderer.setAnimationLoop(() => {
     for (const b of reading.burnt) burnouts.burn(b.motor, b.end, b.gpio)
     if (reading.state === 'empty' && runner.running) {
       runner.stop()
-      resetRunButton()
-      codeLog('The battery went flat, so the Servo Pi shut down and your program stopped.', 'error')
+      codeUI.resetRunButton()
+      codeUI.codeLog('The battery went flat, so the Servo Pi shut down and your program stopped.', 'error')
     }
   }
   sim?.setMotorPowers((m) => driveOf(m)?.power ?? 0, (m) => driveOf(m)?.volts ?? 0)

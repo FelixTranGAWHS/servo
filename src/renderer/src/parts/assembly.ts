@@ -388,6 +388,7 @@ export class Assembly {
    */
   place(type: PartType, box: Box, rot = 0, up?: Dir): Part | null {
     if (!this.canPlace(box, type)) return null
+    if (type === 'pi' && this.hasPi()) return null // one brain per build, so the code always knows which board it runs on
     const part: Part = { id: this.nextId++, type, ...box }
     if (rot % 4) part.rot = rot % 4
     if (up && up !== 'y+') part.up = up

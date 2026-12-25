@@ -228,6 +228,7 @@ export class BuildTool {
   }
 
   private showGhost(at: THREE.Vector3, ok: boolean): void {
+    if (this.tool === 'pi' && this.assembly.hasPi()) ok = false // a second Pi never fits (see Assembly.place)
     this.ghost.traverse((o) => {
       if (o instanceof THREE.Mesh && !o.userData.keepMaterial) o.material = ok ? okMat : badMat
     })
@@ -345,6 +346,7 @@ export class BuildTool {
       const { x, z } = footprint(Math.max(...boxes.map((b) => b.x + b.w)), Math.max(...boxes.map((b) => b.z + b.d)))
       const y = this.assembly.pasteY(this.pasteClip!, x, z, from)
       if (y !== null) this.pasteTarget = { x, y, z }
+      else if (this.assembly.hasPi() && this.pasteClip!.parts.some((c) => c.type === 'pi')) showHoverLabel(e, this.dom, 'Paste', 'A build has one Servo Pi: copy without it')
       this.showGhost(new THREE.Vector3(x * U, (y ?? from) * U, z * U), y !== null)
       return
     }
@@ -445,7 +447,8 @@ export class BuildTool {
 
   /** Placing a bar: the keys that shape it, right where the student is looking. */
   private barHint(e: PointerEvent, type: PartType): void {
-    if (type.startsWith('bar')) showHoverLabel(e, this.dom, CATALOG[type].name, 'T stand up · E on edge · R turn')
+    if (type === 'pi' && this.assembly.hasPi()) return showHoverLabel(e, this.dom, CATALOG.pi.name, 'A build has one Servo Pi, and it already has one')
+    if (type.startsWith('bar')) showHoverLabel(e, this.dom, CATALOG[type].name, 'T stand up · R turn · On edge (button) lays it flat')
   }
 
   /** The sideways direction pointing back at the camera from here: a tipped part's studs face you. */

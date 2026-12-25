@@ -472,3 +472,12 @@ test('Lift raises the build so parts can hang under it, and deleting its lowest 
   assert.deepEqual(a.remove(pi.id), [pi.id]) // and so does its lowest layer, with nothing on the floor under it
   assert.ok(a.parts.includes(plate) && a.parts.includes(wall))
 })
+
+test('a build has one Servo Pi: a second one, placed or pasted, is refused', () => {
+  const a = new Assembly()
+  const pi = a.place('pi', S({ x: 0, y: 0, z: 0, w: 3, h: 2, d: 2 }))!
+  assert.equal(a.place('pi', S({ x: 5, y: 0, z: 0, w: 3, h: 2, d: 2 })), null)
+  const clip = a.copy(new Set([pi.id]))!
+  assert.equal(a.paste(clip, 10 * STUD_U, 0, 0), null)
+  assert.equal(a.parts.length, 1)
+})

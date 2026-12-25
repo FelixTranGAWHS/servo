@@ -6,7 +6,7 @@ import type { ProgramRunner } from '../coding/runner'
 import { isLed, type Assembly } from '../parts/assembly'
 import type { SaveFile } from '../parts/save-file'
 
-type Language = 'blocks' | 'python' | 'javascript' | 'cpp'
+type Language = 'blocks' | 'python' | 'javascript'
 
 const PY_STARTER = `# Python for the Servo Pi, like a real Raspberry Pi's. Motor pins are in each motor's Properties (right-click it).
 from gpiozero import Motor
@@ -30,8 +30,8 @@ print('done!')
 `
 
 /**
- * The code panel docked on the right: write the Servo Pi's program as blocks, Python or JavaScript
- * (C++ comes later), then Run it. Running also starts the physics, so the robot moves.
+ * The code panel docked on the right: write the Servo Pi's program as blocks, Python or JavaScript,
+ * then Run it. Running also starts the physics, so the robot moves.
  */
 export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startPhysics: () => void, highlight: (motorIds: number[]) => void,
   powerProblem: () => string | null): { workspace: Blockly.WorkspaceSvg; code: CodeStore } {
@@ -82,14 +82,10 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   const blocksAsPython = () => pythonGenerator.workspaceToCode(workspace)
   workspace.addChangeListener(() => { if (language === 'blocks') pythonView.textContent = blocksAsPython() })
 
-  // Language tabs. Python and C++ are shown but not ready yet.
+  // Language tabs.
   const tabs = document.querySelectorAll<HTMLButtonElement>('#code-tabs [data-lang]')
   tabs.forEach((tab) => tab.addEventListener('click', () => {
     const next = tab.dataset.lang as Language
-    if (next === 'cpp') {
-      codeLog(`${tab.textContent} is coming soon. For now, use Blocks or JavaScript.`, 'info')
-      return
-    }
     // First visit to JavaScript: start from the blocks' code, so students see what their blocks became.
     if (next === 'javascript' && !jsEditor.value) {
       const fromBlocks = javascriptGenerator.workspaceToCode(workspace).trim()
@@ -146,7 +142,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
 
   /** The program, for saving: the blocks, the JavaScript, and which one is open. */
   const code: CodeStore = {
-    get: () => ({ language: language === 'cpp' ? 'blocks' : language, blocks: Blockly.serialization.workspaces.save(workspace), javascript: jsEditor.value, python: pyEditor.value }),
+    get: () => ({ language, blocks: Blockly.serialization.workspaces.save(workspace), javascript: jsEditor.value, python: pyEditor.value }),
     set(c) {
       let problem: string | null = null
       workspace.clear()

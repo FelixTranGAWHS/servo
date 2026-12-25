@@ -20,7 +20,7 @@ if (!bridge) {
     const ctrl = e.ctrlKey || e.metaKey
     const typing = (e.target as Element).closest?.('textarea, input, .blocklyHtmlInput')
     if (ctrl && e.code === 'KeyS') { e.preventDefault(); bridge.keys.save(e.shiftKey) }
-    else if (ctrl && e.code === 'KeyO') { e.preventDefault(); bridge.keys.open() }
+    else if (ctrl && (e.code === 'KeyO' || e.code === 'KeyN')) { e.preventDefault(); bridge.keys.open(e.code === 'KeyN') }
     else if (e.code === 'F5') { e.preventDefault(); bridge.keys.play() }
     else if (e.code === 'KeyP' && !ctrl && !typing) bridge.keys.dock()
   })

@@ -23,7 +23,7 @@ export const glowMaterial = (color: number, thickness = 0.0013) => new THREE.Sha
 
 // Ports are small boxes, where an outline barely shows, so they get a see-through blue coat drawn on top instead.
 const portMaterial = new THREE.MeshBasicMaterial({ color: 0x2f6bff, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
-// Teal: it stands out on blue plates, orange bricks and yellow motors alike (a blue outline vanished on blue plates).
+// Teal: it stands out on grey plates and bricks and yellow motors alike (a blue outline vanished on blue plates).
 export const GLOW = { hover: glowMaterial(0x2ee6c8), selected: glowMaterial(0x00b3a4, 0.0022), danger: glowMaterial(0xff5a5f), port: portMaterial as THREE.Material }
 
 const smoothed = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()

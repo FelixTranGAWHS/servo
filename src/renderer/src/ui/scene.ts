@@ -89,7 +89,35 @@ export function createScene(container: HTMLElement) {
     sun.position.copy(controls.target).add(sunOffset)
     draw()
   }
-  return { renderer, scene, camera, controls, floor, render, resetView }
+  /**
+   * A small JPEG picture of `objects`, seen from the usual front corner: for the previews in Open and Starters. It's drawn
+   * into a corner of the 3D view's own canvas and copied out at once, so it never shows (the next frame redraws it all).
+   */
+  const photoCamera = new THREE.PerspectiveCamera(32, 1, 0.005, 30)
+  function photo(objects: THREE.Object3D[], w = 480, h = 330): string {
+    const out = Object.assign(document.createElement('canvas'), { width: w, height: h })
+    const g = out.getContext('2d')!
+    g.fillStyle = '#f3f5f9'
+    g.fillRect(0, 0, w, h)
+    const box = new THREE.Box3()
+    for (const o of objects) if (o.visible) box.expandByObject(o)
+    const size = renderer.getSize(new THREE.Vector2())
+    if (box.isEmpty() || size.x < w || size.y < h) return out.toDataURL('image/jpeg', 0.85)
+    const sphere = box.getBoundingSphere(new THREE.Sphere())
+    photoCamera.aspect = w / h
+    photoCamera.updateProjectionMatrix()
+    photoCamera.position.copy(HOME.position).normalize().multiplyScalar(sphere.radius / Math.sin((photoCamera.fov * Math.PI) / 360) * 1.05).add(sphere.center)
+    photoCamera.lookAt(sphere.center)
+    renderer.setViewport(0, 0, w, h)
+    renderer.render(scene, photoCamera)
+    const r = renderer.getPixelRatio()
+    g.drawImage(renderer.domElement, 0, renderer.domElement.height - h * r, w * r, h * r, 0, 0, w, h) // WebGL's corner is bottom left
+    renderer.setViewport(0, 0, size.x, size.y)
+    draw()
+    return out.toDataURL('image/jpeg', 0.85)
+  }
+
+  return { renderer, scene, camera, controls, floor, render, resetView, photo }
 }
 
 /** Parts cast soft shadows on the floor and on each other. */

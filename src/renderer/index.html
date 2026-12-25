@@ -11,15 +11,13 @@
         <button id="toggle-sidebar" class="icon-button" title="Hide or show the parts menu" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path class="side-bar" d="M9 4v16" /><path class="chevron" d="M15 10l-2 2 2 2" /></svg>
         </button>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#4f7cff" /><circle cx="16" cy="16" r="5" fill="#ffc93c" /><rect x="14" y="1" width="4" height="8" rx="2" fill="#4f7cff" /></svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#111111"><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(0 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(45 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(90 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(135 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(180 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(225 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(270 32 32)" /><rect x="28" y="3" width="8" height="12" rx="2" transform="rotate(315 32 32)" /><circle cx="32" cy="32" r="21" /></g><circle cx="32" cy="32" r="12.5" fill="#ffffff" /><path d="M27 26 L34 32 L27 38" fill="none" stroke="#111111" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" /><path d="M35 39 L39 39" stroke="#111111" stroke-width="4" stroke-linecap="round" /></svg>
         <span>servo</span>
         <div class="file-buttons">
-          <button id="open" class="pill" title="Open a saved build (Ctrl+O)">Open</button>
-          <button id="save" class="pill" title="Save your build and its code (Ctrl+S). Save as a new file: Ctrl+Shift+S">Save</button>
-          <button id="starters" class="pill" title="Start from a ready-made build">Starters ▾</button>
+          <button id="file" class="pill" title="Open, save, or start from a ready-made build (Ctrl+O open · Ctrl+S save · Ctrl+N starters)">File ▾</button>
         </div>
       </div>
-      <div id="starter-menu" class="menu-popup" hidden></div>
+      <div id="file-menu" class="menu-popup" hidden></div>
       <div class="topbar-center">
         <button id="play" class="play-button" title="Start or stop the physics (F5)"><span class="icon">▶</span><span class="label">Play</span></button>
       </div>
@@ -64,7 +62,7 @@
         With nothing holding it, the motor's body rolls around instead of the robot moving.
         <b>Fix:</b> put the motor on a plate, and give the plate a caster or more wheels so it rests on the ground.
       </div>
-      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · M mission · P code window · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
+      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · M mission · P code window · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · Ctrl+N starters · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
       <button id="reset-view" class="round-button" title="Reset the camera">⌂</button>
       <div id="part-menu" hidden></div>
       <div id="properties" hidden></div>

@@ -16,14 +16,14 @@ export const LAYER = LAYER_U * U // m, one plate's thickness (same ratio as LEGO
  * 1-layer metal strips with a row of holes instead of studs, like the hole-grid metal in robot kits.
  */
 export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: number; color: number; size?: string }> = {
-  plate2x4: { name: 'Plate 2×4', w: 2, h: 1, d: 4, color: 0x4f7cff },
-  plate: { name: 'Plate 4×6', w: 4, h: 1, d: 6, color: 0x4f7cff },
-  plate2x8: { name: 'Plate 2×8', w: 2, h: 1, d: 8, color: 0x4f7cff },
-  plate6x8: { name: 'Plate 6×8', w: 6, h: 1, d: 8, color: 0x4f7cff },
-  brick1x2: { name: 'Brick 1×2', w: 1, h: 3, d: 2, color: 0xff8a3d },
-  brick1x4: { name: 'Brick 1×4', w: 1, h: 3, d: 4, color: 0xff8a3d },
-  brick2x2: { name: 'Brick 2×2', w: 2, h: 3, d: 2, color: 0xff8a3d },
-  brick2x4: { name: 'Brick 2×4', w: 2, h: 3, d: 4, color: 0xff8a3d },
+  plate2x4: { name: 'Plate 2×4', w: 2, h: 1, d: 4, color: 0xa6a6a6 },
+  plate: { name: 'Plate 4×6', w: 4, h: 1, d: 6, color: 0xa6a6a6 },
+  plate2x8: { name: 'Plate 2×8', w: 2, h: 1, d: 8, color: 0xa6a6a6 },
+  plate6x8: { name: 'Plate 6×8', w: 6, h: 1, d: 8, color: 0xa6a6a6 },
+  brick1x2: { name: 'Brick 1×2', w: 1, h: 3, d: 2, color: 0x6e6e6e },
+  brick1x4: { name: 'Brick 1×4', w: 1, h: 3, d: 4, color: 0x6e6e6e },
+  brick2x2: { name: 'Brick 2×2', w: 2, h: 3, d: 2, color: 0x6e6e6e },
+  brick2x4: { name: 'Brick 2×4', w: 2, h: 3, d: 4, color: 0x6e6e6e },
   bar1x8: { name: 'Bar 1×8', w: 1, h: 1, d: 8, color: 0xb9c1ca },
   bar1x12: { name: 'Bar 1×12', w: 1, h: 1, d: 12, color: 0xb9c1ca },
   // Rods: one grid step (8 mm) square, the length along x, so they fit a bar's hole and turn like an axle's rod.

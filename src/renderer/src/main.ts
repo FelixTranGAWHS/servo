@@ -163,7 +163,7 @@ const { workspace, code } = setupCodePanel(assembly, runner, startPhysics, highl
 // ⧉ (P): the code panel and the power meter move to a second window, for the second monitor. codeUI is whichever panel is in use.
 const codeUI = setupSecondWindow({
   codePanelHTML, assembly, runner, startPhysics, highlight, powerProblem, home: { code, codeLog, resetRunButton },
-  keys: { save: (as) => file.save(as), open: () => file.open(), play: togglePlay, dock: () => codeUI.popOut() },
+  keys: { save: (as) => file.save(as), open: (starters) => { focus(); if (starters) file.starters(); else file.open() }, play: togglePlay, dock: () => codeUI.popOut() },
 })
 
 // ⚑ Mission (M): the Delivery Bot course on the floor, and a card that checks each run and scores it.
@@ -173,6 +173,7 @@ const file = setupFileMenu({
   assembly, tool, history, code: codeUI.code, power: meter, mission,
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
   opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
+  photo: () => view.photo([...meshes.values()]),
 })
 
 /** Why the Servo Pi can't run a program right now (no power), or null if it can. */
@@ -196,9 +197,9 @@ addEventListener('keydown', (e) => {
     return
   }
   // Save and Open work everywhere, even while typing code.
-  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.code === 'KeyO')) {
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.code === 'KeyO' || e.code === 'KeyN')) {
     e.preventDefault()
-    if (e.code === 'KeyS') file.save(e.shiftKey); else file.open()
+    if (e.code === 'KeyS') file.save(e.shiftKey); else if (e.code === 'KeyO') file.open(); else file.starters()
     return
   }
   // Typing code (or in a menu) must not start the physics or rotate a part.

@@ -146,6 +146,19 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 #part-menu .menu-title { padding: 4px 10px 6px; font-size: 12px; font-weight: 700; color: var(--ink-faint); }
 #part-menu button, .menu-popup button { text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; }
 #part-menu button:hover, .menu-popup button:hover { background: var(--blue-soft); }
+.menu-popup button { display: flex; justify-content: space-between; gap: 24px; }
+.menu-popup kbd { font: 12px var(--mono); color: var(--ink-faint); }
+/* Open and Starters: a picture card per build. */
+/* 80% of the screen, so the pictures are big enough to tell builds apart. */
+dialog.confirm.gallery { width: 80vw; max-width: 80vw; height: 80vh; max-height: 80vh; padding: 22px 26px; flex-direction: column; }
+dialog.confirm.gallery[open] { display: flex; }
+dialog.confirm.gallery h3 { font-size: 22px; margin-bottom: 14px; }
+.gallery-grid { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-content: start; gap: 18px; overflow: auto; padding: 2px; }
+.gallery-card { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; text-align: left; cursor: pointer; }
+.gallery-card:hover, .gallery-card:focus-visible { border-color: var(--blue); background: var(--blue-soft); }
+.gallery-card img { width: 100%; aspect-ratio: 32 / 22; object-fit: cover; border-radius: 8px; background: #f3f5f9; }
+.gallery-card b { font-size: 16px; padding: 4px 4px 0; }
+.gallery-card small { color: var(--ink-faint); font-size: 13px; padding: 0 4px; }
 #part-menu button.danger:hover { background: #fff0f0; color: #c93338; }
 #properties { position: absolute; top: 14px; left: 14px; width: 300px; padding: 14px 16px; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; z-index: 4; }
 #properties h3 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 16px; }

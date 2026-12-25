@@ -21,7 +21,7 @@ export interface Bridge {
   attach(win: Window, ui: PanelUI): void
   /** The second window is closing: its program comes back here. */
   detach(win: Window, code: ReturnType<CodeStore['get']>): void
-  keys: { save(as: boolean): void; open(): void; play(): void; dock(): void }
+  keys: { save(as: boolean): void; /** The Open gallery, or Starters; they show in the main window. */ open(starters: boolean): void; play(): void; dock(): void }
 }
 
 /**

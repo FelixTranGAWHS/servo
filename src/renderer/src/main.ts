@@ -24,13 +24,16 @@ import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
 import { createMission } from './ui/mission-panel'
-import { MotionSensors, readColors, readDistances, type ColorReading, type DistanceReading, type MotionReading } from './physics/sensors'
+import { MotionSensors, readColors, readDistances, readLights, type ColorReading, type DistanceReading, type LightReading, type MotionReading } from './physics/sensors'
+import { createLightPanel } from './ui/light-panel'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
-import { frontPorch, livingRoom } from './ui/story-scenery'
+import { frontPorch, livingRoom, museumHall, roadside } from './ui/story-scenery'
 import { setupMissionMenu } from './ui/mission-menu'
 import { ROOM, stopTheBurglar } from './missions/burglar'
 import { PORCH, smartDoorbell } from './missions/doorbell'
+import { streetLights } from './missions/street-lights'
+import { MUSEUM, museumTripwire } from './missions/museum'
 import { isLed } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
@@ -184,11 +187,15 @@ const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({
 const stories = [
   storyOf({ make: () => stopTheBurglar(), scenery: livingRoom, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ROOM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ROOM.back)], view: { position: [0.75, 0.75, 1.3], target: [-0.05, 0.05, 0.12] } }),
   storyOf({ make: () => smartDoorbell(), scenery: frontPorch, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -PORCH.wall)], view: { position: [0.75, 0.6, 1.45], target: [0, 0.08, 0.35] } }),
+  storyOf({ make: () => streetLights(), scenery: roadside, walls: [], view: { position: [0.7, 0.55, 1.4], target: [0.1, 0.05, 0.3] } }),
+  storyOf({ make: () => museumTripwire(), scenery: museumHall, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -MUSEUM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -MUSEUM.back)], view: { position: [0.35, 0.65, 1.35], target: [-0.3, 0.03, 0.12] } }),
 ]
 const missions = setupMissionMenu([
   { id: 'delivery', title: 'Delivery Bot', about: 'A mission: carry a Cargo Box from A to B and stop at the red line, with few parts and little power', set: mission.set },
   { id: 'burglar', title: 'Story: Stop the burglar', about: 'Sound an alarm when a robber sneaks in, but not for the cat (Motion Sensor + Buzzer)', set: stories[0].set },
   { id: 'doorbell', title: 'Story: Smart doorbell', about: 'Light the porch when a visitor walks up, and ring when they press the button (Motion Sensor, LED, Push Button, Buzzer)', set: stories[1].set },
+  { id: 'streetLights', title: 'Story: Street lights', about: 'Turn a street light on when night falls, and off in the morning (Light Sensor + LED)', set: stories[2].set },
+  { id: 'museum', title: 'Story: Museum tripwire', about: 'Sound an alarm when a thief breaks a laser beam, but not for the guard or the lights going out (Light Sensor + Buzzer)', set: stories[3].set },
 ])
 
 const file = setupFileMenu({
@@ -276,6 +283,9 @@ const motionSensors = new MotionSensors()
 const cones = createMotionCones(view.scene)
 view.renderer.localClippingEnabled = true // cones stop at a story's walls
 let motions = new Map<number, MotionReading>()
+// Light Sensors read the sky (☀ Light's clock), the desk lamp and a story's lasers; people and parts in the way shade them.
+const lightPanel = createLightPanel({ scene: view.scene, dom: view.renderer.domElement, camera: view.camera, meshes, setDaylight: view.setDaylight })
+let lights = new Map<number, LightReading>()
 let elapsed = 0
 let sinceSensed = Infinity
 runner.sensors = () => ({
@@ -285,6 +295,7 @@ runner.sensors = () => ({
   color: [...colors.values()].map(({ rgb, name }) => ({ rgb, name }))[0] ?? null,
   buttons: pushButtons.pins(),
   motion: Object.fromEntries(assembly.parts.filter((p) => p.type === 'motion' && p.gpio !== undefined).map((p) => [p.gpio!, motions.get(p.id)?.motion ?? false])),
+  light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
 })
 
 const fly = setupFlyKeys(view.camera, view.controls)
@@ -314,6 +325,7 @@ view.renderer.setAnimationLoop(() => {
   labels.servoAngles(sim ? (id) => sim!.servoAngle(id) : null, (s) => (s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
   mission.update(sim ? { fastest: sim.fastest(), usedMah: reading?.usedMah ?? 0, unlimited: meter.unlimited() } : null, dt)
   burnouts.update(dt)
+  lightPanel.update(dt, story?.light() ?? null, story?.bodies() ?? [])
   sinceSensed += dt
   if (sinceSensed > 1 / 15) {
     sinceSensed = 0
@@ -321,7 +333,9 @@ view.renderer.setAnimationLoop(() => {
     colors = readColors(assembly, meshes, mission.paint)
     motions = motionSensors.read(assembly, meshes, story?.movers() ?? [], elapsed)
     cones.update(motions, !!story, story?.walls ?? [])
-    readout.update(distances, colors)
+    const { ambient, lamps } = lightPanel.light()
+    lights = readLights(assembly, meshes, ambient, lamps, story?.bodies() ?? [])
+    readout.update(distances, colors, lights)
     runner.feed()
   }
   const powered = live
@@ -333,7 +347,8 @@ view.renderer.setAnimationLoop(() => {
   story?.update({
     playing: !!sim, going: !!sim && (runner.ready || !runner.running), buzzer: buzzing, light: on((p) => isLed(p.type)),
     sees: new Set([...motions.values()].flatMap((r) => r.sees)),
-    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button') },
+    beam: [...lights.values()].some((r) => r.lit.some((l) => l.beam)),
+    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor') },
   }, dt)
   meter.update(reading)
   view.render()

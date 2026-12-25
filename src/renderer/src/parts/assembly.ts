@@ -11,7 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
-  | 'button' | 'buzzer' | 'motion'
+  | 'button' | 'buzzer' | 'motion' | 'lightSensor'
   | 'distance' | 'color'
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
@@ -23,8 +23,8 @@ export const isRod = (type: PartType) => type.startsWith('rod')
 export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' || isRod(type)
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
-/** Parts on one GPIO pin (and ground): LEDs, Push Buttons, Buzzers, Motion Sensors and Servo Motors. */
-export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'servo'
+/** Parts on one GPIO pin (and ground): LEDs, Push Buttons, Buzzers, Motion Sensors, Light Sensors and Servo Motors. */
+export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'lightSensor' || type === 'servo'
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 

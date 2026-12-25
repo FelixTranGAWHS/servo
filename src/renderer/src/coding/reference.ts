@@ -67,6 +67,12 @@ export const REFERENCE: Section[] = [
     { title: 'Motion Sensor', about: 'motion_detected is True while it sees a person or animal move (and for 1.5 s after). wait_for_motion() waits until it does.',
       py: "motion = MotionSensor(7)\nmotion.wait_for_motion()\nprint('someone is there')", pyImport: GPIO('MotionSensor'),
       js: "const motion = new MotionSensor(7)\nawait motion.wait_for_motion()\nprint('someone is there')" },
+    { title: 'Light Sensor', about: 'value is how bright it is, from 0 (dark) to 1 (bright). light_detected is True above its threshold (0.1 unless you give one). wait_for_dark() waits until it gets dark.',
+      py: "light = LightSensor(18)\nprint(light.value)\nlight.wait_for_dark()\nprint('night time')", pyImport: GPIO('LightSensor'),
+      js: "const light = new LightSensor(18)\nprint(light.value)\nawait light.wait_for_dark()\nprint('night time')" },
+    { title: 'Light Sensor: your own switch point', about: 'threshold sets how bright counts as light. Or compare value with a number yourself.',
+      py: "light = LightSensor(18, threshold=0.3)\nif light.value < 0.3:\n    print('getting dark')", pyImport: GPIO('LightSensor'),
+      js: "const light = new LightSensor(18, { threshold: 0.3 })\nif (light.value < 0.3) print('getting dark')" },
     { title: 'Distance Sensor', about: 'distance is how far away the thing in front is, in meters (0.25 is 25 cm). It reads 1 when nothing is within 1 m.',
       py: 'sensor = DistanceSensor(echo=9, trigger=8)\nprint(sensor.distance)', pyImport: GPIO('DistanceSensor'),
       js: 'const sensor = new DistanceSensor({ echo: 9, trigger: 8 })\nprint(sensor.distance)' },
@@ -89,7 +95,7 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
       if (pins) make('Motor', `forward=${pins.forward}, backward=${pins.backward}`, `{ forward: ${pins.forward}, backward: ${pins.backward} }`)
     } else if (p.gpio !== undefined) {
       if (p.type === 'servo') make('AngularServo', `${p.gpio}, min_angle=0, max_angle=180`, `${p.gpio}, { min_angle: 0, max_angle: 180 }`)
-      else make(p.type === 'button' ? 'Button' : p.type === 'buzzer' ? 'Buzzer' : p.type === 'motion' ? 'MotionSensor' : 'LED', String(p.gpio))
+      else make(onePinClass(p.type), String(p.gpio))
     } else if (p.type === 'distance' && p.echo !== undefined) {
       make('DistanceSensor', `echo=${p.echo}, trigger=${p.trigger}`, `{ echo: ${p.echo}, trigger: ${p.trigger} }`)
     } else if (p.type === 'color') {
@@ -100,4 +106,8 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
 }
 
 /** The variable names blocks use for each part, so code from blocks and from here match. */
-const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
+const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'lightSensor' ? 'light_sensor' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
+
+/** The gpiozero class for a part on one pin (not a Servo Motor: AngularServo takes its angles too). */
+export const onePinClass = (type: Part['type']) =>
+  type === 'button' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : 'LED'

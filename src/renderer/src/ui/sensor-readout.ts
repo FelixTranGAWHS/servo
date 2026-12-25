@@ -1,18 +1,19 @@
 import * as THREE from 'three'
-import { SENSOR_RANGE, type ColorReading, type DistanceReading } from '../physics/sensors'
+import { SENSOR_RANGE, type ColorReading, type DistanceReading, type LightReading } from '../physics/sensors'
 
 /**
- * Live readout over each sensor: a tag with what it measures ("32 cm", or a Color Sensor's color: "red" and a swatch), and a
+ * Live readout over each sensor: a tag with what it measures ("32 cm", a Color Sensor's color: "red" and a swatch, or a Light Sensor's "light 0.72"), and a
  * faint beam from its eye to the thing it sees, so students can tell what it's pointed at. Shown while building and playing.
  */
 export function createSensorReadout(scene: THREE.Scene) {
   const shown = new Map<number, { tag: THREE.Sprite; beam: THREE.Line; text: string }>()
   const beamMat = new THREE.LineBasicMaterial({ color: 0x4dabf7, transparent: true, opacity: 0.8 })
   return {
-    update(distances: Map<number, DistanceReading>, colors: Map<number, ColorReading>): void {
+    update(distances: Map<number, DistanceReading>, colors: Map<number, ColorReading>, lights: Map<number, LightReading>): void {
       const readings = new Map<number, { from: THREE.Vector3; to: THREE.Vector3; text: string; swatch?: string }>([
         ...[...distances].map(([id, r]) => [id, { ...r, text: r.distance >= SENSOR_RANGE ? 'nothing ahead' : `${Math.round(r.distance * 100)} cm` }] as const),
         ...[...colors].map(([id, r]) => [id, { ...r, text: r.name, swatch: `rgb(${r.rgb.join(',')})` }] as const),
+        ...[...lights].map(([id, r]) => [id, { from: r.from, to: r.from, text: `light ${r.value.toFixed(2)}`, swatch: `hsl(45, 100%, ${Math.round(8 + r.value * 80)}%)` }] as const),
       ])
       for (const [id, r] of readings) {
         let s = shown.get(id)

@@ -6,6 +6,7 @@ import { openVolts } from '../electricity/power'
 import type { BuildTool } from './build-tool'
 import type { EditActions } from './edit-actions'
 import { physicalPin } from '../parts/servo-pi'
+import { onePinClass } from '../coding/reference'
 
 /** GPIO numbers a motor can be wired to (the general-purpose pins on a 40-pin header). */
 const GPIO = Array.from({ length: 26 }, (_, i) => i + 2) // 2–27
@@ -118,7 +119,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       if (onOnePin(item.type) && item.gpio !== undefined) {
         rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
-        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : `${item.type === 'button' ? 'Button' : item.type === 'buzzer' ? 'Buzzer' : item.type === 'motion' ? 'MotionSensor' : 'LED'}(${item.gpio})`])
+        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : `${onePinClass(item.type)}(${item.gpio})`])
         if (item.type === 'servo') {
           const on = assembly.onServoHorn(item.id)
           rows.push(['On its horn', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet: build on its white horn (top) and that part turns with it'])
@@ -130,6 +131,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
           ? 'While Play is on, click it (or hold B) to press it. Pressed, it joins its pin to ground, and the Servo Pi reads that: button.is_pressed is True.'
           : item.type === 'buzzer'
             ? "Beeps while its pin is on. It's an active buzzer: it makes its own tone, so on() and off() are all it needs. It draws a little current, like an LED."
+            : item.type === 'lightSensor'
+              ? 'Measures how bright it is at its orange window, from 0 (dark) to 1 (bright): the sky (☀ Light sets the time of day), a lamp shining on it, or a laser beam. Anything in the way casts a shadow on it. Its window faces the way you place it (R turns it).'
             : item.type === 'motion'
               ? 'A PIR sensor: its white dome feels the warmth of people and animals, and turns its pin on while one moves in front of it (in a wide cone, across a story’s room). It stays on 1.5 s after the movement stops. It doesn\'t see robots: they aren\'t warm. Try it in a story (⚑ Mission).'
             : 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])

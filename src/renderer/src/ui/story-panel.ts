@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import type { Has, Story } from '../missions/story'
+import { bodyRadius, type Has, type Story } from '../missions/story'
+import type { Body } from '../physics/light'
 import type { Mover } from '../physics/motion'
 import { makeCharacter, poseCharacter } from './characters'
 import { drawPaths } from './story-scenery'
@@ -14,7 +15,7 @@ export interface StoryDef {
   view: { position: [number, number, number]; target: [number, number, number] }
 }
 /** What the build does this frame, for the story. going: the story's clock runs (Play is on and the program has started). */
-export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; has: Has }
+export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; has: Has }
 
 /** The model scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
 const WIDE = { fog: [2.5, 8] as const, maxDistance: 5 }
@@ -78,7 +79,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     if (!run.playing && t > 0) restart()
     if (run.playing && run.going) {
       t += dt // the story plays on after it's decided (the robber runs off), but its result is fixed
-      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees })
+      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam })
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
     const status = story.status(), done = story.done()
@@ -101,6 +102,10 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
       const p = c.walk.at(t)
       return p ? [{ name: c.name, speed: p.speed, points: [0.1, 0.5, 0.9].map((k) => new THREE.Vector3(p.x, c.height * k, p.z)) }] : []
     }) : []),
+    /** The story's light now (its sky or room lights, and lasers), or null if it leaves that to the ☀ Light panel. */
+    light: () => (on ? story.light?.(t) ?? null : null),
+    /** The characters, as upright cylinders that cast shadows on Light Sensors. */
+    bodies: (): Body[] => (on ? story.cast.flatMap((c) => { const p = c.walk.at(t); return p ? [{ x: p.x, z: p.z, r: bodyRadius(c.kind), height: c.height }] : [] }) : []),
     /** Whether the story presses the build's Push Buttons now. */
     pressing: () => on && t > 0 && story.pressing(t),
   }

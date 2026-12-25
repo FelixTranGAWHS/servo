@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { ROOM } from '../missions/burglar'
 import { PORCH } from '../missions/doorbell'
+import { MUSEUM } from '../missions/museum'
 import { BUILD_AREA, STORY_SCALE as S, type Character } from '../missions/story'
 
-// The stories' scenery, a 1:4 model (meters): a living room for Stop the burglar, a front porch for Smart doorbell. It's
+// The stories' scenery, a 1:4 model (meters): a living room for Stop the burglar, a front porch for Smart doorbell, a roadside for
+// Street lights and a museum hall for Museum tripwire. It's
 // only for looking at: clicks and sensor beams pass through it.
 
 /** Heights above the floor (m) for flat things, each above the floor's grid lines (0.5 mm) so they never flicker through. */
@@ -90,6 +92,46 @@ export function frontPorch(): THREE.Group {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), mat(0xd4af37, 0.3))
   knob.position.set(door.x + half - 0.03, 0.25, wall - 0.004)
   g.add(knob)
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Street lights: a road in front of the build, a sidewalk, lawns and two little houses behind. */
+export function roadside(): THREE.Group {
+  const g = new THREE.Group()
+  const x0 = -1.3, x1 = 1.3, road = { z0: 0.62, z1: 0.95 }
+  floorPatch(g, 0x9cc77f, x0, x1, -0.6, road.z0 - 0.08) // lawn
+  floorPatch(g, 0xc4c2bd, x0, x1, road.z0 - 0.08, road.z0, FLAT.path) // sidewalk
+  floorPatch(g, 0x4a4d52, x0, x1, road.z0, road.z1) // road
+  for (let x = x0 + 0.05; x < x1; x += 0.2) floorPatch(g, 0xf2f2f2, x, x + 0.1, (road.z0 + road.z1) / 2 - 0.006, (road.z0 + road.z1) / 2 + 0.006, FLAT.path)
+  for (const [x, color] of [[-0.75, 0xd8c3a5], [0.85, 0xb9cbd8]] as const) { // houses, with a door and a roof
+    block(g, color, x - 0.2, x + 0.2, 0, 0.5 * S * 2, -0.55, -0.3)
+    block(g, 0x8a4b3b, x - 0.22, x + 0.22, 0.5 * S * 2, 0.5 * S * 2 + 0.03, -0.57, -0.28)
+    block(g, 0x6b4a33, x - 0.035, x + 0.035, 0, 0.13, -0.3, -0.295)
+  }
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Museum tripwire: a hall with paintings, the gem on its stand at the back, and the laser on the left wall. */
+export function museumHall(): THREE.Group {
+  const g = new THREE.Group()
+  const H = 2.6 * S, T = 0.025, wall = 0xe9e4dc, { left, right, back, front, laserX, beamY, beamZ, gem } = MUSEUM
+  floorPatch(g, 0xb7b0a6, left, right, back, front) // stone floor
+  block(g, wall, left - T, right, 0, H, back - T, back)
+  block(g, wall, left - T, left, 0, H, back, front)
+  for (const [x, color] of [[0.1, 0x3d6fa8], [0.5, 0xc2783f], [0.8, 0x5b8f4e]] as const) { // paintings in gold frames
+    block(g, 0xc9a646, x - 0.09, x + 0.09, 0.2, 0.34, back, back + 0.006)
+    block(g, color, x - 0.075, x + 0.075, 0.215, 0.325, back + 0.006, back + 0.009)
+  }
+  block(g, 0xf4f1ea, gem.x - 0.05, gem.x + 0.05, 0, 0.12, gem.z - 0.05, gem.z + 0.05) // the gem's stand
+  const stone = new THREE.Mesh(new THREE.OctahedronGeometry(0.025), new THREE.MeshStandardMaterial({ color: 0x4fc3f7, emissive: 0x1a6fa0, roughness: 0.1, metalness: 0.2 }))
+  stone.position.set(gem.x, 0.15, gem.z)
+  g.add(stone)
+  block(g, 0x2b2e33, left, laserX + 0.02, beamY - 0.015, beamY + 0.015, beamZ - 0.02, beamZ + 0.02) // the laser, on the wall
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.007, 16).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3030 }))
+  lens.position.set(laserX + 0.021, beamY, beamZ)
+  g.add(lens)
   buildMat(g)
   return passThrough(g)
 }

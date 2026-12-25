@@ -1,3 +1,5 @@
+import type { Lamp } from '../physics/light.ts'
+
 // Stories (scenarios): a short tale with a problem the student solves with a build and a program, like Stop the burglar.
 // Its characters walk set paths (kinematic: they're moved, not pushed by physics, so they never jitter). Servo plays the
 // story out, checks each goal, and explains a failure. Positions are on the floor (x, z), in meters.
@@ -59,6 +61,8 @@ export class Walk {
 
 export type Kind = 'robber' | 'cat' | 'visitor'
 export interface Character { name: string; kind: Kind; height: number; walk: Walk }
+/** How wide a character is, as an upright cylinder's radius (m, model size): for blocking light. */
+export const bodyRadius = (kind: Kind) => (kind === 'cat' ? 0.03 : 0.045)
 
 /** A moment of the story, as the build plays it: what sounds and shines, and who the Motion Sensors see moving. */
 export interface Frame {
@@ -67,9 +71,11 @@ export interface Frame {
   light: boolean
   /** Names of the characters any Motion Sensor sees moving now. */
   sees: Set<string>
+  /** Whether a story's laser beam reaches a Light Sensor now. */
+  beam?: boolean
 }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean }
 
 export interface Story {
   title: string
@@ -87,6 +93,11 @@ export interface Story {
   notes(has: Has): string[]
   /** Whether the story presses the build's Push Buttons now (a visitor ringing the doorbell). */
   pressing(t: number): boolean
+  /**
+   * The story's light, if it sets it (otherwise the ☀ Light panel's): how bright the room or sky is (what a Light Sensor reads
+   * from it, 0–1), the time on its clock (hours, to show), and its lamps and lasers (physics/light.ts).
+   */
+  light?(t: number): { ambient: number; hour?: number; lamps: Lamp[] }
 }
 
 /** What a missing part needs, for setup notes. */
@@ -95,4 +106,5 @@ export const ADD = {
   buzzer: 'Add a Buzzer (Electronics): it makes the sound.',
   led: 'Add an LED (Electronics): it’s the light.',
   button: 'Add a Push Button (Electronics): it’s the doorbell the visitor presses.',
+  lightSensor: 'Add a Light Sensor (Electronics): it measures how bright it is.',
 }

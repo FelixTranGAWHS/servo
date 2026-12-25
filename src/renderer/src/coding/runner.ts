@@ -4,12 +4,14 @@ import type { Part } from '../parts/assembly'
  * What the program's sensors read. distance: each Distance Sensor, by its echo pin: its trigger pin and what it measures (m).
  * color: what the Color Sensor sees (it's on the I2C pins, so it needs no pin numbers), or null with no Color Sensor.
  * buttons: each Push Button, by its GPIO pin: whether it's pressed. motion: each Motion Sensor, by its GPIO pin: whether it sees movement.
+ * light: each Light Sensor, by its GPIO pin: how bright it is (0 dark – 1 bright).
  */
 export interface SensorReadings {
   distance: Record<number, { trigger: number; distance: number }>
   color: { rgb: [number, number, number]; name: string } | null
   buttons: Record<number, boolean>
   motion: Record<number, boolean>
+  light: Record<number, number>
 }
 
 export interface RunnerEvents {
@@ -23,7 +25,7 @@ export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {} })
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {} })
   /** The program has started (Python takes a few seconds to load): a story waits for it. Stays true after it ends, until Stop. */
   ready = false
 

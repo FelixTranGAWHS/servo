@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { BUILD_AREA, STORY_SCALE, Walk, type Story } from './story.ts'
 import { stopTheBurglar } from './burglar.ts'
 import { smartDoorbell } from './doorbell.ts'
+import { museumTripwire } from './museum.ts'
 import { MOTION, inCone } from '../physics/motion.ts'
 
 test('a walk: not there before it starts, walks its legs at its speed, waits, and is gone after unless it stays', () => {
@@ -40,16 +41,16 @@ test('Stop the burglar: facing the door catches the robber; facing forward, the 
   assert.deepEqual(play(stopTheBurglar(fixed), new THREE.Vector3(-1, 0, 0), alarm), [true, true])
   const cat = stopTheBurglar(fixed)
   assert.deepEqual(play(cat, new THREE.Vector3(0, 0, 1), alarm), [false, false])
-  assert.match(cat.notes({ motion: true, buzzer: true, led: false, button: false }).join(' '), /cat set your alarm off/)
+  assert.match(cat.notes({ motion: true, buzzer: true, led: false, button: false, lightSensor: false }).join(' '), /cat set your alarm off/)
 })
 
 test('Stop the burglar: an alarm that never sounds, or always does, fails with a reason', () => {
   const quiet = stopTheBurglar(fixed)
   assert.deepEqual(play(quiet, new THREE.Vector3(0, 0, -1), alarm), [false, true])
-  assert.match(quiet.notes({ motion: true, buzzer: true, led: false, button: false }).join(' '), /never saw the robber/)
+  assert.match(quiet.notes({ motion: true, buzzer: true, led: false, button: false, lightSensor: false }).join(' '), /never saw the robber/)
   const loud = stopTheBurglar(fixed)
   assert.deepEqual(play(loud, null, () => ({ buzzer: true, light: false })), [true, false])
-  assert.match(loud.notes({ motion: true, buzzer: true, led: false, button: false }).join(' '), /before anyone came in/)
+  assert.match(loud.notes({ motion: true, buzzer: true, led: false, button: false, lightSensor: false }).join(' '), /before anyone came in/)
 })
 
 test('Smart doorbell: light on the visitor, ring on the press', () => {
@@ -58,13 +59,13 @@ test('Smart doorbell: light on the visitor, ring on the press', () => {
   assert.deepEqual(play(s, new THREE.Vector3(0, 0, 1), good), [true, true, true])
   const early = smartDoorbell(fixed)
   assert.deepEqual(play(early, new THREE.Vector3(0, 0, 1), () => ({ light: true, buzzer: true })), [false, true, false])
-  assert.match(early.notes({ motion: true, buzzer: true, led: true, button: true }).join(' '), /before anyone came.*before anyone pressed/)
+  assert.match(early.notes({ motion: true, buzzer: true, led: true, button: true, lightSensor: false }).join(' '), /before anyone came.*before anyone pressed/)
 })
 
 test('no one walks across the build mat, in either story, whatever the program does (so no one walks through the build)', () => {
   const r = 0.3 * STORY_SCALE // half a person's width (with the parcel or the sack)
   const a = BUILD_AREA
-  for (const make of [stopTheBurglar, smartDoorbell]) {
+  for (const make of [stopTheBurglar, smartDoorbell, museumTripwire]) {
     for (const buzzer of [false, true]) { // with an alarm, the robber runs off another way
       const s = make(() => 0.5)
       for (let t = 0; t < 30; t += 0.05) {

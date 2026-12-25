@@ -1,5 +1,5 @@
 # Servo's Python library, loaded before the student's program (see worker.ts). It looks like the real Raspberry Pi's:
-#   from gpiozero import Motor, LED, Button, Buzzer, MotionSensor, DistanceSensor, AngularServo
+#   from gpiozero import Motor, LED, Button, Buzzer, MotionSensor, LightSensor, DistanceSensor, AngularServo
 #   from servo import ColorSensor        # gpiozero has no color sensor: this one is Servo's
 #   from time import sleep
 # The classes set the Servo Pi's GPIO pins and read its sensors through _servo, the worker's JavaScript side.
@@ -149,6 +149,44 @@ class MotionSensor:
         return self._wait_until(False, timeout)
 
 
+class LightSensor:
+    """A Light Sensor (LDR) on a GPIO pin: LightSensor(18). .value is 0 (dark) to 1 (bright); .light_detected is True above threshold."""
+
+    def __init__(self, pin, threshold=0.1, **_):
+        self._pin = _pin(pin, "LightSensor pin")
+        if not _servo.has_light(self._pin):
+            raise ValueError(
+                f"No Light Sensor is wired to GPIO {self._pin}. Right-click your sensor and choose Properties to see its pin."
+            )
+        if not 0 <= threshold <= 1:
+            raise ValueError(f"threshold must be from 0 (dark) to 1 (bright), but it was {threshold}")
+        self.threshold = threshold
+
+    @property
+    def value(self):
+        _fresh()
+        return _servo.light(self._pin)
+
+    @property
+    def light_detected(self):
+        return self.value > self.threshold
+
+    def _wait_until(self, light, timeout):
+        end = None if timeout is None else time.monotonic() + timeout
+        while self.light_detected != light:
+            if end is not None and time.monotonic() >= end:
+                return False
+            _wait(0.01)
+        return True
+
+    def wait_for_light(self, timeout=None):
+        """Waits until it's light (or timeout seconds pass). True if it got light."""
+        return self._wait_until(True, timeout)
+
+    def wait_for_dark(self, timeout=None):
+        return self._wait_until(False, timeout)
+
+
 class Buzzer:
     """An active Buzzer on a GPIO pin: Buzzer(6). on() and off(), or beep(on_time, off_time, n), which goes on by itself."""
 
@@ -270,6 +308,7 @@ servo = types.ModuleType("servo")
 servo.Motor, servo.LED, servo.Button, servo.Buzzer, servo.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo.ColorSensor, servo.sleep = ColorSensor, sleep
 gpiozero.MotionSensor = servo.MotionSensor = MotionSensor
+gpiozero.LightSensor = servo.LightSensor = LightSensor
 gpiozero.AngularServo = servo.AngularServo = AngularServo
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

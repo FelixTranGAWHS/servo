@@ -65,6 +65,7 @@ export function createScene(container: HTMLElement) {
   studGrid.position.y = 0.0004 // just above the floor so it doesn't flicker
   majorGrid.position.y = 0.0005
   scene.add(floor, shadowCatcher, studGrid, majorGrid)
+  for (const grid of [studGrid, majorGrid]) (grid.material as THREE.Material).transparent = true // so night can fade the lines
 
   // Fill the viewport, and follow it when panels open or the window resizes.
   const fit = () => {
@@ -79,6 +80,21 @@ export function createScene(container: HTMLElement) {
   const draw = () => (composer ? composer.render() : renderer.render(scene, camera))
   new ResizeObserver(fit).observe(container)
   fit()
+
+  // Night: the sun and the studio light dim, and the floor, fog and sky go dark blue. k: 1 is full day (the usual look), 0 is night.
+  const dark = new THREE.Color(0x151b28), white = new THREE.Color(WHITE), shade = new THREE.Color()
+  let shown = 1
+  function setDaylight(k: number): void {
+    if (Math.abs(k - shown) < 0.002) return
+    shown = k
+    sun.intensity = 1.4 * (0.06 + 0.94 * k)
+    scene.environmentIntensity = 0.85 * (0.22 + 0.78 * k)
+    shade.copy(dark).lerp(white, k)
+    ;(floor.material as THREE.MeshBasicMaterial).color.copy(shade)
+    ;(scene.fog as THREE.Fog).color.copy(shade)
+    container.style.background = `#${shade.getHexString()}`
+    for (const grid of [studGrid, majorGrid]) (grid.material as THREE.Material).opacity = 0.12 + 0.88 * k // faint lines on a dark floor
+  }
 
   const resetView = () => { camera.position.copy(HOME.position); controls.target.copy(HOME.target) }
 
@@ -117,7 +133,7 @@ export function createScene(container: HTMLElement) {
     return out.toDataURL('image/jpeg', 0.85)
   }
 
-  return { renderer, scene, camera, controls, floor, render, resetView, photo }
+  return { renderer, scene, camera, controls, floor, render, resetView, photo, setDaylight }
 }
 
 /** Parts cast soft shadows on the floor and on each other. */

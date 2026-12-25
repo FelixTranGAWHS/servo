@@ -32,6 +32,7 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
     { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },
     { tool: 'motion', name: 'Motion Sensor', desc: 'sees people and pets move' },
+    { tool: 'lightSensor', name: 'Light Sensor', desc: 'measures how bright it is' },
     { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
     { tool: 'color', name: 'Color Sensor', desc: 'sees the color below it' },
   ] },

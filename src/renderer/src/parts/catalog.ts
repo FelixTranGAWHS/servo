@@ -47,6 +47,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   button: { name: 'Push Button', w: 1, h: 2, d: 1, color: 0xe53935 }, // a red cap on a tactile switch: press it while the program runs
   buzzer: { name: 'Buzzer', w: 1, h: 2, d: 1, color: 0x1f2226 }, // an active buzzer: beeps by itself whenever its pin is on
   motion: { name: 'Motion Sensor', w: 1, h: 2, d: 1, color: 0x2f7d4f }, // PIR: a white dome that sees warm bodies move
+  lightSensor: { name: 'Light Sensor', w: 1, h: 2, d: 1, color: 0x2a3f8f }, // an LDR: its little window (facing +z) sees how bright it is
   servo: { name: 'Servo Motor', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // turns its white horn (on top) to an angle and holds it
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
@@ -144,7 +145,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -368,6 +369,26 @@ function motionModel(ghost?: THREE.Material): THREE.Group {
   return g
 }
 /**
+ * Light Sensor: a blue board standing on its stud mount like the Motion Sensor's, with a light-dependent resistor (LDR, a
+ * little orange disc with a squiggle) facing +z. userData.eye and facing: where it looks from, and which way.
+ */
+function lightSensorModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 1, 1)
+  put(g, new THREE.BoxGeometry(0.024, 0.003, 0.008), mat(ledBoard), 0, MOUNT_TOP + 0.0015, 0)
+  const boardBottom = MOUNT_TOP + 0.002, boardH = 0.022, eyeY = boardBottom + boardH / 2
+  put(g, new THREE.BoxGeometry(0.024, boardH, 0.0016), mat(partMaterial('lightSensor')), 0, eyeY, 0, true)
+  put(g, alongZ(new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 24)), mat(ldrFace), 0, eyeY, 0.0023)
+  if (!ghost) for (let i = -1; i <= 1; i++) put(g, new THREE.BoxGeometry(0.007, 0.0006, 0.0003), ldrLine, 0, eyeY + i * 0.0018, 0.0039) // its squiggle
+  const pins = { signal: new THREE.Vector3(-0.00127, boardBottom + 0.003, -0.0045), ground: new THREE.Vector3(0.00127, boardBottom + 0.003, -0.0045) }
+  for (const at of Object.values(pins)) put(g, alongZ(new THREE.BoxGeometry(0.0007, 0.0055, 0.0007)), mat(metal), at.x, at.y, at.z + 0.0026)
+  g.userData.eye = new THREE.Vector3(0, eyeY, 0.0042)
+  g.userData.facing = new THREE.Vector3(0, 0, 1)
+  g.userData.pins = pins
+  return g
+}
+/**
  * Servo Motor: a blue case on its stud mount, with mounting tabs and three wires (brown ground, red power, orange signal),
  * and a white horn on top. The horn's shaft is the middle of the top face. userData.horn turns around its own y (the
  * part's up) as the servo moves; parts built on top turn with it. userData.pins: the signal and ground wire ends.
@@ -398,6 +419,8 @@ function servoModel(ghost?: THREE.Material): THREE.Group {
 const wireBrown = plastic(0x5b3a24)
 const wireOrange = plastic(0xf08a24)
 const pirDome = new THREE.MeshStandardMaterial({ color: 0xf4f4ef, roughness: 0.55 })
+const ldrFace = new THREE.MeshStandardMaterial({ color: 0xd9822b, roughness: 0.4 }) // an LDR's orange window
+const ldrLine = new THREE.MeshBasicMaterial({ color: 0x5a2d0c })
 /** The LED's color without its faint traces of the other channels, which turn white when it glows very bright. */
 const pureGlow = (c: THREE.Color) => new THREE.Color(...c.toArray().map((v) => (v < 0.1 ? 0 : v)))
 const legGeo = new THREE.CylinderGeometry(0.0003, 0.0003, 0.005, 6)

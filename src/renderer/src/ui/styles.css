@@ -280,6 +280,9 @@ dialog.burnout h3 { color: #c93338; }
 .cp-done { border-color: var(--blue); background: var(--blue); color: #fff; }
 
 /* ⚑ Mission card: top left of the 3D view (the power meter is top right). */
+.light-panel { position: absolute; bottom: 72px; right: 14px; width: 250px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); font-size: 12.5px; z-index: 3; }
+.light-panel[hidden] { display: none; }
+.light-panel input[type=range] { width: 100%; }
 .mission-panel { position: absolute; top: 14px; left: 14px; width: 272px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); font-size: 12.5px; z-index: 3; }
 .mission-panel[hidden] { display: none; }
 body.mission-on #properties { left: 300px; } /* beside the mission's card, not over it */

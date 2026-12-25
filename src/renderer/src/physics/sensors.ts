@@ -3,6 +3,7 @@ import type { Assembly } from '../parts/assembly'
 import { CATALOG } from '../parts/catalog'
 import { colorName } from './color-name'
 import { MOTION, inCone, type Mover } from './motion'
+import { lightLevel, type Body, type Lamp } from './light'
 
 export { MOTION, type Mover }
 
@@ -32,7 +33,7 @@ function cast(mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>, range: 
   const dir = (model.userData.facing as THREE.Vector3).clone().transformDirection(model.matrixWorld)
   ray.set(from, dir)
   ray.far = range
-  const targets = [...meshes.values()].filter((m) => m.visible && m !== mesh).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children))
+  const targets = othersThan(mesh, meshes)
   const hit = ray.intersectObjects(targets, false)[0]
   const onFloor = ray.ray.intersectPlane(floor, new THREE.Vector3())
   const floorDistance = onFloor ? from.distanceTo(onFloor) : Infinity
@@ -41,8 +42,12 @@ function cast(mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>, range: 
   return { from, to: from.clone().addScaledVector(dir, distance), distance, object }
 }
 
+/** Every shown part's mesh but this one (a wheel or gear is a group: its pieces), for a ray to hit. */
+const othersThan = (mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>) =>
+  [...meshes.values()].filter((m) => m.visible && m !== mesh).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children))
+
 /** The shown sensors of this type, with their meshes (a hidden sensor isn't read). */
-const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color' | 'motion') =>
+const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color' | 'motion' | 'lightSensor') =>
   assembly.parts.flatMap((p) => { const mesh = meshes.get(p.id); return p.type === type && mesh?.visible && mesh.children[0]?.userData.eye ? [{ part: p, mesh }] : [] })
 
 /** What every Distance Sensor measures right now. Works while building and while the robot drives (meshes follow the physics). */
@@ -92,4 +97,41 @@ export class MotionSensors {
   }
   /** A fresh start (Play stopped): nothing seen yet. */
   reset(): void { this.last.clear() }
+}
+
+/** What a Light Sensor reads: how bright it is (0 dark – 1 bright), the lamps reaching it, and where its window is (for its tag). */
+export interface LightReading { value: number; lit: Lamp[]; from: THREE.Vector3 }
+
+/**
+ * Every Light Sensor: the room's (or sky's) light, plus each lamp that shines on its window with no part or person between.
+ * ambient: the light everywhere (the sky's, from the clock, or a story room's lights).
+ */
+export function readLights(assembly: Assembly, meshes: Map<number, THREE.Object3D>, ambient: number, lamps: Lamp[], bodies: Body[]): Map<number, LightReading> {
+  return new Map(sensorsOf(assembly, meshes, 'lightSensor').map(({ part, mesh }) => {
+    const model = mesh.children[0]
+    model.updateWorldMatrix(true, false)
+    const from = model.localToWorld((model.userData.eye as THREE.Vector3).clone())
+    const facing = (model.userData.facing as THREE.Vector3).clone().transformDirection(model.matrixWorld)
+    const blocked = (lamp: Lamp) => {
+      const to = new THREE.Vector3(lamp.x, lamp.y, lamp.z)
+      ray.set(from, to.clone().sub(from).normalize())
+      ray.far = from.distanceTo(to)
+      return ray.intersectObjects(othersThan(mesh, meshes), false).length > 0
+    }
+    return [part.id, { ...lightLevel(ambient, from, facing, lamps, bodies, blocked), from }]
+  }))
+}
+
+/** Where a laser's beam stops: at the first part or person in its way, or `far` m out. */
+export function beamEnd(lamp: Lamp & { beam: { x: number; y: number; z: number } }, meshes: Map<number, THREE.Object3D>, bodies: Body[], far: number): THREE.Vector3 {
+  const from = new THREE.Vector3(lamp.x, lamp.y, lamp.z), dir = new THREE.Vector3(lamp.beam.x, lamp.beam.y, lamp.beam.z)
+  ray.set(from, dir)
+  ray.far = far
+  const targets = [...meshes.values()].filter((m) => m.visible).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children))
+  let d = ray.intersectObjects(targets, false)[0]?.distance ?? far
+  for (const b of bodies) { // a body's front: where the beam's line comes within its radius
+    const t = (b.x - from.x) * dir.x + (b.z - from.z) * dir.z, off = Math.hypot(from.x + dir.x * t - b.x, from.z + dir.z * t - b.z)
+    if (t > 0 && off < b.r && from.y < b.height) d = Math.min(d, t - Math.sqrt(b.r * b.r - off * off))
+  }
+  return from.addScaledVector(dir, Math.max(0, d))
 }

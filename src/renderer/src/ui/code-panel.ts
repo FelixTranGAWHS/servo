@@ -51,7 +51,8 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
 
   // Blocks drive each motor by the pins code uses for it (see Assembly.codePins), so swapped wires turn it the other way.
   defineServoBlocks(() => assembly.parts.filter((p) => p.type === 'motor').map((m) => ({ ...m, pins: assembly.codePins(m) })), () => assembly.parts.filter((p) => isLed(p.type)),
-    () => assembly.parts.filter((p) => p.type === 'distance'), () => assembly.parts.filter((p) => p.type === 'color'))
+    () => assembly.parts.filter((p) => p.type === 'distance'), () => assembly.parts.filter((p) => p.type === 'color'),
+    () => assembly.parts.filter((p) => p.type === 'button'), () => assembly.parts.filter((p) => p.type === 'buzzer'))
   const workspace = Blockly.inject('blockly-area', {
     toolbox: TOOLBOX,
     renderer: 'zelos', // rounded, Scratch-like blocks

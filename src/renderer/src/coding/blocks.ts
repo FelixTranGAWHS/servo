@@ -8,7 +8,14 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[]): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[]): void {
+  /** A dropdown of the build's parts of one kind ("Push Button #4 (pin 5)"), or a hint to add one. */
+  const onePinOptions = (list: () => Part[], none: string) => (): [string, string][] => {
+    const parts = list()
+    return parts.length ? parts.map((p): [string, string] => [`${CATALOG[p.type].name} #${p.id} (pin ${p.gpio})`, String(p.id)]) : [[none, 'none']]
+  }
+  const buttonOptions = onePinOptions(buttons, '(add a Push Button first)')
+  const buzzerOptions = onePinOptions(buzzers, '(add a Buzzer first)')
   const sensorOptions = (): [string, string][] => {
     const list = sensors()
     return list.length ? list.map((s): [string, string] => [`${CATALOG.distance.name} #${s.id}`, String(s.id)]) : [['(add a Distance Sensor first)', 'none']]
@@ -69,6 +76,34 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setNextStatement(true)
         this.setColour(65)
         this.setTooltip('Light an LED up, turn it off, or flip it (on if it was off).')
+      },
+    },
+    servo_button: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField(new Blockly.FieldDropdown(buttonOptions), 'BUTTON').appendField('is pressed')
+        this.setOutput(true, 'Boolean')
+        this.setColour(290)
+        this.setTooltip('True while the Push Button is held down (click it, or hold B, while Play is on). Use it in an "if" or "repeat until".')
+      },
+    },
+    servo_button_wait: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('wait until').appendField(new Blockly.FieldDropdown(buttonOptions), 'BUTTON')
+          .appendField('is').appendField(new Blockly.FieldDropdown([['pressed', 'press'], ['let go', 'release']]), 'WHEN')
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(290)
+        this.setTooltip('Wait here until the Push Button is pressed (or let go), then go on to the next block.')
+      },
+    },
+    servo_buzzer: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('turn').appendField(new Blockly.FieldDropdown(buzzerOptions), 'BUZZER')
+          .appendField(new Blockly.FieldDropdown([['on', 'on'], ['off', 'off'], ['beeping', 'beep']]), 'STATE')
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(345)
+        this.setTooltip('Sound the Buzzer, stop it, or make it beep on and off by itself (once a second) until you turn it on or off.')
       },
     },
     servo_distance: {
@@ -155,6 +190,29 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       if (!js) defs(gen)['import_gpiozero_led'] = 'from gpiozero import LED'
       return `${name}.${block.getFieldValue('STATE')}()${js ? ';' : ''}\n`
     }
+    /** The variable for the part a block's dropdown picks, set up once at the top (like LED(4)); null if it's gone. */
+    const onePinVar = (part: Part | undefined, kind: 'Button' | 'Buzzer'): string | null => {
+      if (part?.gpio === undefined) return null
+      const name = `${kind.toLowerCase()}_${part.id}`
+      defs(gen)[name] = js ? `const ${name} = new ${kind}(${part.gpio})` : `${name} = ${kind}(${part.gpio})`
+      if (!js) defs(gen)[`import_gpiozero_${kind}`] = `from gpiozero import ${kind}`
+      return name
+    }
+    const pick = (list: () => Part[], block: Blockly.Block, field: string) => list().find((p) => String(p.id) === block.getFieldValue(field))
+    gen.forBlock.servo_button = (block: Blockly.Block): [string, number] => {
+      const name = onePinVar(pick(buttons, block, 'BUTTON'), 'Button')
+      return name ? [`${name}.is_pressed`, js ? JsOrder.MEMBER : PyOrder.MEMBER] : [js ? 'false' : 'False', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
+    }
+    gen.forBlock.servo_button_wait = (block: Blockly.Block) => {
+      const name = onePinVar(pick(buttons, block, 'BUTTON'), 'Button')
+      if (!name) return js ? '// (Push Button not found: pick one in the block)\n' : '# (Push Button not found: pick one in the block)\n'
+      return js ? `await ${name}.wait_for_${block.getFieldValue('WHEN')}();\n` : `${name}.wait_for_${block.getFieldValue('WHEN')}()\n`
+    }
+    gen.forBlock.servo_buzzer = (block: Blockly.Block) => {
+      const name = onePinVar(pick(buzzers, block, 'BUZZER'), 'Buzzer')
+      if (!name) return js ? '// (Buzzer not found: pick one in the block)\n' : '# (Buzzer not found: pick one in the block)\n'
+      return `${name}.${block.getFieldValue('STATE')}()${js ? ';' : ''}\n`
+    }
     gen.forBlock.servo_distance = (block: Blockly.Block): [string, number] => {
       const s = sensors().find((p) => String(p.id) === block.getFieldValue('SENSOR'))
       if (s?.echo === undefined) return ['0', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
@@ -224,7 +282,12 @@ export const TOOLBOX = {
     { kind: 'category', name: 'Lights', colour: '65', contents: [
       { kind: 'block', type: 'servo_led' },
     ] },
+    { kind: 'category', name: 'Sound', colour: '345', contents: [
+      { kind: 'block', type: 'servo_buzzer' },
+    ] },
     { kind: 'category', name: 'Sensors', colour: '290', contents: [
+      { kind: 'block', type: 'servo_button' },
+      { kind: 'block', type: 'servo_button_wait' },
       { kind: 'block', type: 'servo_distance' },
       { kind: 'block', type: 'servo_color_is' },
       { kind: 'block', type: 'servo_color' },

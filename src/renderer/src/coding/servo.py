@@ -1,5 +1,5 @@
 # Servo's Python library, loaded before the student's program (see worker.ts). It looks like the real Raspberry Pi's:
-#   from gpiozero import Motor, LED, DistanceSensor
+#   from gpiozero import Motor, LED, Button, Buzzer, DistanceSensor
 #   from servo import ColorSensor        # gpiozero has no color sensor: this one is Servo's
 #   from time import sleep
 # The classes set the Servo Pi's GPIO pins and read its sensors through _servo, the worker's JavaScript side.
@@ -83,6 +83,65 @@ class LED:
         return _servo.pin(self._pin) > 0
 
 
+class Button:
+    """A Push Button on a GPIO pin: Button(5). .is_pressed is True while it's held down (click it, or hold B, during Play)."""
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "Button pin")
+        if not _servo.has_button(self._pin):
+            raise ValueError(
+                f"No Push Button is wired to GPIO {self._pin}. Right-click your button and choose Properties to see its pin."
+            )
+
+    @property
+    def is_pressed(self):
+        _fresh()
+        return _servo.button(self._pin)
+
+    def _wait_until(self, pressed, timeout):
+        end = None if timeout is None else time.monotonic() + timeout
+        while self.is_pressed != pressed:
+            if end is not None and time.monotonic() >= end:
+                return False
+            _wait(0.01)
+        return True
+
+    def wait_for_press(self, timeout=None):
+        """Waits until it's pressed (or timeout seconds pass). True if it was pressed."""
+        return self._wait_until(True, timeout)
+
+    def wait_for_release(self, timeout=None):
+        return self._wait_until(False, timeout)
+
+
+class Buzzer:
+    """An active Buzzer on a GPIO pin: Buzzer(6). on() and off(), or beep(on_time, off_time, n), which goes on by itself."""
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "Buzzer pin")
+
+    def on(self):
+        _servo.stop_beep(self._pin)
+        _servo.set_pin(self._pin, 1)
+
+    def off(self):
+        _servo.stop_beep(self._pin)
+        _servo.set_pin(self._pin, 0)
+
+    def toggle(self):
+        if self.is_active:
+            self.off()
+        else:
+            self.on()
+
+    def beep(self, on_time=1, off_time=1, n=None):
+        _servo.beep(self._pin, on_time, off_time, n)
+
+    @property
+    def is_active(self):
+        return _servo.pin(self._pin) > 0
+
+
 class DistanceSensor:
     """An ultrasonic Distance Sensor: DistanceSensor(echo=24, trigger=23). .distance is in meters, up to max_distance."""
 
@@ -122,8 +181,9 @@ class ColorSensor:
 
 
 gpiozero = types.ModuleType("gpiozero")
-gpiozero.Motor, gpiozero.LED, gpiozero.DistanceSensor = Motor, LED, DistanceSensor
+gpiozero.Motor, gpiozero.LED, gpiozero.Button, gpiozero.Buzzer, gpiozero.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo = types.ModuleType("servo")
-servo.Motor, servo.LED, servo.DistanceSensor, servo.ColorSensor, servo.sleep = Motor, LED, DistanceSensor, ColorSensor, sleep
+servo.Motor, servo.LED, servo.Button, servo.Buzzer, servo.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
+servo.ColorSensor, servo.sleep = ColorSensor, sleep
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

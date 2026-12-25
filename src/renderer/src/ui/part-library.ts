@@ -28,6 +28,8 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'driver', name: 'Motor Driver', desc: 'lets the Pi run 2 motors' },
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
+    { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
+    { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },
     { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
     { tool: 'color', name: 'Color Sensor', desc: 'sees the color below it' },
   ] },

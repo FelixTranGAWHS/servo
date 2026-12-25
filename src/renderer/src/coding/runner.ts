@@ -3,10 +3,12 @@ import type { Part } from '../parts/assembly'
 /**
  * What the program's sensors read. distance: each Distance Sensor, by its echo pin: its trigger pin and what it measures (m).
  * color: what the Color Sensor sees (it's on the I2C pins, so it needs no pin numbers), or null with no Color Sensor.
+ * buttons: each Push Button, by its GPIO pin: whether it's pressed.
  */
 export interface SensorReadings {
   distance: Record<number, { trigger: number; distance: number }>
   color: { rgb: [number, number, number]; name: string } | null
+  buttons: Record<number, boolean>
 }
 
 export interface RunnerEvents {
@@ -20,7 +22,7 @@ export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({ distance: {}, color: null })
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {} })
 
   get running(): boolean { return this.worker !== null }
 

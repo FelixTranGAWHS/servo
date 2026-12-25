@@ -11,6 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
+  | 'button' | 'buzzer'
   | 'distance' | 'color'
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
@@ -22,6 +23,8 @@ export const isRod = (type: PartType) => type.startsWith('rod')
 export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' || isRod(type)
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
+/** Parts on one GPIO pin (and ground): LEDs, Push Buttons and Buzzers. */
+export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer'
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
@@ -55,7 +58,7 @@ export interface Part extends Box {
   color?: number
   /** Motor Drivers: which pin pairs its signal wires use (0 = the first two pairs, … 3), kept while other drivers come and go. */
   slot?: number
-  /** LEDs: the GPIO pin its wire is plugged into, like gpiozero's LED(4). Its other wire goes to a ground pin. */
+  /** LEDs, Push Buttons and Buzzers: the GPIO pin its wire is plugged into, like gpiozero's LED(4). Its other wire goes to a ground pin. */
   gpio?: number
   /** Distance Sensors: the GPIO pins its trigger and echo wires are plugged into, like gpiozero's DistanceSensor(echo=8, trigger=7). */
   trigger?: number; echo?: number
@@ -389,7 +392,7 @@ export class Assembly {
     if (rot % 4) part.rot = rot % 4
     if (up && up !== 'y+') part.up = up
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
-    if (isLed(type)) part.gpio = this.freePin()
+    if (onOnePin(type)) part.gpio = this.freePin()
     if (type === 'distance') { part.trigger = this.freePin(); part.echo = this.freePin([part.trigger]) }
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))

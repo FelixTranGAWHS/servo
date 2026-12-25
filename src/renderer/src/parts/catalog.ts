@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { LAYER_U, STUD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, shaftAxis, type Box, type PartType, type Placed, type Teeth } from './assembly'
+import { LAYER_U, STUD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, type Box, type PartType, type Placed, type Teeth } from './assembly'
 import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
@@ -43,6 +43,9 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   led: { name: 'Red LED', w: 1, h: 2, d: 1, color: 0xff2a1a, size: 'Red' },
   ledYellow: { name: 'Yellow LED', w: 1, h: 2, d: 1, color: 0xffc21a, size: 'Yellow' },
   ledGreen: { name: 'Green LED', w: 1, h: 2, d: 1, color: 0x2bff4a, size: 'Green' },
+  // Kit-style modules on a 1×1 stud mount, wired to one GPIO pin and ground like the LED.
+  button: { name: 'Push Button', w: 1, h: 2, d: 1, color: 0xe53935 }, // a red cap on a tactile switch: press it while the program runs
+  buzzer: { name: 'Buzzer', w: 1, h: 2, d: 1, color: 0x1f2226 }, // an active buzzer: beeps by itself whenever its pin is on
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
   cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
@@ -133,13 +136,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || isLed(type) || type === 'distance' || type === 'color') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color') {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -299,12 +302,56 @@ function ledModel(type: PartType, ghost?: THREE.Material): THREE.Group {
   g.userData.pins = pins
   return g
 }
+
+/** The small board a Push Button or Buzzer sits on (like the LED's), on its stud mount: returns the board's top. */
+function moduleBoard(g: THREE.Group, ghost?: THREE.Material): number {
+  const bottom = -LAYER, mountTop = bottom + STUD * 0.2 + 0.0005
+  put(g, new THREE.BoxGeometry(STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
+  put(g, new THREE.BoxGeometry(0.022, 0.0016, 0.022), ghost ?? ledBoard, 0, mountTop + 0.0008, 0, true)
+  return mountTop + 0.0016
+}
+/** Its two header pins at the back edge, like the LED's: signal (the GPIO pin) and ground. */
+function modulePins(g: THREE.Group, boardTop: number, ghost?: THREE.Material): { signal: THREE.Vector3; ground: THREE.Vector3 } {
+  const pins = { signal: new THREE.Vector3(-0.00127, boardTop + 0.005, -0.008), ground: new THREE.Vector3(0.00127, boardTop + 0.005, -0.008) }
+  const pinGeo = new THREE.BoxGeometry(0.0007, 0.005, 0.0007)
+  for (const at of Object.values(pins)) put(g, pinGeo, ghost ?? metal, at.x, at.y - 0.0025, at.z)
+  return pins
+}
+/**
+ * Push Button: a black tactile switch with a round red cap. userData.cap moves down by userData.travel while it's pressed
+ * (see ui/push-buttons.ts); userData.pins: signal and ground.
+ */
+function buttonModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const boardTop = moduleBoard(g, ghost)
+  put(g, new THREE.BoxGeometry(0.012, 0.0035, 0.012), ghost ?? rubber, 0, boardTop + 0.00175, 0.002, true) // the switch
+  const cap = put(g, new THREE.CylinderGeometry(0.0045, 0.0048, 0.004, 28), ghost ?? partMaterial('button'), 0, boardTop + 0.0035 + 0.002, 0.002)
+  g.userData.cap = cap
+  g.userData.travel = 0.0015
+  g.userData.pins = modulePins(g, boardTop, ghost)
+  return g
+}
+/** Buzzer: a round black body with the sound hole on top. userData.body shakes a little while it beeps; userData.pins as the button's. */
+function buzzerModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const boardTop = moduleBoard(g, ghost)
+  const body = put(g, new THREE.CylinderGeometry(0.006, 0.006, 0.0095, 32), ghost ?? partMaterial('buzzer'), 0, boardTop + 0.00475, 0.002)
+  if (!ghost) { // the sound hole on top, on the body so it shakes with it
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 0.0003, 16), soundHole)
+    hole.position.y = 0.00478
+    body.add(hole)
+  }
+  g.userData.body = body
+  g.userData.pins = modulePins(g, boardTop, ghost)
+  return g
+}
 /** The LED's color without its faint traces of the other channels, which turn white when it glows very bright. */
 const pureGlow = (c: THREE.Color) => new THREE.Color(...c.toArray().map((v) => (v < 0.1 ? 0 : v)))
 const legGeo = new THREE.CylinderGeometry(0.0003, 0.0003, 0.005, 6)
 const postGeo = new THREE.BoxGeometry(0.0008, 0.005, 0.0004)
 const coreGeo = new THREE.SphereGeometry(0.0022, 16, 10)
 const ledBoard = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.6 })
+const soundHole = new THREE.MeshStandardMaterial({ color: 0x050505 })
 const resistorTan = new THREE.MeshStandardMaterial({ color: 0xd9b98a, roughness: 0.6 })
 
 /**

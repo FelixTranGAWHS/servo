@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { isLed, type Assembly, type Part, type WireEnd } from '../parts/assembly'
+import { isLed, onOnePin, type Assembly, type Part, type WireEnd } from '../parts/assembly'
 import { physicalPin } from '../parts/servo-pi'
 
 const NEON = 3 // how bright a lit LED is: the 3D view's bloom (ui/scene.ts) makes anything past 2.5 glow
@@ -100,6 +100,12 @@ export class Cables {
         m.opacity = on > 0 ? 1 : 0.85 // lit, the white behind it mustn't show through and pale it
       }
       if (model?.userData.core) (model.userData.core as THREE.Mesh).visible = on > 0
+    }
+    // A Buzzer's body shakes while it beeps, so you can see it too (school computers often have no speakers).
+    for (const buzzer of this.assembly.parts.filter((p) => p.type === 'buzzer')) {
+      const body = this.meshes.get(buzzer.id)?.children[0]?.userData.body as THREE.Mesh | undefined
+      const on = piMesh && buzzer.gpio !== undefined && flow.pin(buzzer.gpio) > 0
+      body?.scale.set(1, on ? 1 + 0.06 * Math.sin(performance.now() / 9) : 1, 1)
     }
     for (const [id, cable] of this.cables) {
       if (seen.has(id)) continue
@@ -215,9 +221,9 @@ export class Cables {
     }
   }
 
-  /** Each LED's yellow signal wire to its GPIO pin and black wire to a ground pin (the far end of the header, away from the drivers'). */
+  /** Each LED's, Push Button's and Buzzer's yellow signal wire to its GPIO pin and black wire to a ground pin (the far end of the header, away from the drivers'). */
   private ledWires(piMesh: THREE.Object3D, flow: Flow, seen: Set<string>): void {
-    this.assembly.parts.filter((p) => isLed(p.type) && p.gpio !== undefined).forEach((led, k) => {
+    this.assembly.parts.filter((p) => onOnePin(p.type) && p.gpio !== undefined).forEach((led, k) => {
       const mesh = this.meshes.get(led.id)
       const model = mesh?.children[0]
       const pins = model?.userData.pins as { signal: THREE.Vector3; ground: THREE.Vector3 } | undefined

@@ -127,3 +127,13 @@ test('a lit LED shows on the power meter and adds its current; an unlit one draw
   assert.deepEqual(on.loads.find((l) => l.kind === 'led'), { id: led.id, kind: 'led', amps: ELECTRIC.ledAmps })
   assert.ok(on.amps > off.amps)
 })
+
+test('a sounding Buzzer draws its current; a Push Button never draws any; each gets its own free pin', () => {
+  const { a } = build({ driver: false })
+  const buzzer = a.place('buzzer', S({ x: 4, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  const button = a.place('button', S({ x: 5, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  assert.ok(buzzer.gpio !== undefined && button.gpio !== undefined && buzzer.gpio !== button.gpio)
+  const on = new PowerSystem(a, false).step(0.1, [], () => 1) // every pin on, the button's too
+  assert.deepEqual(on.loads.find((l) => l.kind === 'buzzer'), { id: buzzer.id, kind: 'buzzer', amps: ELECTRIC.buzzerAmps })
+  assert.equal(on.loads.some((l) => l.id === button.id), false)
+})

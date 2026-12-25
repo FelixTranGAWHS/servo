@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -114,11 +114,15 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
           rows.push(['Careful', "Wired straight to the Servo Pi's pins: a pin can't give a motor enough current. Add a Motor Driver and the wires move onto it."])
         }
       }
-      if (isLed(item.type) && item.gpio !== undefined) {
+      if (onOnePin(item.type) && item.gpio !== undefined) {
         rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
-        rows.push(['In code', `LED(${item.gpio})`])
-        rows.push(['About', 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])
+        rows.push(['In code', `${item.type === 'button' ? 'Button' : item.type === 'buzzer' ? 'Buzzer' : 'LED'}(${item.gpio})`])
+        rows.push(['About', item.type === 'button'
+          ? 'While Play is on, click it (or hold B) to press it. Pressed, it joins its pin to ground, and the Servo Pi reads that: button.is_pressed is True.'
+          : item.type === 'buzzer'
+            ? "Beeps while its pin is on. It's an active buzzer: it makes its own tone, so on() and off() are all it needs. It draws a little current, like an LED."
+            : 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])
       }
       if (item.type === 'distance' && item.echo !== undefined) {
         rows.push(['Trigger pin', gpioPicker(item, 'trigger')])

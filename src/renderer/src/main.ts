@@ -26,6 +26,8 @@ import { createBurnouts } from './ui/burnout'
 import { createMission } from './ui/mission-panel'
 import { readColors, readDistances, type ColorReading, type DistanceReading } from './physics/sensors'
 import { createSensorReadout } from './ui/sensor-readout'
+import { createPushButtons } from './ui/push-buttons'
+import { createBuzzerSound } from './ui/buzzer-sound'
 import { setupFileMenu } from './ui/file-menu'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
@@ -85,6 +87,7 @@ function togglePlay(): void {
     if (playView) { view.camera.position.copy(playView.position); view.controls.target.copy(playView.target); view.controls.update() }
     power = reading = null
     runner.stop() // a program can't keep running once its robot is put back
+    pushButtons.reset()
     codeUI.resetRunButton()
     burnouts.reset() // a fresh board
   } else {
@@ -251,6 +254,9 @@ function undo(): void {
 // Distance Sensors measure about 15 times a second (like a real one pinging), while building too: the readout shows what
 // each one sees, and a running program gets the readings (DistanceSensor.distance).
 const readout = createSensorReadout(view.scene)
+// Push Buttons: click one (or hold B) while playing. A press reaches the program at once, not at the next reading.
+const pushButtons = createPushButtons({ dom: view.renderer.domElement, camera: view.camera, assembly, meshes, playing: () => !!sim, changed: () => runner.feed() })
+const buzz = createBuzzerSound()
 let distances = new Map<number, DistanceReading>()
 let colors = new Map<number, ColorReading>()
 let sinceSensed = Infinity
@@ -259,6 +265,7 @@ runner.sensors = () => ({
     .map((p) => [p.echo!, { trigger: p.trigger!, distance: distances.get(p.id)?.distance ?? 1 }])),
   // shortcut: ColorSensor() reads the first Color Sensor; give it an address argument if builds ever need two.
   color: [...colors.values()].map(({ rgb, name }) => ({ rgb, name }))[0] ?? null,
+  buttons: pushButtons.pins(),
 })
 
 const fly = setupFlyKeys(view.camera, view.controls)
@@ -290,7 +297,9 @@ view.renderer.setAnimationLoop(() => {
     readout.update(distances, colors)
     runner.feed()
   }
-  cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (reading?.state === 'ok' || reading?.state === 'unlimited' ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
+  const powered = reading?.state === 'ok' || reading?.state === 'unlimited'
+  cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (powered ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
+  buzz(powered && assembly.parts.some((p) => p.type === 'buzzer' && p.gpio !== undefined && runner.pin(p.gpio) > 0))
   meter.update(reading)
   view.render()
 })

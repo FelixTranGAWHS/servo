@@ -6,12 +6,12 @@
 // No Three.js or DOM here, so it can be unit tested on its own.
 
 import { BATTERIES, ELECTRIC, PHYSICS, type BatteryType } from '../physics/config.ts'
-import { isBattery, isLed, type Assembly, type Part, type WireEnd } from '../parts/assembly.ts'
+import { isBattery, isLed, onOnePin, type Assembly, type Part, type WireEnd } from '../parts/assembly.ts'
 
 /** What the program asks of one motor this step. speed: how fast its wheels turn (rad/s), or null if it turns none. */
 export interface MotorDemand { motor: Part; power: number; speed: number | null }
 /** One thing drawing current, for the power meter's list. */
-export interface Load { id: number; kind: 'pi' | 'driver' | 'motor' | 'led'; amps: number }
+export interface Load { id: number; kind: 'pi' | 'driver' | 'motor' | 'led' | 'buzzer'; amps: number }
 export type PowerState = 'unlimited' | 'ok' | 'no-battery' | 'off' | 'empty'
 export interface PowerReading {
   state: PowerState
@@ -101,8 +101,9 @@ export class PowerSystem {
     }
 
     const drivers = this.assembly.parts.filter((p) => p.type === 'driver' && this.assembly.driverPins(p.id))
-    const leds = this.assembly.parts.filter((p) => isLed(p.type) && p.gpio !== undefined && pin(p.gpio) > 0)
-    const ledAmps = (p: Part) => pin(p.gpio!) * ELECTRIC.ledAmps // shortcut: LED current counted straight at the battery, not through the Pi's regulator; it's tiny
+    // LEDs and Buzzers on their pins (a Push Button only reads its pin: it draws nothing).
+    const leds = this.assembly.parts.filter((p) => onOnePin(p.type) && p.type !== 'button' && p.gpio !== undefined && pin(p.gpio) > 0)
+    const ledAmps = (p: Part) => pin(p.gpio!) * (p.type === 'buzzer' ? ELECTRIC.buzzerAmps : ELECTRIC.ledAmps) // shortcut: counted straight at the battery, not through the Pi's regulator; it's tiny
     const motorVolts = (v: number) => (this.unlimited ? RATED : Math.max(0, v - ELECTRIC.driverDropVolts))
     const total = (v: number) => piAmps(v) + drivers.length * ELECTRIC.driverAmps + leds.reduce((sum, p) => sum + ledAmps(p), 0)
       + running.reduce((sum, d) => sum + motorAmps(d.power, motorVolts(v), d.speed), 0)
@@ -120,7 +121,7 @@ export class PowerSystem {
     reading.loads = [
       ...this.assembly.parts.filter((p) => p.type === 'pi').slice(0, 1).map((p) => ({ id: p.id, kind: 'pi' as const, amps: piAmps(volts) })),
       ...drivers.map((p) => ({ id: p.id, kind: 'driver' as const, amps: ELECTRIC.driverAmps })),
-      ...leds.map((p) => ({ id: p.id, kind: 'led' as const, amps: ledAmps(p) })),
+      ...leds.map((p) => ({ id: p.id, kind: isLed(p.type) ? 'led' as const : 'buzzer' as const, amps: ledAmps(p) })),
       ...running.map((d) => ({ id: d.motor.id, kind: 'motor' as const, amps: motorAmps(d.power, motorVolts(volts), d.speed) })),
     ]
     for (const d of running) reading.drive.set(d.motor.id, { power: Math.max(-1, Math.min(1, d.power)), volts: motorVolts(volts) })

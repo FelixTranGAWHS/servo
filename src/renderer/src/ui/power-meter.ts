@@ -110,6 +110,8 @@ export function createPowerMeter(assembly: Assembly) {
   return {
     /** Is Unlimited power on? */
     unlimited: () => unlimited,
+    /** Turns Unlimited power on or off (opening a saved build). */
+    setUnlimited(on: boolean): void { unlimited = check.checked = on; draw() },
     /** Every frame while playing (redraws a few times a second), or null when building. */
     update(reading: PowerReading | null): void {
       const now = performance.now()

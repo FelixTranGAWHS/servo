@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, dialog } from 'electron'
 import { join } from 'node:path'
 
 function createWindow(): void {
@@ -8,6 +8,14 @@ function createWindow(): void {
     title: 'Servo',
     // Keep physics and programs running when the window is behind another one (or on the other monitor).
     webPreferences: { backgroundThrottling: false },
+  })
+  // The page asks to stay open when the build has changes not saved yet (see ui/file-menu.ts): ask the student.
+  win.webContents.on('will-prevent-unload', (e) => {
+    const leave = dialog.showMessageBoxSync(win, {
+      type: 'question', buttons: ['Keep editing', 'Close without saving'], defaultId: 0, cancelId: 0,
+      message: "Your build has changes you haven't saved.", detail: 'To keep them, choose Keep editing, then Save (Ctrl+S).',
+    })
+    if (leave === 1) e.preventDefault() // preventDefault here means: close anyway
   })
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))

@@ -4,6 +4,7 @@ import { pythonGenerator } from 'blockly/python'
 import { TOOLBOX, defineServoBlocks, motorIdsOf } from '../coding/blocks'
 import type { ProgramRunner } from '../coding/runner'
 import { isLed, type Assembly } from '../parts/assembly'
+import type { SaveFile } from '../parts/save-file'
 
 type Language = 'blocks' | 'python' | 'javascript' | 'cpp'
 
@@ -21,7 +22,7 @@ print('done!')
  * (Python and C++ come next), then Run it. Running also starts the physics, so the robot moves.
  */
 export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startPhysics: () => void, highlight: (motorIds: number[]) => void,
-  powerProblem: () => string | null): Blockly.WorkspaceSvg {
+  powerProblem: () => string | null): { workspace: Blockly.WorkspaceSvg; code: CodeStore } {
   const panel = document.getElementById('code-panel')!
   const output = document.getElementById('code-output')!
   const pythonView = document.getElementById('python-view')!
@@ -123,8 +124,28 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     })
   })
 
-  return workspace
+  /** The program, for saving: the blocks, the JavaScript, and which one is open. */
+  const code: CodeStore = {
+    get: () => ({ language: language === 'javascript' ? 'javascript' : 'blocks', blocks: Blockly.serialization.workspaces.save(workspace), javascript: jsEditor.value }),
+    set(c) {
+      let problem: string | null = null
+      workspace.clear()
+      try { if (c.blocks) Blockly.serialization.workspaces.load(c.blocks, workspace) } catch {
+        workspace.clear()
+        problem = "This build's blocks couldn't be read, so they were left out. Its parts and JavaScript are all there."
+      }
+      if (!workspace.getBlocksByType('servo_on_start').length) Blockly.serialization.blocks.append({ type: 'servo_on_start', x: 24, y: 24 }, workspace)
+      jsEditor.value = c.javascript
+      document.querySelector<HTMLButtonElement>(`#code-tabs [data-lang=${c.language}]`)!.click()
+      output.replaceChildren()
+      return problem
+    },
+  }
+  return { workspace, code }
 }
+
+/** Reads and replaces the program (see SaveFile). set returns a message if part of it couldn't be read. */
+export interface CodeStore { get(): SaveFile['code']; set(code: SaveFile['code']): string | null }
 
 /** Adds a line to the code panel's output: something the program printed, a note, or an error. */
 export function codeLog(text: string, kind: 'info' | 'error' | 'print' = 'print'): void {

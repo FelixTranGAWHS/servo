@@ -24,6 +24,7 @@ import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
 import { readColors, readDistances, type ColorReading, type DistanceReading } from './physics/sensors'
 import { createSensorReadout } from './ui/sensor-readout'
+import { setupFileMenu } from './ui/file-menu'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -100,7 +101,7 @@ function togglePlay(): void {
   playButton.querySelector('.label')!.textContent = sim ? 'Stop' : 'Play'
 }
 playButton.addEventListener('click', togglePlay)
-document.getElementById('clear-all')!.addEventListener('click', () => { if (sim) togglePlay(); edit.clearAll().then(menu.refresh) })
+document.getElementById('clear-all')!.addEventListener('click', () => { if (sim) togglePlay(); edit.clearAll().then(() => { menu.refresh(); file.forgetIfEmpty() }) })
 const rotateButton = document.getElementById('rotate')!
 /** Turns the next part a quarter turn; the button shows the angle (a plate looks the same at 0° and 180°). */
 function rotate(): void {
@@ -153,9 +154,15 @@ document.getElementById('toggle-code')!.addEventListener('click', (e) => {
 // Unfocus buttons after a click, so Space doesn't also "press" the last clicked button.
 addEventListener('click', (e) => { if ((e.target as Element).closest?.('#topbar, #sidebar')) (document.activeElement as HTMLElement).blur() })
 const codeGlow = new Glow(view.scene)
-const workspace = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay() },
+const { workspace, code } = setupCodePanel(assembly, runner, () => { if (!sim) togglePlay() },
   (ids) => codeGlow.showAll(sim ? [] : ids.flatMap((id) => meshes.get(id) ?? []), GLOW.selected), // no glow shells while parts move
   powerProblem)
+
+const file = setupFileMenu({
+  assembly, tool, history, code, power: meter,
+  stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
+  opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
+})
 
 /** Why the Servo Pi can't run a program right now (no power), or null if it can. */
 function powerProblem(): string | null {
@@ -175,6 +182,12 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab' && !e.shiftKey && (t === document.body || t instanceof HTMLCanvasElement || !!t.closest?.('#blockly-area'))) {
     e.preventDefault()
     document.getElementById('toggle-code')!.click()
+    return
+  }
+  // Save and Open work everywhere, even while typing code.
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.code === 'KeyO')) {
+    e.preventDefault()
+    if (e.code === 'KeyS') file.save(e.shiftKey); else file.open()
     return
   }
   // Typing code (or in a menu) must not start the physics or rotate a part.
@@ -209,7 +222,7 @@ const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, ass
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, get sim() { return sim } } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, file, get sim() { return sim } } })
 /** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
 const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 

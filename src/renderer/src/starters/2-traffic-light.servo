@@ -1,0 +1,200 @@
+{
+ "servo": 1,
+ "build": {
+  "parts": [
+   {
+    "id": 1,
+    "type": "plate6x8",
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "w": 30,
+    "h": 2,
+    "d": 40
+   },
+   {
+    "id": 2,
+    "type": "pi",
+    "x": 0,
+    "y": 2,
+    "z": 0,
+    "w": 15,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 3,
+    "type": "led",
+    "x": 5,
+    "y": 2,
+    "z": 25,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 4
+   },
+   {
+    "id": 4,
+    "type": "ledYellow",
+    "x": 15,
+    "y": 2,
+    "z": 25,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 14
+   },
+   {
+    "id": 5,
+    "type": "ledGreen",
+    "x": 25,
+    "y": 2,
+    "z": 25,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 15
+   }
+  ],
+  "mates": [
+   {
+    "kind": "fixed",
+    "a": 2,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 3,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 4,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 5,
+    "b": 1
+   }
+  ],
+  "wheels": [],
+  "nextId": 6,
+  "raised": 0
+ },
+ "code": {
+  "language": "blocks",
+  "blocks": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "servo_on_start",
+      "id": "jVI..aEwUpZb_);manzm",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "DO": {
+        "block": {
+         "type": "servo_forever",
+         "id": "{4La+aZ87!($:YZE~Q_K",
+         "inputs": {
+          "DO": {
+           "block": {
+            "type": "servo_led",
+            "id": "2FZO$6YLfbqwgx4FMNjy",
+            "fields": {
+             "LED": "5",
+             "STATE": "on"
+            },
+            "next": {
+             "block": {
+              "type": "servo_wait",
+              "id": "ognurYP846WwddSkm3Mu",
+              "fields": {
+               "SECONDS": 3
+              },
+              "next": {
+               "block": {
+                "type": "servo_led",
+                "id": "Y^QY5W)G;u)Uh{cAOU#!",
+                "fields": {
+                 "LED": "5",
+                 "STATE": "off"
+                },
+                "next": {
+                 "block": {
+                  "type": "servo_led",
+                  "id": "ns`TJ(JaPgi7_*^W6{%s",
+                  "fields": {
+                   "LED": "4",
+                   "STATE": "on"
+                  },
+                  "next": {
+                   "block": {
+                    "type": "servo_wait",
+                    "id": "=I*MStB{wzu~1E*S3.,P",
+                    "fields": {
+                     "SECONDS": 1
+                    },
+                    "next": {
+                     "block": {
+                      "type": "servo_led",
+                      "id": "(];McN#iqFk3)yCmW)~`",
+                      "fields": {
+                       "LED": "4",
+                       "STATE": "off"
+                      },
+                      "next": {
+                       "block": {
+                        "type": "servo_led",
+                        "id": "lyk^sL[[{v]RPdSlTyx9",
+                        "fields": {
+                         "LED": "3",
+                         "STATE": "on"
+                        },
+                        "next": {
+                         "block": {
+                          "type": "servo_wait",
+                          "id": "_8lDQ9aP;CUy`fstn_|b",
+                          "fields": {
+                           "SECONDS": 3
+                          },
+                          "next": {
+                           "block": {
+                            "type": "servo_led",
+                            "id": "aFIOYtMU~|RFF*@YHyHa",
+                            "fields": {
+                             "LED": "3",
+                             "STATE": "off"
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "javascript": ""
+ },
+ "unlimitedPower": true
+}

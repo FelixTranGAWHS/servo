@@ -13,7 +13,13 @@
         </button>
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#4f7cff" /><circle cx="16" cy="16" r="5" fill="#ffc93c" /><rect x="14" y="1" width="4" height="8" rx="2" fill="#4f7cff" /></svg>
         <span>servo</span>
+        <div class="file-buttons">
+          <button id="open" class="pill" title="Open a saved build (Ctrl+O)">Open</button>
+          <button id="save" class="pill" title="Save your build and its code (Ctrl+S). Save as a new file: Ctrl+Shift+S">Save</button>
+          <button id="starters" class="pill" title="Start from a ready-made build">Starters ▾</button>
+        </div>
       </div>
+      <div id="starter-menu" class="menu-popup" hidden></div>
       <div class="topbar-center">
         <button id="play" class="play-button" title="Start or stop the physics (F5)"><span class="icon">▶</span><span class="label">Play</span></button>
       </div>
@@ -57,7 +63,7 @@
         With nothing holding it, the motor's body rolls around instead of the robot moving.
         <b>Fix:</b> put the motor on a plate, and give the plate a caster or more wheels so it rests on the ground.
       </div>
-      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · Right-click for options · Ctrl+Z undo · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
+      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
       <button id="reset-view" class="round-button" title="Reset the camera">⌂</button>
       <div id="part-menu" hidden></div>
       <div id="properties" hidden></div>

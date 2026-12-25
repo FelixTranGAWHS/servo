@@ -23,6 +23,9 @@ export class History {
     if (this.states.length > LIMIT) this.states.shift()
   }
 
+  /** Forgets every undo step: a different build was opened, and undo mustn't bring back the old one. */
+  reset(): void { this.states = []; this.record() }
+
   /** Runs several changes as one undo step. */
   batch(changes: () => void): void {
     this.batching++

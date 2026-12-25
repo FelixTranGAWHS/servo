@@ -1,0 +1,398 @@
+{
+ "servo": 1,
+ "build": {
+  "parts": [
+   {
+    "id": 1,
+    "type": "plate6x8",
+    "x": 0,
+    "y": 0,
+    "z": 0,
+    "w": 30,
+    "h": 2,
+    "d": 40
+   },
+   {
+    "id": 2,
+    "type": "axle",
+    "x": 0,
+    "y": 2,
+    "z": 0,
+    "w": 5,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 3,
+    "type": "motor",
+    "x": 0,
+    "y": 2,
+    "z": 10,
+    "w": 5,
+    "h": 4,
+    "d": 10,
+    "pins": {
+     "forward": 18,
+     "backward": 17
+    }
+   },
+   {
+    "id": 4,
+    "type": "axle",
+    "x": 0,
+    "y": 2,
+    "z": 20,
+    "w": 5,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 5,
+    "type": "axle",
+    "x": 25,
+    "y": 2,
+    "z": 0,
+    "w": 5,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 6,
+    "type": "motor",
+    "x": 25,
+    "y": 2,
+    "z": 10,
+    "w": 5,
+    "h": 4,
+    "d": 10,
+    "pins": {
+     "forward": 23,
+     "backward": 22
+    }
+   },
+   {
+    "id": 7,
+    "type": "axle",
+    "x": 25,
+    "y": 2,
+    "z": 20,
+    "w": 5,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 8,
+    "type": "pi",
+    "x": 10,
+    "y": 2,
+    "z": 0,
+    "w": 15,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 9,
+    "type": "driver",
+    "x": 10,
+    "y": 2,
+    "z": 15,
+    "w": 10,
+    "h": 4,
+    "d": 10,
+    "slot": 0
+   },
+   {
+    "id": 10,
+    "type": "battery",
+    "x": 10,
+    "y": 2,
+    "z": 30,
+    "w": 10,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 21,
+    "type": "cargo",
+    "x": 10,
+    "y": 0,
+    "z": -20,
+    "w": 10,
+    "h": 6,
+    "d": 10
+   },
+   {
+    "id": 22,
+    "type": "cargo",
+    "x": 10,
+    "y": 6,
+    "z": -20,
+    "w": 10,
+    "h": 6,
+    "d": 10
+   },
+   {
+    "id": 23,
+    "type": "cargo",
+    "x": 10,
+    "y": 12,
+    "z": -20,
+    "w": 10,
+    "h": 6,
+    "d": 10
+   }
+  ],
+  "mates": [
+   {
+    "kind": "fixed",
+    "a": 2,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 3,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 3,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 4,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 4,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
+    "a": 5,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 6,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 6,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 6
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 1
+   },
+   {
+    "kind": "concentric",
+    "a": 11,
+    "b": 3
+   },
+   {
+    "kind": "concentric",
+    "a": 12,
+    "b": 2
+   },
+   {
+    "kind": "concentric",
+    "a": 13,
+    "b": 2
+   },
+   {
+    "kind": "concentric",
+    "a": 14,
+    "b": 4
+   },
+   {
+    "kind": "concentric",
+    "a": 15,
+    "b": 4
+   },
+   {
+    "kind": "concentric",
+    "a": 16,
+    "b": 6
+   },
+   {
+    "kind": "concentric",
+    "a": 17,
+    "b": 5
+   },
+   {
+    "kind": "concentric",
+    "a": 18,
+    "b": 5
+   },
+   {
+    "kind": "concentric",
+    "a": 19,
+    "b": 7
+   },
+   {
+    "kind": "concentric",
+    "a": 20,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 22,
+    "b": 21
+   },
+   {
+    "kind": "fixed",
+    "a": 23,
+    "b": 22
+   }
+  ],
+  "wheels": [
+   {
+    "id": 11,
+    "motorId": 3,
+    "side": -1,
+    "teeth": 8,
+    "color": 16747069
+   },
+   {
+    "id": 12,
+    "motorId": 2,
+    "side": -1,
+    "teeth": 24,
+    "color": 5209343
+   },
+   {
+    "id": 13,
+    "motorId": 2,
+    "side": -1,
+    "big": true
+   },
+   {
+    "id": 14,
+    "motorId": 4,
+    "side": -1,
+    "teeth": 24,
+    "color": 5209343
+   },
+   {
+    "id": 15,
+    "motorId": 4,
+    "side": -1,
+    "big": true
+   },
+   {
+    "id": 16,
+    "motorId": 6,
+    "side": 1,
+    "teeth": 8,
+    "color": 16747069
+   },
+   {
+    "id": 17,
+    "motorId": 5,
+    "side": 1,
+    "teeth": 24,
+    "color": 5209343
+   },
+   {
+    "id": 18,
+    "motorId": 5,
+    "side": 1,
+    "big": true
+   },
+   {
+    "id": 19,
+    "motorId": 7,
+    "side": 1,
+    "teeth": 24,
+    "color": 5209343
+   },
+   {
+    "id": 20,
+    "motorId": 7,
+    "side": 1,
+    "big": true
+   }
+  ],
+  "nextId": 24,
+  "raised": 0
+ },
+ "code": {
+  "language": "blocks",
+  "blocks": {
+   "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+     {
+      "type": "servo_on_start",
+      "id": "-R(X*}RZ(4G.7EQ[hPWK",
+      "x": 40,
+      "y": 40,
+      "inputs": {
+       "DO": {
+        "block": {
+         "type": "servo_motor_run",
+         "id": "rpXYjq[I:*q*@BM#I[},",
+         "fields": {
+          "MOTOR": "all",
+          "DIR": "forward",
+          "SPEED": 40
+         },
+         "next": {
+          "block": {
+           "type": "servo_wait",
+           "id": "4g8zE^.m)4MJ/oF9a4Zm",
+           "fields": {
+            "SECONDS": 4
+           },
+           "next": {
+            "block": {
+             "type": "servo_motor_stop",
+             "id": "i$y.mVBKu}8m]*9_/b:P",
+             "fields": {
+              "MOTOR": "all"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "javascript": "",
+  "python": ""
+ },
+ "unlimitedPower": false
+}

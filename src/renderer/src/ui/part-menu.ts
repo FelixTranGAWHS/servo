@@ -106,7 +106,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       if (item.type === 'motor' && item.pins) {
         rows.push(['Forward pin', pinPicker(item, 'forward')])
         rows.push(['Backward pin', pinPicker(item, 'backward')])
-        rows.push(['In code', `Motor(forward=${item.pins.forward}, backward=${item.pins.backward})`])
+        const code = assembly.codePins(item)!, swapped = code.forward !== item.pins.forward
+        rows.push(['In code', `Motor(forward=${code.forward}, backward=${code.backward})${swapped ? '\nIts wires are swapped on the Motor Driver, so forward turns it the other way.' : ''}`])
         rows.push(['Wires', !assembly.hasPi() ? 'Add a Servo Pi to plug this motor in.'
           : `${wire(item, 'forward')}\n${wire(item, 'backward')}${assembly.isPlugged(item) ? '' : '\nThis motor needs both wires plugged in at both ends to run. Hover a loose plug and click it to pick it up.'}`])
         if (assembly.isPlugged(item) && !(assembly.onDriver(item, 'forward') && assembly.onDriver(item, 'backward'))) {

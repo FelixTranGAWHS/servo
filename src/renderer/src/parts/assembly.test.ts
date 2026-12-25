@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Assembly, LAYER_U, STUD_U, pinsBetween, ratioWords, shaftAxis, wheelName, type Box } from './assembly.ts'
+import { Assembly, LAYER_U, STACK_U, STUD_U, pinsBetween, ratioWords, shaftAxis, wheelName, type Box } from './assembly.ts'
 import { orientation, worldSize } from './orientation.ts'
 
 /** Tests are written in studs (x, z, w, d) and plate layers (y, h): this turns them into grid steps. */
@@ -113,6 +113,19 @@ test('a motor is plugged in only when the build has a Servo Pi and both its wire
   a.remove(pi.id)
   assert.equal(a.isPlugged(motor), false)
   assert.equal(a.isPlugged(a.place('plate', plateAt(8, 0))!), false) // only motors have cables
+})
+
+test('code drives a motor on a Motor Driver by its channel pins, so swapping its wires reverses it', () => {
+  const a = new Assembly()
+  a.place('pi', S({ x: 3, y: 0, z: 0, w: 3, h: 2, d: 2 }))
+  a.place('driver', S({ x: 3, y: 0, z: 2, w: 2, h: 2, d: 2 }))
+  const motor = a.place('motor', S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 2 }))!
+  assert.deepEqual(a.codePins(motor), { forward: 17, backward: 18 })
+  motor.pins = { forward: 18, backward: 17 } // wires swapped on the driver's terminals
+  assert.deepEqual(a.codePins(motor), { forward: 17, backward: 18 }) // code still says 17/18: the motor now turns the other way
+  const direct = a.place('motor', S({ x: 0, y: 0, z: 4, w: 1, h: 2, d: 2 }))!
+  direct.pins = { forward: 4, backward: 27 } // straight on Pi pins (no driver): code uses those pins
+  assert.deepEqual(a.codePins(direct), { forward: 4, backward: 27 })
 })
 
 const motorAt = (a: Assembly, x: number) => a.place('motor', { x, y: 0, z: 0, w: 1, h: 2, d: 2 })!
@@ -315,6 +328,27 @@ test('a gear may not cut into a part, and a part may not be built through a gear
   assert.equal(a.blockedBy(edge.id, 1, { teeth: 40 }), null) // past the edge only the floor is near, and gears never touch it
   a.attachWheel(edge.id, 1, 24)
   assert.equal(a.place('brick1x2', S({ x: 4, y: 0, z: 0, w: 1, h: 3, d: 2 })), null) // right where the gear is
+})
+
+test('a gear and a wheel share a shaft end: the gear stays by the shaft (still meshing), the wheel moves outside it', () => {
+  const a = new Assembly()
+  a.place('bar1x12', S({ x: 1, y: 0, z: 0, w: 1, h: 1, d: 12 }))
+  const motor = a.place('motor', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
+  const axle = a.place('axle', S({ x: 1, y: 1, z: 2, w: 1, h: 2, d: 2 }))!
+  a.attachWheel(motor.id, 1, 8)
+  const wheel = a.attachWheel(axle.id, 1, undefined, true)! // the Large Wheel first...
+  assert.equal(a.outset(axle.id, 1), 0)
+  const big = a.attachWheel(axle.id, 1, 24)! // ...then a gear on the same end pushes it out
+  assert.equal(a.outset(axle.id, 1), STACK_U)
+  assert.equal(a.outset(axle.id, 1, 24), 0)
+  assert.equal(a.attachWheel(axle.id, 1), null) // one wheel and one gear per end, no more
+  assert.equal(a.attachWheel(axle.id, 1, 8), null)
+  assert.deepEqual(a.meshingWith(big).map((g) => g.teeth), [8])
+  assert.deepEqual(a.wheelsTurnedBy(motor.id).map((w) => w.id), [wheel.id]) // geared down: 3× slower, 3× stronger
+  assert.equal(a.driveOf(axle.id)?.ratio, -1 / 3)
+  a.remove(big.id)
+  assert.equal(a.outset(axle.id, 1), 0) // the wheel moves back in
+  assert.ok(a.wheels.some((w) => w.id === wheel.id))
 })
 
 test('a Large Wheel snaps on a shaft like a wheel, and copies stay large', () => {

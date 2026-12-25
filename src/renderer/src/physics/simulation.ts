@@ -43,7 +43,7 @@ export class Simulation {
       0,
       ...assembly.wheels.filter((w) => !w.teeth).map((w) => { // gears never touch the floor
         const motor = partOf(assembly, w.motorId)
-        return wheelCenter(motor, w.side).y - (shaftAxis(motor) === 'y' ? WHEEL.width / 2 : wheelRadius(w.big)) // a wheel lying flat reaches down half its width
+        return wheelCenter(motor, w.side, undefined, assembly.outset(w.motorId, w.side)).y - (shaftAxis(motor) === 'y' ? WHEEL.width / 2 : wheelRadius(w.big)) // a wheel lying flat reaches down half its width
       }),
       ...assembly.parts.filter((p) => p.type === 'caster').map((p) => casterBall(p).y - CASTER.radius)
     )
@@ -83,7 +83,7 @@ export class Simulation {
     const spun = new Set<number>()
     for (const w of assembly.wheels) {
       const motor = partOf(assembly, w.motorId)
-      const c = wheelCenter(motor, w.side, w.teeth)
+      const c = wheelCenter(motor, w.side, w.teeth, assembly.outset(w.motorId, w.side, w.teeth))
       const axis = axisVector(shaftAxis(motor))
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x, c.y + lift, c.z).setCanSleep(false))
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis) // Rapier cylinders stand on y

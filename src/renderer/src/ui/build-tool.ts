@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Assembly as Trial, STUD_U, LAYER_U, isRod, isShaft, isStructure, ratioWords, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
+import { Assembly as Trial, STUD_U, LAYER_U, isRod, isShaft, isStructure, ratioWords, STACK_U, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Teeth, type Wheel } from '../parts/assembly'
 import { CATALOG, U, makeGearMesh, makePartMesh, makeWheelMesh, orient, paintMesh, partCenter, partSize, wheelCenter } from '../parts/catalog'
 import { AXES, dirOf, orientation, worldSize, type Axis, type Dir } from '../parts/orientation'
 import { GLOW, Glow } from './glow'
@@ -147,6 +147,7 @@ export class BuildTool {
       this.scene.remove(this.meshes.get(gone)!)
       this.meshes.delete(gone)
     }
+    this.placeWheels() // a deleted gear lets its wheel move back in
     this.select(this.selected) // forget deleted parts
     this.onChange()
     if (this.lastMove) this.aim(this.lastMove)
@@ -219,7 +220,8 @@ export class BuildTool {
     for (const w of clip.wheels) {
       const c = clip.parts[w.part], motor = { ...c.box, rot: c.rot, up: c.up }
       const wheel = shaftMesh(w, shaftAxis(motor), okMat)
-      wheel.position.copy(wheelCenter(motor, w.side, w.teeth))
+      const stacked = !w.teeth && clip.wheels.some((g) => g.teeth && g.part === w.part && g.side === w.side)
+      wheel.position.copy(wheelCenter(motor, w.side, w.teeth, stacked ? STACK_U : 0))
       group.add(wheel)
     }
     return group
@@ -276,7 +278,7 @@ export class BuildTool {
       this.wheelTarget = { motorId: part.id, side }
       this.ghost.children.forEach((c) => orient(c, axis))
       const teeth = teethOf(this.tool), big = this.tool === 'wheelBig'
-      this.showGhost(wheelCenter(part, side, teeth), this.assembly.canAttachWheel(part.id, side, teeth, big))
+      this.showGhost(wheelCenter(part, side, teeth, this.assembly.outset(part.id, side, teeth)), this.assembly.canAttachWheel(part.id, side, teeth, big))
       if (teeth) showHoverLabel(e, this.dom, `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth))
       else {
         const blocked = this.assembly.blockedBy(part.id, side, { big })
@@ -470,14 +472,22 @@ export class BuildTool {
   private wheelMesh(wheel: Wheel): THREE.Object3D {
     const motor = this.assembly.parts.find((p) => p.id === wheel.motorId)!
     const mesh = shaftMesh(wheel, shaftAxis(motor), undefined, wheel.color)
-    mesh.position.copy(wheelCenter(motor, wheel.side, wheel.teeth))
+    mesh.position.copy(wheelCenter(motor, wheel.side, wheel.teeth, this.assembly.outset(motor.id, wheel.side, wheel.teeth)))
     return mesh
+  }
+
+  /** Moves wheels to where they sit now: outward when a gear joins their shaft end, back in when it goes. */
+  private placeWheels(): void {
+    for (const w of this.assembly.wheels) {
+      const motor = this.assembly.parts.find((p) => p.id === w.motorId)!
+      this.meshes.get(w.id)?.position.copy(wheelCenter(motor, w.side, w.teeth, this.assembly.outset(motor.id, w.side, w.teeth)))
+    }
   }
 
   /** What a gear put here would do, in a line for the label on its ghost. */
   private gearPreview(shaftId: number, side: 1 | -1, teeth: Teeth): string {
     const name = (id: number) => { const p = this.assembly.parts.find((q) => q.id === id)!; return `${CATALOG[p.type].name} #${p.id}` }
-    if (this.assembly.wheels.some((w) => w.motorId === shaftId && w.side === side)) return 'This shaft end already has a wheel or gear on it'
+    if (this.assembly.wheels.some((w) => w.motorId === shaftId && w.side === side && w.teeth)) return 'This shaft end already has a gear on it'
     const blocked = this.assembly.blockedBy(shaftId, side, { teeth })
     if (blocked) return `It would cut into ${name(blocked.id)}. Raise the shaft on bricks, or move it to the edge`
     // Try it on a copy of the build, to see what it meshes with and how that changes each shaft's speed.
@@ -496,6 +506,7 @@ export class BuildTool {
   addWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): Wheel | null {
     const wheel = this.assembly.attachWheel(motorId, side, teeth, big)
     if (!wheel) return null
+    this.placeWheels() // a new gear pushes a wheel on the same end outward
     this.add(wheel.id, this.wheelMesh(wheel))
     return wheel
   }

@@ -89,11 +89,14 @@ export const GEAR = { width: 0.008, gap: 0.002 }
 /** A gear's mass in kg: about 0.3 g a tooth, like thin kit gears with holes in them. */
 export const gearMass = (teeth: Teeth) => teeth * 0.0003
 
-/** Where a wheel's (or a gear's, given its teeth) center sits on one end of a motor's or axle's shaft, in meters. */
-export function wheelCenter(motor: Placed, side: 1 | -1, teeth?: Teeth): THREE.Vector3 {
+/**
+ * Where a wheel's (or a gear's, given its teeth) center sits on one end of a motor's or axle's shaft, in meters. outset: grid
+ * steps further out, for a wheel outside a gear on the same end (Assembly.outset).
+ */
+export function wheelCenter(motor: Placed, side: 1 | -1, teeth?: Teeth, outset = 0): THREE.Vector3 {
   const axis = shaftAxis(motor)
   const half = ((axis === 'x' ? motor.w : axis === 'y' ? motor.h : motor.d) * U) / 2
-  const out = teeth ? GEAR.gap + GEAR.width / 2 : WHEEL.gap + WHEEL.width / 2
+  const out = (teeth ? GEAR.gap + GEAR.width / 2 : WHEEL.gap + WHEEL.width / 2) + outset * U
   return partCenter(motor).addScaledVector(axisVector(axis), side * (half + out))
 }
 

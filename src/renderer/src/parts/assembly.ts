@@ -97,13 +97,18 @@ interface Disk { a: number; a0: number; a1: number; u: number; v: number; r: num
 export const GEAR_U = { width: 1, gap: 0.25, tooth: 0.3 }
 /** Wheel size in grid steps (45 mm radius, 70 mm for the Large Wheel, 25 mm wide, 3 mm from its motor); catalog.ts turns it into meters. */
 export const WHEEL_U = { radius: 45 / 8, bigRadius: 70 / 8, width: 25 / 8, gap: 3 / 8 }
+/**
+ * A shaft end takes one gear and one wheel. The gear sits next to the motor or axle (so it meshes where it always did) and
+ * the wheel goes outside it, this much further out (grid steps): like a real kit wheel with a gear on its hub.
+ */
+export const STACK_U = GEAR_U.gap + GEAR_U.width
 /** What goes on a shaft end: a gear (teeth), a Large Wheel (big), or else a wheel. */
 export interface Fit { teeth?: Teeth; big?: boolean }
-function shaftDisk(shaft: Placed, side: 1 | -1, fit: Fit): Disk {
+function shaftDisk(shaft: Placed, side: 1 | -1, fit: Fit, outset = 0): Disk {
   const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
   const [width, gap, r] = fit.teeth ? [GEAR_U.width, GEAR_U.gap, gearRadius(fit.teeth) + GEAR_U.tooth]
     : [WHEEL_U.width, WHEEL_U.gap, fit.big ? WHEEL_U.bigRadius : WHEEL_U.radius]
-  const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * gap, far = near + side * width
+  const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * (gap + outset), far = near + side * width
   return { a, a0: Math.min(near, far), a1: Math.max(near, far), u: mid(shaft, i), v: mid(shaft, k), r }
 }
 /** Does the wheel or gear cut into this box? (A circle against a rectangle, across the shaft, where the two overlap along it.) */
@@ -349,7 +354,7 @@ export class Assembly {
     if (box.y < 0) return false
     if (type && isRod(type)) { if (!this.rodThrough(box)?.length) return false }
     else if (this.parts.some((p) => overlaps(p, box))) return false
-    if (this.wheels.some((w) => diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w), box))) return false
+    if (this.wheels.some((w) => diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w, this.outset(w.motorId, w.side, w.teeth)), box))) return false
     return box.y === 0 || (!!type && isRod(type)) || this.contactsOf(box).length > 0 // a rod is held by its bars
   }
 
@@ -424,6 +429,16 @@ export class Assembly {
     return null
   }
 
+  /**
+   * The pins code drives this motor by: on a Motor Driver, its channel's inputs (IN1, IN2), like Motor(forward=17, backward=18)
+   * on a real Pi. So which way it spins depends on how its two wires go into the driver: swap them and forward turns the other
+   * way (handy after a gear, which reverses it). Wired straight to the Pi, the pins its wires are on.
+   */
+  codePins(motor: Part): MotorPins | undefined {
+    const t = motor.pins && this.terminalFor(motor.pins.forward)
+    return t && this.terminalFor(motor.pins!.backward)?.channel === t.channel ? this.driverPins(t.driver.id)![t.channel] : motor.pins
+  }
+
   /** Does this motor wire go to a Motor Driver (safe), rather than straight onto a Servo Pi pin (burns the pin)? */
   onDriver(motor: Part, end: WireEnd): boolean { return !!motor.pins && this.terminalFor(motor.pins[end]) !== null }
 
@@ -484,11 +499,19 @@ export class Assembly {
     return LED_PINS.find((g) => !used.has(g)) ?? LED_PINS[0]
   }
 
-  /** A wheel or gear fits on a motor's, axle's or rod's shaft end if that end is free and it wouldn't cut into a part (see blockedBy). */
+  /**
+   * A wheel or gear fits on a motor's, axle's or rod's shaft end if that end has no wheel (or no gear) yet and it wouldn't
+   * cut into a part (see blockedBy). One of each may share an end (see STACK_U).
+   */
   canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): boolean {
     const motor = this.parts.find((p) => p.id === motorId)
-    return !!motor && isShaft(motor.type) && !this.wheels.some((w) => w.motorId === motorId && w.side === side)
+    return !!motor && isShaft(motor.type) && !this.wheels.some((w) => w.motorId === motorId && w.side === side && !w.teeth === !teeth)
       && !this.blockedBy(motorId, side, { teeth, big })
+  }
+
+  /** How much further out (grid steps) a wheel sits on this shaft end because a gear shares it; 0 for gears. */
+  outset(motorId: number, side: 1 | -1, teeth?: Teeth): number {
+    return !teeth && this.wheels.some((g) => g.teeth && g.motorId === motorId && g.side === side) ? STACK_U : 0
   }
 
   /**
@@ -499,8 +522,11 @@ export class Assembly {
   blockedBy(motorId: number, side: 1 | -1, fit: Fit): Part | null {
     const shaft = this.parts.find((p) => p.id === motorId)
     if (!shaft) return null
-    const disk = shaftDisk(shaft, side, fit)
-    return this.parts.find((p) => p !== shaft && diskHits(disk, p)) ?? null
+    const hits = (disk: Disk) => this.parts.find((p) => p !== shaft && diskHits(disk, p)) ?? null
+    const hit = hits(shaftDisk(shaft, side, fit, this.outset(motorId, side, fit.teeth)))
+    // A gear pushes a wheel already on this end outward: there must be room for it there too.
+    const wheel = fit.teeth && this.wheels.find((w) => !w.teeth && w.motorId === motorId && w.side === side)
+    return hit ?? (wheel ? hits(shaftDisk(shaft, side, wheel, STACK_U)) : null)
   }
 
   /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
@@ -530,6 +556,9 @@ export class Assembly {
     for (const p of this.parts) if (!held.has(p.id)) gone.add(p.id)
     this.parts = this.parts.filter((p) => !gone.has(p.id))
     for (const w of this.wheels) if (gone.has(w.motorId)) gone.add(w.id)
+    this.wheels = this.wheels.filter((w) => !gone.has(w.id))
+    // A wheel whose gear went moves back in, next to its shaft: if a part is in the way there, the wheel goes too.
+    for (const w of this.wheels.filter((w) => !w.teeth && this.blockedBy(w.motorId, w.side, w))) gone.add(w.id)
     this.wheels = this.wheels.filter((w) => !gone.has(w.id))
     this.mates = this.mates.filter((m) => !gone.has(m.a) && !gone.has(m.b))
     if (!this.parts.length) this.raised = 0 // an empty build starts again on the floor

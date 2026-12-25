@@ -1,5 +1,5 @@
 # Servo's Python library, loaded before the student's program (see worker.ts). It looks like the real Raspberry Pi's:
-#   from gpiozero import Motor, LED, Button, Buzzer, DistanceSensor
+#   from gpiozero import Motor, LED, Button, Buzzer, MotionSensor, DistanceSensor, AngularServo
 #   from servo import ColorSensor        # gpiozero has no color sensor: this one is Servo's
 #   from time import sleep
 # The classes set the Servo Pi's GPIO pins and read its sensors through _servo, the worker's JavaScript side.
@@ -215,11 +215,61 @@ class ColorSensor:
         return tuple(_servo.rgb())
 
 
+class AngularServo:
+    """A Servo Motor on a GPIO pin: AngularServo(8, min_angle=0, max_angle=180). Set .angle and it turns there and holds.
+
+    Like gpiozero, angles go from -90 to 90 unless you give min_angle and max_angle. Its pin sends a pulse every 20 ms,
+    1 ms long for min_angle up to 2 ms for max_angle.
+    """
+
+    def __init__(self, pin, initial_angle=0.0, min_angle=-90, max_angle=90, **_):
+        self._pin = _pin(pin, "AngularServo pin")
+        for name, v in (("min_angle", min_angle), ("max_angle", max_angle)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise ValueError(f"{name} must be a number, but it was {v!r}")
+        if min_angle == max_angle:
+            raise ValueError("min_angle and max_angle must be different")
+        self._min, self._max = min_angle, max_angle
+        self._angle = None
+        self.angle = initial_angle  # like gpiozero, it goes there at once (None: it waits)
+
+    @property
+    def angle(self):
+        return self._angle
+
+    @angle.setter
+    def angle(self, a):
+        if a is None:
+            self._angle = None
+            _servo.set_pin(self._pin, 0)
+            return
+        lo, hi = min(self._min, self._max), max(self._min, self._max)
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not lo <= a <= hi:
+            hint = ". For 0 to 180, make it with AngularServo(pin, min_angle=0, max_angle=180)" if hi == 90 else ""
+            raise ValueError(f"AngularServo angle must be from {lo} to {hi}, but it was {a!r}{hint}")
+        self._angle = a
+        _servo.set_pin(self._pin, (1 + (a - self._min) / (self._max - self._min)) / 20)  # 1-2 ms of every 20 ms
+
+    def min(self):
+        self.angle = self._min
+
+    def mid(self):
+        self.angle = (self._min + self._max) / 2
+
+    def max(self):
+        self.angle = self._max
+
+    def detach(self):
+        """Stops the pulses: the servo goes limp (like angle = None)."""
+        self.angle = None
+
+
 gpiozero = types.ModuleType("gpiozero")
 gpiozero.Motor, gpiozero.LED, gpiozero.Button, gpiozero.Buzzer, gpiozero.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo = types.ModuleType("servo")
 servo.Motor, servo.LED, servo.Button, servo.Buzzer, servo.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo.ColorSensor, servo.sleep = ColorSensor, sleep
 gpiozero.MotionSensor = servo.MotionSensor = MotionSensor
+gpiozero.AngularServo = servo.AngularServo = AngularServo
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

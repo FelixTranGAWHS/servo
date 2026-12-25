@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
-import { CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, wheelCenter, wheelRadius } from '../parts/catalog'
+import { CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
 import { gearRadius, isBattery, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
@@ -28,6 +28,12 @@ export class Simulation {
    * ratio: it turns at ratio × the motor's speed, with the motor's torque ÷ ratio (1 straight on the motor or a coupled axle).
    */
   private motors: { joint: RAPIER.RevoluteImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3 }[] = []
+  /**
+   * Every Servo Motor. angle and target are the horn's turn from where it was built (radians; built = 90°), and goal is
+   * where the program wants it (null: no signal, so it goes limp). joint and horn (the body on it) are null when nothing
+   * sits on the horn: then nothing holds it back, and the horn just follows the target. A jammed servo can't turn at all.
+   */
+  private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null }[] = []
   private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
@@ -120,7 +126,95 @@ export class Simulation {
       const rod = isRod(motor.type) ? this.links.find((l) => l.mesh === meshes.get(motor.id)) : undefined
       if (rod && !spun.has(motor.id)) { spun.add(motor.id); rod.body = body; rod.offset = rod.home.clone().sub(c) }
     }
+    // Each Servo Motor's horn: a hinge along the servo's up, at the middle of its top face, between the servo's body and the
+    // body of what's built on the horn (see Assembly.groups). Its motor is told to go to an angle, not to spin.
+    const jammed = new Set(assembly.jammedServos().map((p) => p.id))
+    for (const part of assembly.parts.filter((p) => p.type === 'servo')) {
+      const base = bodyOf.get(part.id)!
+      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(partQuaternion(part)).round()
+      const pivot = partCenter(part).addScaledVector(axis, (Math.abs(axis.dot(new THREE.Vector3(part.w, part.h, part.d))) * U) / 2)
+      const on = assembly.onServoHorn(part.id)[0]
+      const horn = on !== undefined && !jammed.has(part.id) ? bodyOf.get(on)! : null
+      let joint: RAPIER.RevoluteImpulseJoint | null = null
+      if (horn) {
+        joint = this.world.createImpulseJoint(RAPIER.JointData.revolute(pivot, pivot, axis), base, horn, true) as RAPIER.RevoluteImpulseJoint
+        joint.setContactsEnabled(false) // the horn's load rests on the servo's top: that mustn't drag
+        joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
+        joint.setLimits(-Math.PI / 2, Math.PI / 2) // 0° to 180°
+      }
+      const hornMesh = (meshes.get(part.id)?.children[0]?.userData.horn as THREE.Object3D | undefined) ?? null
+      this.servos.push({ part, joint, base, horn, axis, angle: 0, target: 0, goal: null, jammed: jammed.has(part.id), hornMesh })
+    }
     this.setMotorPowers(() => 0)
+    this.setServos(() => null)
+  }
+
+  /**
+   * Where each Servo Motor's program wants its horn, in degrees (0–180), or null for no signal (no program, or no power):
+   * then it goes limp and only its gears' friction holds it.
+   */
+  setServos(goalOf: (servo: Part) => number | null): void {
+    for (const s of this.servos) {
+      const deg = goalOf(s.part)
+      s.goal = deg === null ? null : ((Math.max(0, Math.min(180, deg)) - 90) * Math.PI) / 180
+    }
+  }
+
+  /** The servo's horn angle right now (degrees, 0–180: 90 is how it was built). */
+  servoAngle(id: number): number | null {
+    const s = this.servos.find((v) => v.part.id === id)
+    return s ? 90 + (s.angle * 180) / Math.PI : null
+  }
+
+  /**
+   * How hard the servo pushes, 0–1: how far the horn is from where its feedback loop wants it, as a share of the gap that
+   * takes all its torque. 1 is stalled (or a load too heavy to hold). It sets the servo's current (see power.ts).
+   */
+  servoEffort(id: number): number {
+    const s = this.servos.find((v) => v.part.id === id)
+    if (!s || s.goal === null) return 0
+    if (s.jammed) return s.goal === 0 ? 0 : 1
+    return Math.min(1, (Math.abs(s.target - s.angle) * PHYSICS.servoStiffness) / PHYSICS.servoTorque)
+  }
+
+  /** Servo Motors that can't turn because what's on their horn is also fixed to their own side of the build. */
+  jammedServos(): Part[] { return this.servos.filter((s) => s.jammed).map((s) => s.part) }
+
+  /** One physics step of each servo's feedback loop: the target walks toward the goal at the servo's speed, and the joint follows it. */
+  private stepServos(dt: number): void {
+    for (const s of this.servos) {
+      if (s.jammed) continue
+      if (s.goal !== null) {
+        const step = PHYSICS.servoSpeed * dt
+        const speed = Math.abs(s.goal - s.target) > step ? Math.sign(s.goal - s.target) * PHYSICS.servoSpeed : 0
+        s.target = Math.abs(s.goal - s.target) > step ? s.target + Math.sign(s.goal - s.target) * step : s.goal
+        if (s.joint) {
+          s.joint.setMotorMaxForce(PHYSICS.servoTorque)
+          s.joint.configureMotor(s.target, speed, PHYSICS.servoStiffness, PHYSICS.servoDamping)
+        }
+      } else if (s.joint) {
+        s.target = s.angle // limp: when a signal comes back, it starts from where the horn is
+        s.joint.setMotorMaxForce(PHYSICS.servoFriction)
+        s.joint.configureMotorVelocity(0, 1)
+      } else s.target = s.angle
+      if (!s.joint) s.angle = s.target // nothing on the horn: nothing holds it back
+    }
+  }
+
+  /** The horn's turn relative to the servo, from the two bodies' rotations, about the servo's axis (in the servo body's frame). */
+  private measureServos(): void {
+    const qa = new THREE.Quaternion(), qb = new THREE.Quaternion()
+    for (const s of this.servos) {
+      if (s.horn) {
+        const a = s.base.rotation(), b = s.horn.rotation()
+        qa.set(a.x, a.y, a.z, a.w); qb.set(b.x, b.y, b.z, b.w)
+        const rel = qa.invert().multiply(qb) // horn in the servo's frame
+        s.angle = 2 * Math.atan2(rel.x * s.axis.x + rel.y * s.axis.y + rel.z * s.axis.z, rel.w)
+        if (s.angle > Math.PI) s.angle -= 2 * Math.PI
+        if (s.angle < -Math.PI) s.angle += 2 * Math.PI
+      }
+      if (s.hornMesh) s.hornMesh.rotation.y = s.angle // the horn is drawn the part's own way up: its y is the servo's axis
+    }
   }
 
   /**
@@ -173,7 +267,9 @@ export class Simulation {
   step(dt: number): void {
     this.leftover += Math.min(dt, 0.1) // after a pause or a slow frame, don't try to catch up all at once
     while (this.leftover >= PHYSICS.timestep) {
+      this.stepServos(PHYSICS.timestep)
       this.world.step()
+      this.measureServos()
       this.leftover -= PHYSICS.timestep
     }
     const turn = new THREE.Quaternion()
@@ -191,6 +287,7 @@ export class Simulation {
       mesh.position.copy(home)
       mesh.quaternion.copy(homeTurn)
     }
+    for (const s of this.servos) if (s.hornMesh) s.hornMesh.rotation.y = 0
     this.world.free()
   }
 }

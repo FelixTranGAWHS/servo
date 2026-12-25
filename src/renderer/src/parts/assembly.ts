@@ -8,7 +8,7 @@ export type PartType =
   | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
-  | 'motor' | 'axle' | 'pi' | 'caster'
+  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
   | 'button' | 'buzzer' | 'motion'
@@ -23,8 +23,8 @@ export const isRod = (type: PartType) => type.startsWith('rod')
 export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' || isRod(type)
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
-/** Parts on one GPIO pin (and ground): LEDs, Push Buttons and Buzzers. */
-export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion'
+/** Parts on one GPIO pin (and ground): LEDs, Push Buttons, Buzzers, Motion Sensors and Servo Motors. */
+export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'servo'
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
@@ -74,7 +74,13 @@ export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6
   .map(([forward, backward]) => ({ forward, backward }))
 /** Pins handed to new LEDs and sensors in order: ones the motor pairs and the screen's I2C pins (2, 3) don't use. */
 export const LED_PINS = [4, 14, 15, 7, 8, 9, 10, 11]
-export interface Mate { kind: 'fixed' | 'concentric'; a: number; b: number }
+/**
+ * fixed: rigid snap. concentric: a wheel or gear on a shaft. revolute: a part on a Servo Motor's horn (the arm on its top):
+ * it turns with the horn, around the servo's shaft.
+ */
+export interface Mate { kind: 'fixed' | 'concentric' | 'revolute'; a: number; b: number }
+/** Mates that hold a part to the build (everything but a wheel's). */
+const holds = (m: Mate) => m.kind === 'fixed' || m.kind === 'revolute'
 /** Gear sizes, by number of teeth: small, medium and large. */
 export type Teeth = 8 | 24 | 40
 export const GEAR_TEETH: Teeth[] = [8, 24, 40]
@@ -135,6 +141,16 @@ export function ratioWords(ratio: number): string {
 
 /** A motor's (or axle's) shaft runs along its own x (its short side), so turning or tipping the motor turns the shaft too. */
 export const shaftAxis = (p: Placed): Axis => worldAxis(orientation(p.up, p.rot), 0)
+
+/**
+ * Does this box sit against the Servo Motor's horn, the face its top points to (up)? Its output shaft comes out of the
+ * middle of that face, so a part there turns with the horn.
+ */
+export function onHorn(servo: Placed, box: Box): boolean {
+  const up = servo.up ?? 'y+', i = AXES.indexOf(up[0] as Axis)
+  const face = up[1] === '+' ? lo(servo, i) + len(servo, i) === lo(box, i) : lo(box, i) + len(box, i) === lo(servo, i)
+  return face && across(i).every((k) => spansOn(servo, box, k))
+}
 
 const spans = (a0: number, aLen: number, b0: number, bLen: number) => a0 < b0 + bLen && b0 < a0 + aLen
 const spansOn = (a: Box, b: Box, i: number) => spans(lo(a, i), len(a, i), lo(b, i), len(b, i))
@@ -270,7 +286,7 @@ export class Assembly {
     if (pi && ends.length) return pi.id
     if (part.type === 'axle' || isRod(part.type)) { const motor = this.driverOf(part.id); if (motor) return motor.id } // a driven axle hangs off its motor
     // The part it was mounted onto: mates point from the newer part to the older, so this never loops.
-    return this.mates.find((m) => m.kind === 'fixed' && m.a === part.id)?.b ?? null
+    return this.mates.find((m) => holds(m) && m.a === part.id)?.b ?? null
   }
 
   /** The motor that turns this axle (straight, or through gears), or null if it spins freely. */
@@ -401,7 +417,10 @@ export class Assembly {
       if (slot !== undefined) part.slot = slot // a 5th driver is a spare: the header has pins for 4
     }
     const joined = new Set([...(isRod(type) ? this.rodThrough(box)! : []), ...this.contactsOf(box)]) // a rod also holds the bars it goes through
-    for (const s of joined) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
+    for (const s of joined) {
+      const turns = (s.type === 'servo' && onHorn(s, box)) || (type === 'servo' && onHorn(part, s)) // on a servo's horn, it turns with it
+      this.mates.push({ kind: turns ? 'revolute' : 'fixed', a: part.id, b: s.id })
+    }
     this.parts.push(part)
     return part
   }
@@ -551,7 +570,7 @@ export class Assembly {
    */
   remove(id: number): number[] {
     const gone = new Set([id])
-    const fixed = this.mates.filter((m) => m.kind === 'fixed' && m.a !== id && m.b !== id)
+    const fixed = this.mates.filter((m) => holds(m) && m.a !== id && m.b !== id)
     const held = new Set(this.parts.filter((p) => p.id !== id && (p.y === 0 || p.y === this.raised)).map((p) => p.id))
     for (let changed = true; changed; ) {
       changed = false
@@ -569,6 +588,20 @@ export class Assembly {
     return [...gone]
   }
 
+  /** The parts sitting on this Servo Motor's horn (they turn with it). */
+  onServoHorn(servoId: number): number[] {
+    return this.mates.filter((m) => m.kind === 'revolute' && (m.a === servoId || m.b === servoId)).map((m) => (m.a === servoId ? m.b : m.a))
+  }
+
+  /**
+   * Servo Motors that can't turn: what's on the horn is also joined (some other way) to the servo's own side of the build,
+   * like a plate on the horn that also rests on a brick beside the servo. A real one would stall and buzz.
+   */
+  jammedServos(): Part[] {
+    const groupOf = new Map(this.groups().flatMap((g, i) => g.map((p) => [p.id, i] as const)))
+    return this.parts.filter((p) => p.type === 'servo' && this.onServoHorn(p.id).some((id) => groupOf.get(id) === groupOf.get(p.id)))
+  }
+
   /** Motors not mounted on any structure (plate, brick or bar). On Play they roll their own body around their wheels. */
   looseMotors(): Part[] {
     return this.groups()
@@ -577,11 +610,18 @@ export class Assembly {
       .filter((p) => p.type === 'motor' && this.wheels.some((w) => w.motorId === p.id))
   }
 
-  /** Parts joined by fixed mates, directly or through other parts. Each group moves as one rigid body. */
+  /**
+   * Parts joined by fixed mates, directly or through other parts. Each group moves as one rigid body. What sits on a Servo
+   * Motor's horn is a group of its own (everything on one horn together), which the servo turns.
+   */
   groups(): Part[][] {
     const root = new Map(this.parts.map((p) => [p.id, p.id]))
     const find = (id: number): number => (root.get(id) === id ? id : find(root.get(id)!))
     for (const m of this.mates) if (m.kind === 'fixed') root.set(find(m.a), find(m.b))
+    for (const servo of this.parts.filter((p) => p.type === 'servo')) {
+      const [first, ...rest] = this.onServoHorn(servo.id)
+      for (const id of rest) root.set(find(id), find(first))
+    }
     const out = new Map<number, Part[]>()
     for (const p of this.parts) out.set(find(p.id), [...(out.get(find(p.id)) ?? []), p])
     return [...out.values()]

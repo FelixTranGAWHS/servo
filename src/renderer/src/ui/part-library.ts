@@ -18,6 +18,7 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
   ] },
   { title: 'Motion', items: [
     { tool: 'motor', name: 'Motor', desc: 'spins a wheel' },
+    { tool: 'servo', name: 'Servo Motor', desc: 'turns to an angle and holds it: doors, gates, flippers' },
     { tool: 'wheel', name: 'Wheel', desc: 'snaps on a shaft', sizes: ['wheel', 'wheelBig'] },
     { tool: 'gear24', name: 'Gear', desc: 'turns another shaft: slower and stronger, or faster', sizes: ['gear8', 'gear24', 'gear40'] },
     { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },

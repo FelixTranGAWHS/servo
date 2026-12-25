@@ -16,6 +16,15 @@ export const PHYSICS = {
   motorNoLoadSpeed: 21, // rad/s, speed with nothing attached (about 200 rpm)
   motorGearFriction: 0.02, // N·m it takes to turn an unpowered motor's shaft by hand (the gearbox resists)
   axleFriction: 0.004, // N·m it takes to turn a free axle in its bearings: enough to stop a robot rolling on after a bump
+  // Servo Motor: a standard-size hobby servo with metal gears at about 6 V. Its horn turns 0–180° (1–2 ms pulses).
+  servoTorque: 1.0, // N·m it can push with (about 10 kg·cm): more load than this and it stalls short of the angle
+  servoSpeed: 6, // rad/s with no load (about 0.17 s per 60°): the target angle moves no faster than this, so it never jumps
+  // Its feedback loop, as a spring: torque = stiffness × (target − angle) − damping × spin, never more than servoTorque.
+  // Stiff enough to reach full torque 6° off target (so it holds firm); damped so it settles without bouncing. Too stiff
+  // jitters: a tiny error kicks it past the target and back every physics step.
+  servoStiffness: 10, // N·m per radian
+  servoDamping: 0.5, // N·m per rad/s: enough that a long arm (a 2×8 plate) settles without swinging past its angle
+  servoFriction: 0.05, // N·m it takes to turn the horn by hand with no signal (its gears resist)
 }
 
 /**
@@ -40,6 +49,8 @@ export const ELECTRIC = {
   gpioMaxAmps: 0.016, // A a GPIO pin can safely give: plenty for an LED, about 1/100 of what a motor needs
   buzzerAmps: 0.025, // A an active buzzer draws while beeping (small 5 V ones: 20–30 mA)
   ledAmps: 0.01, // A one LED draws fully on, through its built-in resistor (10 mm LEDs run at 10–20 mA)
+  servoIdleAmps: 0.01, // A a Servo Motor draws holding still with no load (its circuit board)
+  servoStallAmps: 1.2, // A pushing as hard as it can (stalled, or holding a heavy load): standard servos draw 1–2.5 A
 }
 
 /**

@@ -8,7 +8,7 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[]): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[]): void {
   /** A dropdown of the build's parts of one kind ("Push Button #4 (pin 5)"), or a hint to add one. */
   const onePinOptions = (list: () => Part[], none: string) => (): [string, string][] => {
     const parts = list()
@@ -17,6 +17,7 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   const buttonOptions = onePinOptions(buttons, '(add a Push Button first)')
   const buzzerOptions = onePinOptions(buzzers, '(add a Buzzer first)')
   const motionOptions = onePinOptions(motions, '(add a Motion Sensor first)')
+  const servoOptions = onePinOptions(servos, '(add a Servo Motor first)')
   const sensorOptions = (): [string, string][] => {
     const list = sensors()
     return list.length ? list.map((s): [string, string] => [`${CATALOG.distance.name} #${s.id}`, String(s.id)]) : [['(add a Distance Sensor first)', 'none']]
@@ -65,6 +66,17 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setNextStatement(true)
         this.setColour(45)
         this.setTooltip('Stop a motor.')
+      },
+    },
+    servo_servo_angle: {
+      init(this: Blockly.Block) {
+        this.appendValueInput('ANGLE').setCheck('Number').appendField('turn').appendField(new Blockly.FieldDropdown(servoOptions), 'SERVO').appendField('to')
+        this.appendDummyInput().appendField('°')
+        this.setInputsInline(true)
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(45)
+        this.setTooltip('Turn the Servo Motor\'s horn to an angle from 0° to 180°, and hold it there. 90° is the middle (how you built it).')
       },
     },
     servo_led: {
@@ -217,6 +229,15 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       if (!js) defs(gen)[`import_gpiozero_${kind}`] = `from gpiozero import ${kind}`
       return name
     }
+    gen.forBlock.servo_servo_angle = (block: Blockly.Block) => {
+      const servo = servos().find((p) => String(p.id) === block.getFieldValue('SERVO'))
+      if (servo?.gpio === undefined) return js ? '// (Servo Motor not found: pick one in the block)\n' : '# (Servo Motor not found: pick one in the block)\n'
+      const name = `servo_motor_${servo.id}`
+      defs(gen)[name] = js ? `const ${name} = new AngularServo(${servo.gpio}, { min_angle: 0, max_angle: 180 })` : `${name} = AngularServo(${servo.gpio}, min_angle=0, max_angle=180)`
+      if (!js) defs(gen)['import_gpiozero_AngularServo'] = 'from gpiozero import AngularServo'
+      const angle = gen.valueToCode(block, 'ANGLE', js ? JsOrder.ASSIGNMENT : PyOrder.NONE) || '90'
+      return `${name}.angle = ${angle}${js ? ';' : ''}\n`
+    }
     const pick = (list: () => Part[], block: Blockly.Block, field: string) => list().find((p) => String(p.id) === block.getFieldValue(field))
     gen.forBlock.servo_button = (block: Blockly.Block): [string, number] => {
       const name = onePinVar(pick(buttons, block, 'BUTTON'), 'Button')
@@ -306,6 +327,7 @@ export const TOOLBOX = {
     { kind: 'category', name: 'Motors', colour: '45', contents: [
       { kind: 'block', type: 'servo_motor_run' },
       { kind: 'block', type: 'servo_motor_stop' },
+      { kind: 'block', type: 'servo_servo_angle', inputs: { ANGLE: { shadow: { type: 'math_number', fields: { NUM: 90 } } } } },
     ] },
     { kind: 'category', name: 'Lights', colour: '65', contents: [
       { kind: 'block', type: 'servo_led' },

@@ -299,7 +299,7 @@ view.renderer.setAnimationLoop(() => {
   if (sim && power) {
     power.unlimited = meter.unlimited() // can be switched while playing
     const motors = assembly.parts.filter((p) => p.type === 'motor')
-    reading = power.step(Math.min(dt, 0.1), motors.map((motor) => ({ motor, power: runner.motorPower(motor), speed: sim!.motorSpeed(motor.id) })), (g) => runner.pin(g))
+    reading = power.step(Math.min(dt, 0.1), motors.map((motor) => ({ motor, power: runner.motorPower(motor), speed: sim!.motorSpeed(motor.id) })), (g) => runner.pin(g), (s) => sim!.servoEffort(s.id))
     for (const b of reading.burnt) burnouts.burn(b.motor, b.end, b.gpio)
     if (reading.state === 'empty' && runner.running) {
       runner.stop()
@@ -308,7 +308,10 @@ view.renderer.setAnimationLoop(() => {
     }
   }
   sim?.setMotorPowers((m) => driveOf(m)?.power ?? 0, (m) => driveOf(m)?.volts ?? 0)
+  const live = reading?.state === 'ok' || reading?.state === 'unlimited' // the Servo Pi has power
+  sim?.setServos((s) => (live && s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
   sim?.step(dt)
+  labels.servoAngles(sim ? (id) => sim!.servoAngle(id) : null, (s) => (s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
   mission.update(sim ? { fastest: sim.fastest(), usedMah: reading?.usedMah ?? 0, unlimited: meter.unlimited() } : null, dt)
   burnouts.update(dt)
   sinceSensed += dt
@@ -321,7 +324,7 @@ view.renderer.setAnimationLoop(() => {
     readout.update(distances, colors)
     runner.feed()
   }
-  const powered = reading?.state === 'ok' || reading?.state === 'unlimited'
+  const powered = live
   cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (powered ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
   const on = (test: (p: Part) => boolean) => powered && assembly.parts.some((p) => test(p) && p.gpio !== undefined && runner.pin(p.gpio) > 0)
   const buzzing = on((p) => p.type === 'buzzer')

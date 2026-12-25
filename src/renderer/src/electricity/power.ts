@@ -11,7 +11,7 @@ import { isBattery, isLed, onOnePin, type Assembly, type Part, type WireEnd } fr
 /** What the program asks of one motor this step. speed: how fast its wheels turn (rad/s), or null if it turns none. */
 export interface MotorDemand { motor: Part; power: number; speed: number | null }
 /** One thing drawing current, for the power meter's list. */
-export interface Load { id: number; kind: 'pi' | 'driver' | 'motor' | 'led' | 'buzzer'; amps: number }
+export interface Load { id: number; kind: 'pi' | 'driver' | 'motor' | 'led' | 'buzzer' | 'servo'; amps: number }
 export type PowerState = 'unlimited' | 'ok' | 'no-battery' | 'off' | 'empty'
 export interface PowerReading {
   state: PowerState
@@ -57,6 +57,9 @@ export function motorAmps(power: number, volts: number, speed: number | null): n
   return p ** (1 + ELECTRIC.fullPowerPenalty) * Math.max(0, (applied - KE * w) / OHMS)
 }
 
+/** A Servo Motor's current: a little to hold still, up to its stall current as it pushes harder (effort 0–1, see Simulation.servoEffort). */
+export const servoAmps = (effort: number) => ELECTRIC.servoIdleAmps + Math.max(0, Math.min(1, effort)) * (ELECTRIC.servoStallAmps - ELECTRIC.servoIdleAmps)
+
 /** Draw of the Servo Pi (through its regulator) at this battery voltage. */
 const piAmps = (volts: number) => ELECTRIC.piWatts / (ELECTRIC.regulatorEfficiency * Math.max(volts, 1))
 
@@ -77,7 +80,7 @@ export class PowerSystem {
   }
 
   /** Advances dt seconds with these demands from the program, and says what the robot gets. */
-  step(dt: number, demands: MotorDemand[], pin: (gpio: number) => number = () => 0): PowerReading {
+  step(dt: number, demands: MotorDemand[], pin: (gpio: number) => number = () => 0, servoEffort: (servo: Part) => number = () => 0): PowerReading {
     const battery = this.assembly.battery()
     const type = battery?.type as BatteryType | undefined
     const state: PowerState = this.unlimited ? 'unlimited' : !battery ? 'no-battery' : battery.off ? 'off' : this.charge <= 0 ? 'empty' : 'ok'
@@ -102,11 +105,13 @@ export class PowerSystem {
 
     const drivers = this.assembly.parts.filter((p) => p.type === 'driver' && this.assembly.driverPins(p.id))
     // LEDs and Buzzers on their pins (a Push Button only reads its pin: it draws nothing).
-    const leds = this.assembly.parts.filter((p) => onOnePin(p.type) && p.type !== 'button' && p.gpio !== undefined && pin(p.gpio) > 0)
+    const leds = this.assembly.parts.filter((p) => onOnePin(p.type) && p.type !== 'button' && p.type !== 'servo' && p.gpio !== undefined && pin(p.gpio) > 0)
+    // A Servo Motor takes its power from the battery (its signal pin only tells it where to go), so it needs no Motor Driver.
+    const servos = this.assembly.parts.filter((p) => p.type === 'servo' && this.assembly.hasPi())
     const ledAmps = (p: Part) => pin(p.gpio!) * (p.type === 'buzzer' ? ELECTRIC.buzzerAmps : ELECTRIC.ledAmps) // shortcut: counted straight at the battery, not through the Pi's regulator; it's tiny
     const motorVolts = (v: number) => (this.unlimited ? RATED : Math.max(0, v - ELECTRIC.driverDropVolts))
     const total = (v: number) => piAmps(v) + drivers.length * ELECTRIC.driverAmps + leds.reduce((sum, p) => sum + ledAmps(p), 0)
-      + running.reduce((sum, d) => sum + motorAmps(d.power, motorVolts(v), d.speed), 0)
+      + running.reduce((sum, d) => sum + motorAmps(d.power, motorVolts(v), d.speed), 0) + servos.reduce((sum, p) => sum + servoAmps(servoEffort(p)), 0)
     // The battery's voltage sags by current × internal resistance, but the current depends on the voltage: settle it in a few rounds.
     let volts = open
     if (!this.unlimited) {
@@ -123,6 +128,7 @@ export class PowerSystem {
       ...drivers.map((p) => ({ id: p.id, kind: 'driver' as const, amps: ELECTRIC.driverAmps })),
       ...leds.map((p) => ({ id: p.id, kind: isLed(p.type) ? 'led' as const : 'buzzer' as const, amps: ledAmps(p) })),
       ...running.map((d) => ({ id: d.motor.id, kind: 'motor' as const, amps: motorAmps(d.power, motorVolts(volts), d.speed) })),
+      ...servos.map((p) => ({ id: p.id, kind: 'servo' as const, amps: servoAmps(servoEffort(p)) })),
     ]
     for (const d of running) reading.drive.set(d.motor.id, { power: Math.max(-1, Math.min(1, d.power)), volts: motorVolts(volts) })
 
@@ -160,7 +166,8 @@ export function powerBudget(assembly: Assembly): Budget {
   const motors = assembly.parts.filter((p) => p.type === 'motor' && assembly.isPlugged(p))
   const onDriver = motors.filter((m) => assembly.onDriver(m, 'forward') && assembly.onDriver(m, 'backward'))
   const drivers = assembly.parts.filter((p) => p.type === 'driver' && assembly.driverPins(p.id)).length
-  const base = (assembly.hasPi() ? piAmps(volts) : 0) + drivers * ELECTRIC.driverAmps
+  const servos = assembly.hasPi() ? assembly.parts.filter((p) => p.type === 'servo').length : 0
+  const base = (assembly.hasPi() ? piAmps(volts) : 0) + drivers * ELECTRIC.driverAmps + servos * ELECTRIC.servoIdleAmps
   const mv = Math.max(0, volts - ELECTRIC.driverDropVolts)
   const free = (mv / RATED) * PHYSICS.motorNoLoadSpeed
   // Driving on a flat floor, where a light robot's wheels turn at about 3/4 of their free speed at that power.

@@ -481,3 +481,32 @@ test('a build has one Servo Pi: a second one, placed or pasted, is refused', () 
   assert.equal(a.paste(clip, 10 * STUD_U, 0, 0), null)
   assert.equal(a.parts.length, 1)
 })
+
+test('a part on a Servo Motor\'s horn gets a revolute mate and moves as its own body; one that also touches the rest jams it', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  const servo = a.place('servo', S({ x: 2, y: 1, z: 2, w: 1, h: 2, d: 1 }))!
+  const arm = a.place('plate2x8', S({ x: 2, y: 3, z: 0, w: 2, h: 1, d: 8 }))!
+  assert.deepEqual(a.mates.find((m) => m.a === arm.id), { kind: 'revolute', a: arm.id, b: servo.id })
+  assert.deepEqual(a.onServoHorn(servo.id), [arm.id])
+  const groupOf = (id: number) => a.groups().findIndex((g) => g.some((p) => p.id === id))
+  assert.notEqual(groupOf(arm.id), groupOf(servo.id)) // it turns: not welded to the servo
+  assert.deepEqual(a.jammedServos(), [])
+  assert.equal(a.parentOf(arm.id), servo.id) // in the build tree, under its servo
+  assert.equal(a.remove(servo.id).includes(arm.id), true) // nothing else holds it up
+  // A brick beside the servo reaching up to the arm joins the arm to the base: the servo can't turn.
+  const b = new Assembly()
+  b.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  const s2 = b.place('servo', S({ x: 2, y: 1, z: 2, w: 1, h: 2, d: 1 }))!
+  b.place('brick1x2', S({ x: 3, y: 1, z: 2, w: 1, h: 2, d: 2 }))
+  b.place('plate2x8', S({ x: 2, y: 3, z: 0, w: 2, h: 1, d: 8 }))
+  assert.deepEqual(b.jammedServos().map((p) => p.id), [s2.id])
+})
+
+test('a part touching a Servo Motor\'s side (not its horn) is fixed to it', () => {
+  const a = new Assembly()
+  const servo = a.place('servo', S({ x: 0, y: 0, z: 0, w: 1, h: 2, d: 1 }))!
+  const brick = a.place('brick1x2', S({ x: 1, y: 0, z: 0, w: 1, h: 2, d: 2 }))!
+  assert.equal(a.mates.find((m) => m.a === brick.id)?.kind, 'fixed')
+  assert.deepEqual(a.onServoHorn(servo.id), [])
+})

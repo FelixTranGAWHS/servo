@@ -5,6 +5,7 @@ import { TOOLBOX, defineServoBlocks, motorIdsOf } from '../coding/blocks'
 import type { ProgramRunner } from '../coding/runner'
 import { isLed, type Assembly } from '../parts/assembly'
 import type { SaveFile } from '../parts/save-file'
+import { setupCodeReference } from './code-reference'
 
 type Language = 'blocks' | 'python' | 'javascript'
 
@@ -53,7 +54,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   defineServoBlocks(() => assembly.parts.filter((p) => p.type === 'motor').map((m) => ({ ...m, pins: assembly.codePins(m) })), () => assembly.parts.filter((p) => isLed(p.type)),
     () => assembly.parts.filter((p) => p.type === 'distance'), () => assembly.parts.filter((p) => p.type === 'color'),
     () => assembly.parts.filter((p) => p.type === 'button'), () => assembly.parts.filter((p) => p.type === 'buzzer'),
-    () => assembly.parts.filter((p) => p.type === 'motion'))
+    () => assembly.parts.filter((p) => p.type === 'motion'), () => assembly.parts.filter((p) => p.type === 'servo'))
   const workspace = Blockly.inject('blockly-area', {
     toolbox: TOOLBOX,
     renderer: 'zelos', // rounded, Scratch-like blocks
@@ -82,6 +83,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
   })
   addEventListener('pointerout', (e) => { if ((e.target as Element).closest?.('.blocklyDropDownDiv .blocklyMenuItem')) light(selectedValue()) })
 
+  const reference = setupCodeReference(assembly, () => language, () => (language === 'python' ? pyEditor : language === 'javascript' ? jsEditor : null))
   const blocksAsPython = () => pythonGenerator.workspaceToCode(workspace)
   workspace.addChangeListener(() => { if (language === 'blocks') pythonView.textContent = blocksAsPython() })
 
@@ -104,6 +106,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     jsEditor.hidden = next !== 'javascript'
     pyEditor.hidden = next !== 'python'
     if (next === 'blocks') Blockly.svgResize(workspace)
+    reference.refresh()
   }))
   // Tab key inserts spaces in the editors instead of jumping to the next button (Python indents by 4, as is usual).
   for (const [editor, indent] of [[jsEditor, '  '], [pyEditor, '    ']] as const) {
@@ -134,6 +137,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     codeLog(language === 'python' ? 'Starting Python…' : 'Running…', 'info')
     for (const m of assembly.parts) {
       if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`TT Motor #${m.id} doesn't turn any wheel, so it can't move the robot. Put a Wheel on the end of its white shaft, or line an Axle up end-to-end with the shaft (a wheel on that axle then turns too).`, 'error')
+      if (m.type === 'servo' && assembly.jammedServos().includes(m)) codeLog(`Servo Motor #${m.id} can't turn: what's on its horn is also joined to the parts around the servo. Leave a gap around the horn, so only the horn holds it.`, 'error')
       if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`TT Motor #${m.id} has an unplugged wire, so it won't move. Click the loose plug to pick it up, then click where it goes.`, 'error')
     }
     runner.run(code, {

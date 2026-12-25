@@ -137,3 +137,11 @@ test('a sounding Buzzer draws its current; a Push Button never draws any; each g
   assert.deepEqual(on.loads.find((l) => l.kind === 'buzzer'), { id: buzzer.id, kind: 'buzzer', amps: ELECTRIC.buzzerAmps })
   assert.equal(on.loads.some((l) => l.id === button.id), false)
 })
+
+test('a Servo Motor draws a little holding still and up to its stall current pushing hard; it is not counted as an LED', () => {
+  const { a } = build({ driver: false })
+  const servo = a.place('servo', S({ x: 4, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  const step = (effort: number) => new PowerSystem(a, true).step(0.1, [], () => 0.075, () => effort).loads.filter((l) => l.id === servo.id)
+  assert.deepEqual(step(0), [{ id: servo.id, kind: 'servo', amps: ELECTRIC.servoIdleAmps }])
+  assert.deepEqual(step(1), [{ id: servo.id, kind: 'servo', amps: ELECTRIC.servoStallAmps }])
+})

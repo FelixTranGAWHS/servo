@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, onHorn, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -100,6 +100,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         .map((m) => {
           const other = m.a === id ? m.b : m.a, part = assembly.parts.find((p) => p.id === other)
           const pins = m.kind === 'fixed' && part ? pinsBetween(item, part).length : 0
+          if (m.kind === 'revolute') return part?.type === 'servo' && onHorn(part, item) ? `Turns on the horn of ${title(assembly, other)}` : `Turns ${title(assembly, other)} (on its horn)`
           return `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, other)}${pins ? ` · ${pins} pin${pins > 1 ? 's' : ''}` : ''}`
         })
       rows.push(['Mates', mates.join('\n') || 'None (resting on the floor)'])
@@ -117,8 +118,15 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       if (onOnePin(item.type) && item.gpio !== undefined) {
         rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
-        rows.push(['In code', `${item.type === 'button' ? 'Button' : item.type === 'buzzer' ? 'Buzzer' : item.type === 'motion' ? 'MotionSensor' : 'LED'}(${item.gpio})`])
-        rows.push(['About', item.type === 'button'
+        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : `${item.type === 'button' ? 'Button' : item.type === 'buzzer' ? 'Buzzer' : item.type === 'motion' ? 'MotionSensor' : 'LED'}(${item.gpio})`])
+        if (item.type === 'servo') {
+          const on = assembly.onServoHorn(item.id)
+          rows.push(['On its horn', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet: build on its white horn (top) and that part turns with it'])
+          if (assembly.jammedServos().includes(item)) rows.push(['Careful', "It can't turn: what's on its horn is also joined to the parts around the servo. Leave a gap around the horn."])
+        }
+        rows.push(['About', item.type === 'servo'
+          ? 'Turns its white horn to the angle your code asks for (0° to 180°) and holds it there, pushing back if something moves it. Built as it is now, it sits at 90°. Too heavy a load and it stalls short of the angle (its tag shows both). Its signal wire tells it where to go; its power comes from the battery, so it needs no Motor Driver.'
+          : item.type === 'button'
           ? 'While Play is on, click it (or hold B) to press it. Pressed, it joins its pin to ground, and the Servo Pi reads that: button.is_pressed is True.'
           : item.type === 'buzzer'
             ? "Beeps while its pin is on. It's an active buzzer: it makes its own tone, so on() and off() are all it needs. It draws a little current, like an LED."

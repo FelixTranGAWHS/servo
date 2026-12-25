@@ -65,6 +65,15 @@ export class ProgramRunner {
   pin(gpio: number): number { return this.pins.get(gpio) ?? 0 }
 
   /**
+   * Where a Servo Motor on this pin is told to turn (0–180°), from the pulses the program sends: every 20 ms, 1 ms for 0°
+   * up to 2 ms for 180° (outside that, it goes as far as it can). Null with no pulses: the servo goes limp.
+   */
+  servoAngle(gpio: number): number | null {
+    const pulseMs = this.pin(gpio) * 20
+    return pulseMs > 0 ? Math.max(0, Math.min(180, (pulseMs - 1) * 180)) : null
+  }
+
+  /**
    * Power for a motor, -1 to 1, from its two pins: what the program asks for. Whether the motor really gets it
    * (battery, Motor Driver, burnt pins) is up to electricity/power.ts.
    */

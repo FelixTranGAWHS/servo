@@ -1,0 +1,103 @@
+// The command reference in the code panel (📖 Commands): every command a program can use, with a short example in Python
+// and in JavaScript. Plain data, so adding a part's commands is one more entry here. The examples use the same names and
+// pin numbers as the Python a real Raspberry Pi runs (gpiozero), so they work there too.
+import type { Assembly, Part } from '../parts/assembly'
+import { CATALOG } from '../parts/catalog'
+
+export interface Command {
+  title: string
+  /** What it does, in a sentence or two. */
+  about: string
+  /** The example, and the import line it needs at the top (Insert adds it if the program doesn't have it yet). */
+  py: string; pyImport?: string
+  js: string
+}
+export interface Section { title: string; commands: Command[] }
+
+const GPIO = (name: string) => `from gpiozero import ${name}`
+const COLOR_IMPORT = "from servo import ColorSensor  # gpiozero has no color sensor: this one is Servo's"
+
+export const REFERENCE: Section[] = [
+  { title: 'Basics', commands: [
+    { title: 'Wait', about: 'Pauses the program for some seconds. Motors keep doing what they were told while it waits.',
+      py: 'sleep(1.5)', pyImport: 'from time import sleep', js: 'await sleep(1.5)' },
+    { title: 'Print', about: 'Shows a message or a value below the code. Handy to see what a sensor reads.',
+      py: "print('distance:', sensor.distance)", js: "print('distance:', sensor.distance)" },
+    { title: 'Variable', about: 'A name for a value, to use (and change) later.',
+      py: 'speed = 0.5\nspeed = speed + 0.1', js: 'let speed = 0.5\nspeed = speed + 0.1' },
+    { title: 'If … else', about: 'Does something only when a test is true; else does something different.',
+      py: "if sensor.distance < 0.2:\n    print('too close!')\nelse:\n    print('all clear')",
+      js: "if (sensor.distance < 0.2) {\n  print('too close!')\n} else {\n  print('all clear')\n}" },
+    { title: 'Repeat a number of times', about: 'Runs the lines inside again and again, this many times.',
+      py: 'for i in range(3):\n    led.toggle()\n    sleep(0.5)', pyImport: 'from time import sleep',
+      js: 'for (let i = 0; i < 3; i++) {\n  led.toggle()\n  await sleep(0.5)\n}' },
+    { title: 'Repeat forever', about: 'Runs the lines inside until you press Stop. Put a wait inside, so it doesn\'t race.',
+      py: 'while True:\n    print(sensor.distance)\n    sleep(0.2)', pyImport: 'from time import sleep',
+      js: 'while (true) {\n  print(sensor.distance)\n  await sleep(0.2)\n}' },
+    { title: 'Repeat while', about: 'Runs the lines inside as long as a test stays true.',
+      py: 'while sensor.distance > 0.3:\n    sleep(0.05)', pyImport: 'from time import sleep',
+      js: 'while (sensor.distance > 0.3) {\n  await sleep(0.05)\n}' },
+    { title: 'And, or, not', about: 'Joins tests: and (both true), or (either true), not (the opposite).',
+      py: 'if button.is_pressed and not motion.motion_detected:\n    print(\'pressed, nobody there\')',
+      js: "if (button.is_pressed && !motion.motion_detected) {\n  print('pressed, nobody there')\n}" },
+    { title: 'Your own command (function)', about: 'Gives a name to some lines, so you can run them with one word.',
+      py: 'def blink():\n    led.on()\n    sleep(0.2)\n    led.off()\n\nblink()', pyImport: 'from time import sleep',
+      js: 'async function blink() {\n  led.on()\n  await sleep(0.2)\n  led.off()\n}\n\nawait blink()' },
+  ] },
+  { title: 'Motors', commands: [
+    { title: 'Motor', about: 'A TT Motor on a Motor Driver. Speed goes from 0 (stopped) to 1 (full). Its pins are in its Properties.',
+      py: 'motor = Motor(forward=17, backward=18)\nmotor.forward(0.5)\nmotor.backward(1)\nmotor.stop()', pyImport: GPIO('Motor'),
+      js: 'const motor = new Motor({ forward: 17, backward: 18 })\nmotor.forward(0.5)\nmotor.backward(1)\nmotor.stop()' },
+    { title: 'Servo Motor', about: 'Turns its horn to an angle and holds it. min_angle=0, max_angle=180 makes the angles 0° to 180° (90° is the middle). min(), mid() and max() go to the ends and the middle; detach() lets it go limp.',
+      py: 'servo = AngularServo(8, min_angle=0, max_angle=180)\nservo.angle = 45\nservo.mid()', pyImport: GPIO('AngularServo'),
+      js: 'const servo = new AngularServo(8, { min_angle: 0, max_angle: 180 })\nservo.angle = 45\nservo.mid()' },
+  ] },
+  { title: 'Lights and sound', commands: [
+    { title: 'LED', about: 'Lights up, turns off, or flips. led.is_lit says whether it\'s on.',
+      py: 'led = LED(4)\nled.on()\nled.off()\nled.toggle()', pyImport: GPIO('LED'),
+      js: 'const led = new LED(4)\nled.on()\nled.off()\nled.toggle()' },
+    { title: 'Buzzer', about: 'Sounds while on. beep(on_time, off_time, n) beeps by itself, n times (or until on() or off()).',
+      py: 'buzzer = Buzzer(14)\nbuzzer.on()\nbuzzer.off()\nbuzzer.beep(0.2, 0.2, 3)', pyImport: GPIO('Buzzer'),
+      js: 'const buzzer = new Buzzer(14)\nbuzzer.on()\nbuzzer.off()\nbuzzer.beep(0.2, 0.2, 3)' },
+  ] },
+  { title: 'Sensors', commands: [
+    { title: 'Push Button', about: 'is_pressed is True while it\'s held down (click it, or hold B, during Play). wait_for_press() waits until it is.',
+      py: "button = Button(15)\nbutton.wait_for_press()\nif button.is_pressed:\n    print('pressed')", pyImport: GPIO('Button'),
+      js: "const button = new Button(15)\nawait button.wait_for_press()\nif (button.is_pressed) print('pressed')" },
+    { title: 'Motion Sensor', about: 'motion_detected is True while it sees a person or animal move (and for 1.5 s after). wait_for_motion() waits until it does.',
+      py: "motion = MotionSensor(7)\nmotion.wait_for_motion()\nprint('someone is there')", pyImport: GPIO('MotionSensor'),
+      js: "const motion = new MotionSensor(7)\nawait motion.wait_for_motion()\nprint('someone is there')" },
+    { title: 'Distance Sensor', about: 'distance is how far away the thing in front is, in meters (0.25 is 25 cm). It reads 1 when nothing is within 1 m.',
+      py: 'sensor = DistanceSensor(echo=9, trigger=8)\nprint(sensor.distance)', pyImport: GPIO('DistanceSensor'),
+      js: 'const sensor = new DistanceSensor({ echo: 9, trigger: 8 })\nprint(sensor.distance)' },
+    { title: 'Color Sensor', about: "color is the name of the color below it: 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'white', 'gray' or 'black'. rgb is its red, green and blue, 0–255 each.",
+      py: "color = ColorSensor()\nif color.color == 'red':\n    print('stop!')", pyImport: COLOR_IMPORT,
+      js: "const color = new ColorSensor()\nif (color.color === 'red') print('stop!')" },
+  ] },
+]
+
+/** One line per part in the build that code can use, with its real pins: what to write to use that part. */
+export function buildLines(assembly: Assembly, python: boolean): { part: string; code: string; pyImport?: string }[] {
+  const name = (p: Part) => `${CATALOG[p.type].name} #${p.id}`
+  const out: { part: string; code: string; pyImport?: string }[] = []
+  for (const p of assembly.parts) {
+    const v = (base: string) => `${base}_${p.id}`
+    const make = (cls: string, args: string, jsArgs = args) =>
+      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: GPIO(cls) })
+    if (p.type === 'motor') {
+      const pins = assembly.codePins(p)
+      if (pins) make('Motor', `forward=${pins.forward}, backward=${pins.backward}`, `{ forward: ${pins.forward}, backward: ${pins.backward} }`)
+    } else if (p.gpio !== undefined) {
+      if (p.type === 'servo') make('AngularServo', `${p.gpio}, min_angle=0, max_angle=180`, `${p.gpio}, { min_angle: 0, max_angle: 180 }`)
+      else make(p.type === 'button' ? 'Button' : p.type === 'buzzer' ? 'Buzzer' : p.type === 'motion' ? 'MotionSensor' : 'LED', String(p.gpio))
+    } else if (p.type === 'distance' && p.echo !== undefined) {
+      make('DistanceSensor', `echo=${p.echo}, trigger=${p.trigger}`, `{ echo: ${p.echo}, trigger: ${p.trigger} }`)
+    } else if (p.type === 'color') {
+      out.push({ part: name(p), code: python ? 'color_sensor = ColorSensor()' : 'const color_sensor = new ColorSensor()', pyImport: COLOR_IMPORT })
+    }
+  }
+  return out
+}
+
+/** The variable names blocks use for each part, so code from blocks and from here match. */
+const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)

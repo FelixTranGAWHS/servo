@@ -1,7 +1,7 @@
 // Runs the student's program off the main thread, so a slow or endless loop can never freeze Servo,
 // and Stop can always kill it. The program talks to the Servo Pi only by setting GPIO pins.
 // The API mirrors Python's gpiozero: Motor({ forward: 17, backward: 18 }).forward(0.5), LED(4).on(), Buzzer(6).beep(),
-// Button(5).is_pressed, MotionSensor(4).motion_detected, DistanceSensor({ echo: 15, trigger: 14 }).distance, ColorSensor().color. Sensor readings come in from
+// Button(5).is_pressed, MotionSensor(4).motion_detected, new AngularServo(8, { min_angle: 0, max_angle: 180 }).angle = 90, DistanceSensor({ echo: 15, trigger: 14 }).distance, ColorSensor().color. Sensor readings come in from
 // the app (see runner.ts feed).
 
 import { loadPyodide } from 'pyodide'
@@ -149,6 +149,44 @@ class Buzzer {
   get is_active(): boolean { return !!pins.get(this.pin) }
 }
 
+/**
+ * A Servo Motor on a GPIO pin, like gpiozero's AngularServo: set .angle and it turns there and holds. Its pin sends a pulse
+ * every 20 ms, 1 ms long for min_angle up to 2 ms for max_angle (the pin's value is that pulse's share of the 20 ms).
+ * Like gpiozero, angles go from -90 to 90 unless you give min_angle and max_angle: { min_angle: 0, max_angle: 180 }.
+ */
+class AngularServo {
+  private pin: number
+  private minAngle: number
+  private maxAngle: number
+  private now: number | null = null
+  constructor(pin: number, options: { initial_angle?: number | null; min_angle?: number; max_angle?: number } = {}) {
+    this.pin = checkPin(pin, 'AngularServo pin')
+    this.minAngle = options.min_angle ?? -90
+    this.maxAngle = options.max_angle ?? 90
+    if (typeof this.minAngle !== 'number' || typeof this.maxAngle !== 'number' || this.minAngle === this.maxAngle) {
+      throw new Error(`min_angle and max_angle must be two different numbers, but they were ${this.minAngle} and ${this.maxAngle}`)
+    }
+    this.angle = options.initial_angle === undefined ? 0 : options.initial_angle // like gpiozero, it goes to 0 at once (null: it waits)
+  }
+  get angle(): number | null { return this.now }
+  /** Turns the horn there and holds it. null stops the pulses: the servo goes limp. */
+  set angle(a: number | null) {
+    if (a === null) { this.now = null; setPin(this.pin, 0); return }
+    const lo = Math.min(this.minAngle, this.maxAngle), hi = Math.max(this.minAngle, this.maxAngle)
+    if (typeof a !== 'number' || !(a >= lo && a <= hi)) {
+      throw new Error(`AngularServo angle must be from ${lo} to ${hi}, but it was ${String(a)}${hi === 90 ? '. For 0 to 180, make it with new AngularServo(pin, { min_angle: 0, max_angle: 180 })' : ''}`)
+    }
+    this.now = a
+    setPin(this.pin, (1 + (a - this.minAngle) / (this.maxAngle - this.minAngle)) / 20) // 1–2 ms of every 20 ms
+  }
+  /** To min_angle, the middle, or max_angle. */
+  min(): void { this.angle = this.minAngle }
+  mid(): void { this.angle = (this.minAngle + this.maxAngle) / 2 }
+  max(): void { this.angle = this.maxAngle }
+  /** Stops the pulses: the servo goes limp (like angle = null). */
+  detach(): void { this.angle = null }
+}
+
 const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, seconds) * 1000))
 const print = (...values: unknown[]) => post({ type: 'print', text: values.map(String).join(' ') })
 
@@ -193,9 +231,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'Button', 'Buzzer', 'MotionSensor', 'DistanceSensor', 'ColorSensor', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'Button', 'Buzzer', 'MotionSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, Button, Buzzer, MotionSensor, DistanceSensor, ColorSensor, sleep, print)
+      await program(Motor, LED, Button, Buzzer, MotionSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

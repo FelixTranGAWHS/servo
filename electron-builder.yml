@@ -9,6 +9,11 @@ directories:
 files:
   - out/**/*
   - package.json
+# Smaller download (the portable .exe must stay under 100 MB so Google Drive can virus-scan it): English only
+# (Chromium ships 55 language packs, 49 MB), and maximum compression (slower to build, same speed to run).
+electronLanguages: [en-US]
+compression: maximum
+afterPack: build/after-pack.cjs # drops a 25 MB file Servo doesn't use (see the file)
 # No administrator rights needed anywhere: school students can't type an admin password.
 win:
   requestedExecutionLevel: asInvoker # Servo.exe runs as the student, never asks Windows for admin

@@ -8,7 +8,7 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[]): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[]): void {
   const sensorOptions = (): [string, string][] => {
     const list = sensors()
     return list.length ? list.map((s): [string, string] => [`${CATALOG.distance.name} #${s.id}`, String(s.id)]) : [['(add a Distance Sensor first)', 'none']]
@@ -77,6 +77,22 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setOutput(true, 'Number')
         this.setColour(290)
         this.setTooltip('How far away the thing in front of the sensor is, in centimeters (0 to 100: it reads 100 when nothing is that close).')
+      },
+    },
+    servo_color_is: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('Color Sensor sees').appendField(new Blockly.FieldDropdown(COLORS.map((c) => [c, c])), 'COLOR')
+        this.setOutput(true, 'Boolean')
+        this.setColour(290)
+        this.setTooltip('True when the Color Sensor sees this color below it: use it in an "if" or "repeat until".')
+      },
+    },
+    servo_color: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('color Color Sensor sees')
+        this.setOutput(true, 'String')
+        this.setColour(290)
+        this.setTooltip('The name of the color below the Color Sensor, like "red" or "white". Print it to see what your sensor sees.')
       },
     },
     servo_wait: {
@@ -148,6 +164,23 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       // Rounded to 0.1 cm, so it prints neatly; a function call, so it's safe inside any math around it.
       return [js ? `Math.round(${name}.distance * 1000) / 10` : `round(${name}.distance * 100, 1)`, js ? JsOrder.DIVISION : PyOrder.FUNCTION_CALL]
     }
+    /** The Color Sensor's variable, set up once at the top; null (and a note) with no Color Sensor in the build. */
+    const colorVar = (): string | null => {
+      if (!colorSensors().length) return null
+      defs(gen)['color_sensor'] = js ? 'const color_sensor = new ColorSensor()' : 'color_sensor = ColorSensor()'
+      if (!js) defs(gen)['import_servo_color'] = 'from servo import ColorSensor  # gpiozero has no color sensor: this one is Servo\'s'
+      return 'color_sensor'
+    }
+    gen.forBlock.servo_color_is = (block: Blockly.Block): [string, number] => {
+      const name = colorVar()
+      const want = `'${block.getFieldValue('COLOR')}'`
+      if (!name) return [js ? 'false' : 'False', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
+      return [js ? `${name}.color === ${want}` : `${name}.color == ${want}`, js ? JsOrder.EQUALITY : PyOrder.RELATIONAL]
+    }
+    gen.forBlock.servo_color = (): [string, number] => {
+      const name = colorVar()
+      return [name ? `${name}.color` : "'black'", js ? JsOrder.MEMBER : PyOrder.MEMBER]
+    }
     gen.forBlock.servo_wait = (block: Blockly.Block) => {
       if (!js) defs(gen)['import_sleep'] = 'from time import sleep'
       return js ? `await sleep(${Number(block.getFieldValue('SECONDS'))});\n` : `sleep(${Number(block.getFieldValue('SECONDS'))})\n`
@@ -165,6 +198,9 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   // Blockly's "print" block normally shows a browser alert; ours writes to the program output instead.
   javascriptGenerator.forBlock.text_print = (block) => `print(${javascriptGenerator.valueToCode(block, 'TEXT', JsOrder.NONE) || "''"});\n`
 }
+
+/** The color names a Color Sensor reports (see physics/color-name.ts). */
+const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'white', 'gray', 'black']
 
 /** The motor ids a motor dropdown value stands for: one motor, or all of them for "all". */
 export function motorIdsOf(value: string, motors: () => Part[]): string[] {
@@ -187,6 +223,8 @@ export const TOOLBOX = {
     ] },
     { kind: 'category', name: 'Sensors', colour: '290', contents: [
       { kind: 'block', type: 'servo_distance' },
+      { kind: 'block', type: 'servo_color_is' },
+      { kind: 'block', type: 'servo_color' },
     ] },
     { kind: 'category', name: 'Control', colour: '120', contents: [
       { kind: 'block', type: 'servo_wait' },

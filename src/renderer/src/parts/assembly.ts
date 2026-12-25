@@ -11,7 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
-  | 'distance'
+  | 'distance' | 'color'
 
 /** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
 export const isStructure = (type: PartType) => /^(plate|brick|bar|rod)/.test(type)
@@ -340,9 +340,12 @@ export class Assembly {
     return hit.every((p) => barHoleAt(p, a, mid(box, i), mid(box, k))) ? hit : null
   }
 
-  /** On the floor or touching a part, and not inside any part or gear. A rod must instead go through at least one bar's hole. */
-  canPlace(box: Box, type?: PartType): boolean {
-    if (box.y < 0) return false
+  /**
+   * On the floor or touching a part, and not inside any part or gear. A rod must instead go through at least one bar's hole.
+   * below: it may reach under the floor, for a part hung under the build (placeBelow lifts the build to make room).
+   */
+  canPlace(box: Box, type?: PartType, below = false): boolean {
+    if (box.y < 0 && !below) return false
     if (type && isRod(type)) { if (!this.rodThrough(box)?.length) return false }
     else if (this.parts.some((p) => overlaps(p, box))) return false
     if (this.wheels.some((w) => diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w), box))) return false
@@ -391,6 +394,17 @@ export class Assembly {
     for (const s of joined) this.mates.push({ kind: 'fixed', a: part.id, b: s.id })
     this.parts.push(part)
     return part
+  }
+
+  /**
+   * Hangs a part under the build (box is below a part, touching its underside). If it would reach under the floor, the whole
+   * build is lifted first, so the new part lands on the floor and the build stands on it. Returns null if it doesn't fit.
+   */
+  placeBelow(type: PartType, box: Box, rot = 0): Part | null {
+    if (!this.canPlace(box, type, true)) return null
+    const lift = Math.max(0, -box.y)
+    for (const p of this.parts) p.y += lift
+    return this.place(type, { ...box, y: box.y + lift }, rot)
   }
 
   hasPi(): boolean { return this.parts.some((p) => p.type === 'pi') }

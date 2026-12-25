@@ -22,7 +22,7 @@ import { confirmDelete } from './ui/confirm-delete'
 import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
-import { readDistances, type DistanceReading } from './physics/sensors'
+import { readColors, readDistances, type ColorReading, type DistanceReading } from './physics/sensors'
 import { createSensorReadout } from './ui/sensor-readout'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
@@ -132,6 +132,14 @@ function lieOnEdge(): void {
   edgeButton.classList.toggle('active', tool.edge)
 }
 edgeButton.addEventListener('click', lieOnEdge)
+const underButton = document.getElementById('under')!
+/** The next part hangs under the part you point at (and the build lifts to make room, if it needs to). */
+function buildUnder(): void {
+  tool.buildUnder()
+  underButton.setAttribute('aria-pressed', String(tool.under))
+  underButton.classList.toggle('active', tool.under)
+}
+underButton.addEventListener('click', buildUnder)
 document.getElementById('reset-view')!.addEventListener('click', view.resetView)
 // Hide or show the parts menu (the CSS animates it; see body.side-hidden in styles.css).
 document.getElementById('toggle-sidebar')!.addEventListener('click', (e) => {
@@ -174,6 +182,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') rotate()
   if (e.code === 'KeyT') tip()
   if (e.code === 'KeyE') lieOnEdge()
+  if (e.code === 'KeyU') buildUnder()
   if (e.code === 'KeyJ') connectors.toggleAll()
   if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
@@ -214,9 +223,14 @@ function undo(): void {
 // each one sees, and a running program gets the readings (DistanceSensor.distance).
 const readout = createSensorReadout(view.scene)
 let distances = new Map<number, DistanceReading>()
+let colors = new Map<number, ColorReading>()
 let sinceSensed = Infinity
-runner.sensors = () => Object.fromEntries(assembly.parts.filter((p) => p.type === 'distance' && p.echo !== undefined)
-  .map((p) => [p.echo!, { trigger: p.trigger!, distance: distances.get(p.id)?.distance ?? 1 }]))
+runner.sensors = () => ({
+  distance: Object.fromEntries(assembly.parts.filter((p) => p.type === 'distance' && p.echo !== undefined)
+    .map((p) => [p.echo!, { trigger: p.trigger!, distance: distances.get(p.id)?.distance ?? 1 }])),
+  // shortcut: ColorSensor() reads the first Color Sensor; give it an address argument if builds ever need two.
+  color: [...colors.values()].map(({ rgb, name }) => ({ rgb, name }))[0] ?? null,
+})
 
 const fly = setupFlyKeys(view.camera, view.controls)
 const clock = new THREE.Clock()
@@ -242,7 +256,8 @@ view.renderer.setAnimationLoop(() => {
   if (sinceSensed > 1 / 15) {
     sinceSensed = 0
     distances = readDistances(assembly, meshes)
-    readout.update(distances)
+    colors = readColors(assembly, meshes)
+    readout.update(distances, colors)
     runner.feed()
   }
   cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (reading?.state === 'ok' || reading?.state === 'unlimited' ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })

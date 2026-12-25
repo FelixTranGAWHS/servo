@@ -19,6 +19,7 @@ const shaftMesh = (w: { teeth?: Teeth; big?: boolean }, axis: Axis, ghost?: THRE
 
 const okMat = new THREE.MeshStandardMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, depthWrite: false })
 const badMat = new THREE.MeshStandardMaterial({ color: 0xff5a5f, transparent: true, opacity: 0.5, depthWrite: false })
+const okXray = Object.assign(okMat.clone(), { depthTest: false }), badXray = Object.assign(badMat.clone(), { depthTest: false })
 const CLICK_PX = 5 // a press that moves farther than this is a camera drag, not a click
 /** Parts that can be stood on their side. A caster's ball only works pointing down. */
 const canTip = (type: PartType) => type !== 'caster'
@@ -34,6 +35,8 @@ export class BuildTool {
   tipped = false
   /** E: a stood-up part lies on its long edge (a beam) instead of standing tall (a post). */
   edge = false
+  /** U: the next part hangs under the part you point at (and lifts the build, if it would reach under the floor). */
+  under = false
   /** Which way the ghost's top points right now: where the part would face if placed. */
   private up: Dir = 'y+'
   /** Its quarter turns, when the part sets them itself (a rod lies along its hole); otherwise R's turns. */
@@ -99,6 +102,7 @@ export class BuildTool {
   rotate(): void { this.turns = (this.turns + 1) % 4; this.rebuildGhost() }
   tip(): void { this.tipped = !this.tipped; this.rebuildGhost() }
   lieOnEdge(): void { this.edge = !this.edge; this.rebuildGhost() }
+  buildUnder(): void { this.under = !this.under; this.rebuildGhost() }
   /** The id of the visible part or wheel under the cursor, or null. Recursive, so wheels and model details count. */
   pick(e: PointerEvent): number | null {
     this.cast(e)
@@ -215,9 +219,11 @@ export class BuildTool {
     return group
   }
 
-  private showGhost(at: THREE.Vector3, ok: boolean): void {
+  /** xray: drawn through everything, for a ghost under the floor. */
+  private showGhost(at: THREE.Vector3, ok: boolean, xray = false): void {
+    const mat = xray ? (ok ? okXray : badXray) : ok ? okMat : badMat
     this.ghost.traverse((o) => {
-      if (o instanceof THREE.Mesh && !o.userData.keepMaterial) o.material = ok ? okMat : badMat
+      if (o instanceof THREE.Mesh && !o.userData.keepMaterial) o.material = mat
     })
     this.ghost.position.copy(at)
     this.ghost.visible = true
@@ -281,7 +287,8 @@ export class BuildTool {
       showHoverLabel(e, this.dom, this.tool === 'paste' ? 'Paste' : CATALOG[type].name, 'Rods hold wheels and gears. Build on the Bars instead')
       return
     }
-    if (part && n.y < -0.5) return // the underside of a part: nothing goes there
+    if (this.under && this.tool !== 'paste') return this.aimUnder(e, type, part, hit.point)
+    if (part && n.y < -0.5) return // the underside of a part: nothing goes there (Under, U, hangs parts there)
     const side = part && n.y < 0.5 ? n : null
     // On a wall: tipped parts (T), and any part aimed at a stood-up plate's studs, go flat against the face the cursor is on,
     // top pointing out of it, at the cursor's height. Snaps to the wall's stud grid (or layers, on a face without studs).
@@ -350,6 +357,23 @@ export class BuildTool {
     this.showGhost(partCenter(this.target), y !== null)
   }
 
+  /**
+   * Under (U): the part hangs below the one you point at (any face of it), upright, snapped to the stud grid under the cursor.
+   * Past the floor it's drawn see-through (the floor would hide it), and placing it lifts the build (Assembly.placeBelow).
+   */
+  private aimUnder(e: PointerEvent, type: PartType, part: Part | undefined, at: THREE.Vector3): void {
+    const name = CATALOG[type].name
+    if (!part) { showHoverLabel(e, this.dom, name, 'Under is on (U): point at a part to hang this below it'); return }
+    this.face('y+')
+    const { w, h, d } = this.size(type)
+    const box = { x: STUD_U * Math.round((at.x / U - w / 2) / STUD_U), y: part.y - h, z: STUD_U * Math.round((at.z / U - d / 2) / STUD_U), w, h, d }
+    const ok = this.assembly.canPlace(box, type, true) && this.assembly.contactsOf(box).some((p) => p.id === part.id)
+    this.target = box
+    if (ok) this.aimedBox = box
+    showHoverLabel(e, this.dom, `${name} under`, !ok ? 'No room under it here' : box.y < 0 ? 'Your build lifts up to make room' : 'Hangs from its underside')
+    this.showGhost(partCenter(box), ok, box.y < 0)
+  }
+
   private place(e: PointerEvent): void {
     if (!this.enabled) return
     if (this.tool === 'select') {
@@ -371,6 +395,11 @@ export class BuildTool {
       if (this.lastMove) this.aim(this.lastMove)
     } else if (this.wheelTarget) {
       this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side, teethOf(this.tool), this.tool === 'wheelBig')
+    } else if (this.target && this.under) {
+      const lifted = this.target.y < 0
+      const part = this.assembly.placeBelow(this.tool as PartType, this.target, this.rot)
+      if (part && !lifted) this.add(part.id, this.partMesh(part))
+      else if (part) { this.reload(); if (this.lastMove) this.aim(this.lastMove) } // everything moved up
     } else if (this.target) {
       this.addPart(this.tool as PartType, this.target, this.rot, this.up)
     }

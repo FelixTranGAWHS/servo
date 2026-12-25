@@ -424,3 +424,14 @@ test('a Distance Sensor gets its own trigger and echo pins, apart from the LEDs'
   assert.deepEqual([sensor.trigger, sensor.echo], [14, 15])
   assert.equal(a.place('led', S({ x: 2, y: 1, z: 0, w: 1, h: 2, d: 1 }))!.gpio, 7)
 })
+
+test('a part hung under a plate on the floor lifts the build to make room, and is held by the plate', () => {
+  const a = new Assembly()
+  const plate = a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))!
+  assert.equal(a.place('color', S({ x: 0, y: -1, z: 0, w: 1, h: 1, d: 1 })), null) // not with place: that never goes under the floor
+  const sensor = a.placeBelow('color', S({ x: 0, y: -1, z: 0, w: 1, h: 1, d: 1 }))!
+  assert.equal(sensor.y, 0)
+  assert.equal(plate.y, LAYER_U) // lifted one layer
+  assert.ok(a.mates.some((m) => m.a === sensor.id && m.b === plate.id))
+  assert.equal(a.placeBelow('brick1x2', S({ x: 7, y: -3, z: 0, w: 1, h: 3, d: 2 })), null) // nothing above it to hang from
+})

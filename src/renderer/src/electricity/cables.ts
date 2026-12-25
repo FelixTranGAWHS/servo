@@ -9,7 +9,8 @@ const NEON = 3 // how bright a lit LED is: the 3D view's bloom (ui/scene.ts) mak
 // those pins, into that driver's OUT1/OUT2 screw terminals (the safe way: see electricity/power.ts). Every motor wire
 // has a plug at both ends that students unplug and plug back in (see ui/port-hover.ts).
 // Also drawn here, but fixed in place: each Motor Driver's signal wires to the Servo Pi, the battery's power lead, and
-// each LED's two wires (its GPIO pin and a ground pin), and each Distance Sensor's four (5V, trigger, echo, ground).
+// each LED's two wires (its GPIO pin and a ground pin), each Distance Sensor's four (5V, trigger, echo, ground), and each
+// Color Sensor's four (3V3, and the I2C pins SDA and SCL that every I2C sensor shares, and ground).
 // LEDs light up here too, when their pin is on.
 
 const RADIUS = 0.0011
@@ -85,6 +86,7 @@ export class Cables {
       this.batteryLead(piMesh, flow, seen)
       this.ledWires(piMesh, flow, seen)
       this.sensorWires(piMesh, seen)
+      this.colorWires(piMesh, seen)
     }
     // An LED glows as brightly as its pin is on (PWM dims it), and only while the Servo Pi has power.
     for (const led of this.assembly.parts) {
@@ -248,6 +250,23 @@ export class Cables {
         this.strand(id, color, model.localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, 0)
       }
     })
+  }
+
+  /** Each Color Sensor's wires: red to 3V3 (pin 1), blue to SDA (pin 3), yellow to SCL (pin 5), black to ground (pin 9). */
+  private colorWires(piMesh: THREE.Object3D, seen: Set<string>): void {
+    for (const sensor of this.assembly.parts) {
+      const mesh = sensor.type === 'color' ? this.meshes.get(sensor.id) : undefined
+      const pins = mesh?.children[0]?.userData.pins as Record<'vcc' | 'sda' | 'scl' | 'ground', THREE.Vector3> | undefined
+      if (!mesh || !pins) continue
+      mesh.updateWorldMatrix(true, true)
+      for (const [end, color, pin] of [['vcc', 0xe53935, 1], ['sda', 0x4f7cff, 3], ['scl', 0xffd43b, 5], ['ground', 0x2b2b2b, 9]] as const) {
+        const top = pinTop(piMesh, pin)
+        if (!top) continue
+        const id = `color:${sensor.id}:${end}`
+        seen.add(id)
+        this.strand(id, color, mesh.children[0].localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, 0)
+      }
+    }
   }
 
   /** Where a motor wire on this GPIO plugs in: a Motor Driver's terminal if a driver uses the pin, else the Servo Pi's pin. */

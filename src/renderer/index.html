@@ -38,6 +38,7 @@
           <button data-part="select" class="tool-button" title="Point at parts and ports to see what they are (Esc)">↖ Select</button>
           <button id="rotate" class="tool-button" title="Turn the part you're placing. A stood-up part turns to face the next way (R)">⟳ Rotate</button>
           <button id="tip" class="tool-button" title="Stand the part you're placing on its side, like a wall, or put it flat on a wall (T)" aria-pressed="false">⊥ Stand up</button>
+          <button id="under" class="tool-button" title="Hang the part you're placing under the part you point at, like a motor or sensor under a robot. Your build lifts up if it needs room (U)" aria-pressed="false">⊤ Under</button>
           <button id="edge" class="tool-button" title="A stood-up part lies on its long edge, like a beam, instead of standing tall like a post (E)" aria-pressed="false">⊢ On edge</button>
           <button data-part="delete" class="tool-button danger" title="Click a part to delete it (Delete)">✕ Delete</button>
         </div>
@@ -55,7 +56,7 @@
         With nothing holding it, the motor's body rolls around instead of the robot moving.
         <b>Fix:</b> put the motor on a plate, and give the plate a caster or more wheels so it rests on the ground.
       </div>
-      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · J show joints · Right-click for options · Ctrl+Z undo · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
+      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · J show joints · Right-click for options · Ctrl+Z undo · F5 play · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
       <button id="reset-view" class="round-button" title="Reset the camera">⌂</button>
       <div id="part-menu" hidden></div>
       <div id="properties" hidden></div>

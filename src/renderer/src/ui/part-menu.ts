@@ -126,6 +126,11 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['Wires', `5V → Servo Pi pin 4 · trigger → pin ${physicalPin(item.trigger!)} (GPIO ${item.trigger}) · echo → pin ${physicalPin(item.echo)} (GPIO ${item.echo}) · ground → a GND pin`])
         rows.push(['About', 'Clicks out a sound too high to hear, and times how long its echo takes to come back: that tells how far away the thing in front is (2 cm to 4 m). The blue beam shows what it sees.'])
       }
+      if (item.type === 'color') {
+        rows.push(['In code', 'ColorSensor().color'])
+        rows.push(['Wires', '3V3 → Servo Pi pin 1 · SDA → pin 3 · SCL → pin 5 · ground → pin 9. SDA and SCL are the I2C pins: sensors that use them share the same two pins, so it needs no pin numbers.'])
+        rows.push(['About', 'Shines a white light down and sees the color it lights: the floor, a part, or a colored line. Mount it on the front edge of your robot, so its head hangs over the floor (it sees up to 8 cm down).'])
+      }
       if (item.type === 'pi') rows.push(['About', 'The computer that runs your program. Motors and sensors connect to its GPIO pins (2–27).'])
       if (item.type === 'driver') driverRows(item, rows)
       if (isBattery(item.type)) batteryRows(item, rows)

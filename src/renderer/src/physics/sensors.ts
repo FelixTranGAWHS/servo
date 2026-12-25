@@ -1,40 +1,67 @@
 import * as THREE from 'three'
 import type { Assembly } from '../parts/assembly'
+import { CATALOG } from '../parts/catalog'
+import { colorName } from './color-name'
 
 /** m: as far as the Distance Sensor hears an echo from (a real ultrasonic one reaches 2 cm – 4 m). */
 export const SENSOR_RANGE = 4
+/** m: as far as the Color Sensor sees a color from; past this it sees only dark (black), like a real one. */
+export const COLOR_RANGE = 0.08
+const FLOOR_COLOR = 0xffffff
 
 /** What a Distance Sensor measures: how far (m), and the beam from its eyes to what it hit (or to the end of its range). */
 export interface DistanceReading { distance: number; from: THREE.Vector3; to: THREE.Vector3 }
+/** What a Color Sensor sees: the color (0–255 each) and its name ('red', 'white' …), and the beam from its eye. */
+export interface ColorReading { rgb: [number, number, number]; name: string; from: THREE.Vector3; to: THREE.Vector3 }
 
 const ray = new THREE.Raycaster()
 const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 
 /**
- * What every Distance Sensor in the build measures right now: the first part, wheel or floor straight ahead of its eyes.
- * Works while building and while the robot drives, since part meshes follow the physics.
+ * The first part, wheel or floor straight out of a sensor's eye, within range. Each part's own mesh is its grid box (quick
+ * to test, and close enough for a sensor); a wheel or gear is a group of its pieces. Hidden parts aren't seen.
  * shortcut: one thin beam; a real ultrasonic sensor hears in a ~15° cone, so it also sees thin things a bit off to the side.
  */
+function cast(mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>, range: number) {
+  const model = mesh.children[0]
+  model.updateWorldMatrix(true, false)
+  const from = model.localToWorld((model.userData.eye as THREE.Vector3).clone())
+  const dir = (model.userData.facing as THREE.Vector3).clone().transformDirection(model.matrixWorld)
+  ray.set(from, dir)
+  ray.far = range
+  const targets = [...meshes.values()].filter((m) => m.visible && m !== mesh).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children))
+  const hit = ray.intersectObjects(targets, false)[0]
+  const onFloor = ray.ray.intersectPlane(floor, new THREE.Vector3())
+  const floorDistance = onFloor ? from.distanceTo(onFloor) : Infinity
+  const distance = Math.min(hit?.distance ?? Infinity, floorDistance, range)
+  const object = hit && distance === hit.distance ? hit.object : distance === floorDistance ? 'floor' as const : null
+  return { from, to: from.clone().addScaledVector(dir, distance), distance, object }
+}
+
+/** The shown sensors of this type, with their meshes (a hidden sensor isn't read). */
+const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color') =>
+  assembly.parts.flatMap((p) => { const mesh = meshes.get(p.id); return p.type === type && mesh?.visible && mesh.children[0]?.userData.eye ? [{ part: p, mesh }] : [] })
+
+/** What every Distance Sensor measures right now. Works while building and while the robot drives (meshes follow the physics). */
 export function readDistances(assembly: Assembly, meshes: Map<number, THREE.Object3D>): Map<number, DistanceReading> {
-  const out = new Map<number, DistanceReading>()
-  const sensors = assembly.parts.filter((p) => p.type === 'distance')
-  if (!sensors.length) return out
-  // Each part's own mesh is its grid box (quick to test, and close enough for an echo); a wheel or gear is a group of its pieces.
-  const all = [...meshes.values()].filter((m) => m.visible).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children))
-  for (const sensor of sensors) {
-    const mesh = meshes.get(sensor.id)
-    const model = mesh?.children[0]
-    if (!mesh?.visible || !model?.userData.eye) continue // a hidden sensor isn't shown or read
-    model.updateWorldMatrix(true, false)
-    const from = model.localToWorld((model.userData.eye as THREE.Vector3).clone())
-    const dir = (model.userData.facing as THREE.Vector3).clone().transformDirection(model.matrixWorld)
-    ray.set(from, dir)
-    ray.far = SENSOR_RANGE
-    const hit = ray.intersectObjects(all.filter((m) => m !== mesh), false)[0]
-    let distance = hit?.distance ?? SENSOR_RANGE
-    const onFloor = ray.ray.intersectPlane(floor, new THREE.Vector3())
-    if (onFloor) distance = Math.min(distance, from.distanceTo(onFloor))
-    out.set(sensor.id, { distance, from, to: from.clone().addScaledVector(dir, distance) })
-  }
-  return out
+  return new Map(sensorsOf(assembly, meshes, 'distance').map(({ part, mesh }) => {
+    const { distance, from, to } = cast(mesh, meshes, SENSOR_RANGE)
+    return [part.id, { distance, from, to }]
+  }))
+}
+
+/** What every Color Sensor sees right now: the color of the part, wheel or floor below its eye. */
+export function readColors(assembly: Assembly, meshes: Map<number, THREE.Object3D>): Map<number, ColorReading> {
+  const sensors = sensorsOf(assembly, meshes, 'color')
+  if (!sensors.length) return new Map()
+  const partOf = new Map([...meshes].map(([id, m]) => [m, assembly.parts.find((p) => p.id === id)]))
+  return new Map(sensors.map(({ part, mesh }) => {
+    const { from, to, object } = cast(mesh, meshes, COLOR_RANGE)
+    const seen = object && object !== 'floor' ? partOf.get(object) : undefined
+    // A part's own color (or the one the student painted it); a wheel's piece by its material; nothing in range is dark.
+    const hex = object === 'floor' ? FLOOR_COLOR : seen ? seen.color ?? CATALOG[seen.type].color
+      : object ? ((object as THREE.Mesh).material as THREE.MeshStandardMaterial).color?.getHex() ?? 0 : 0
+    const rgb: [number, number, number] = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]
+    return [part.id, { rgb, name: colorName(rgb), from, to }]
+  }))
 }

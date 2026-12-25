@@ -1,15 +1,19 @@
 import * as THREE from 'three'
-import { SENSOR_RANGE, type DistanceReading } from '../physics/sensors'
+import { SENSOR_RANGE, type ColorReading, type DistanceReading } from '../physics/sensors'
 
 /**
- * Live readout over each Distance Sensor: a tag with what it measures ("32 cm"), and a faint beam from its eyes to the
- * thing it sees, so students can tell what it's pointed at. Shown while building and while the robot drives.
+ * Live readout over each sensor: a tag with what it measures ("32 cm", or a Color Sensor's color: "red" and a swatch), and a
+ * faint beam from its eye to the thing it sees, so students can tell what it's pointed at. Shown while building and playing.
  */
 export function createSensorReadout(scene: THREE.Scene) {
   const shown = new Map<number, { tag: THREE.Sprite; beam: THREE.Line; text: string }>()
   const beamMat = new THREE.LineBasicMaterial({ color: 0x4dabf7, transparent: true, opacity: 0.8 })
   return {
-    update(readings: Map<number, DistanceReading>): void {
+    update(distances: Map<number, DistanceReading>, colors: Map<number, ColorReading>): void {
+      const readings = new Map<number, { from: THREE.Vector3; to: THREE.Vector3; text: string; swatch?: string }>([
+        ...[...distances].map(([id, r]) => [id, { ...r, text: r.distance >= SENSOR_RANGE ? 'nothing ahead' : `${Math.round(r.distance * 100)} cm` }] as const),
+        ...[...colors].map(([id, r]) => [id, { ...r, text: r.name, swatch: `rgb(${r.rgb.join(',')})` }] as const),
+      ])
       for (const [id, r] of readings) {
         let s = shown.get(id)
         if (!s) {
@@ -20,8 +24,8 @@ export function createSensorReadout(scene: THREE.Scene) {
         }
         s.beam.geometry.setFromPoints([r.from, r.to])
         s.tag.position.copy(r.from).add(new THREE.Vector3(0, 0.03, 0))
-        const text = r.distance >= SENSOR_RANGE ? 'nothing ahead' : `${Math.round(r.distance * 100)} cm`
-        if (text !== s.text) { s.text = text; draw(s.tag, text) }
+        const key = r.text + (r.swatch ?? '')
+        if (key !== s.text) { s.text = key; draw(s.tag, r.text, r.swatch) }
       }
       for (const [id, s] of shown) {
         if (readings.has(id)) continue
@@ -47,7 +51,7 @@ function makeTag(): THREE.Sprite {
   return sprite
 }
 
-function draw(tag: THREE.Sprite, text: string): void {
+function draw(tag: THREE.Sprite, text: string, swatch?: string): void {
   const texture = (tag.material as THREE.SpriteMaterial).map as THREE.CanvasTexture
   const canvas = texture.image as HTMLCanvasElement
   const ctx = canvas.getContext('2d')!
@@ -57,6 +61,12 @@ function draw(tag: THREE.Sprite, text: string): void {
   ctx.fillStyle = '#4dabf7' // the beam's blue, so the tag reads as "this sensor's reading"
   ctx.font = 'bold 32px system-ui, sans-serif'
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  ctx.fillText(text, 128, 33)
+  if (swatch) {
+    // The color it sees, in a dot beside its name (ringed, so black and white dots show on the dark tag too).
+    ctx.fillStyle = swatch; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3
+    ctx.beginPath(); ctx.arc(44, 32, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText(text, 148, 33)
+  } else ctx.fillText(text, 128, 33)
   texture.needsUpdate = true
 }

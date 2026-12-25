@@ -1,7 +1,13 @@
 import type { Part } from '../parts/assembly'
 
-/** What the program's sensors read, by echo pin: that sensor's trigger pin, and the distance it measures (m). */
-export type SensorReadings = Record<number, { trigger: number; distance: number }>
+/**
+ * What the program's sensors read. distance: each Distance Sensor, by its echo pin: its trigger pin and what it measures (m).
+ * color: what the Color Sensor sees (it's on the I2C pins, so it needs no pin numbers), or null with no Color Sensor.
+ */
+export interface SensorReadings {
+  distance: Record<number, { trigger: number; distance: number }>
+  color: { rgb: [number, number, number]; name: string } | null
+}
 
 export interface RunnerEvents {
   print: (text: string) => void
@@ -14,7 +20,7 @@ export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({})
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null })
 
   get running(): boolean { return this.worker !== null }
 

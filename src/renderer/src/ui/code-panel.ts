@@ -3,7 +3,7 @@ import { javascriptGenerator } from 'blockly/javascript'
 import { pythonGenerator } from 'blockly/python'
 import { TOOLBOX, defineServoBlocks, motorIdsOf } from '../coding/blocks'
 import type { ProgramRunner } from '../coding/runner'
-import type { Assembly } from '../parts/assembly'
+import { isLed, type Assembly } from '../parts/assembly'
 
 type Language = 'blocks' | 'python' | 'javascript' | 'cpp'
 
@@ -35,7 +35,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     else highlight([])
   })
 
-  defineServoBlocks(() => assembly.parts.filter((p) => p.type === 'motor'))
+  defineServoBlocks(() => assembly.parts.filter((p) => p.type === 'motor'), () => assembly.parts.filter((p) => isLed(p.type)))
   const workspace = Blockly.inject('blockly-area', {
     toolbox: TOOLBOX,
     renderer: 'zelos', // rounded, Scratch-like blocks

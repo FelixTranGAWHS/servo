@@ -1,12 +1,15 @@
 import * as THREE from 'three'
-import type { Assembly, Part, WireEnd } from '../parts/assembly'
+import { isLed, type Assembly, type Part, type WireEnd } from '../parts/assembly'
 import { physicalPin } from '../parts/servo-pi'
+
+const NEON = 3 // how bright a lit LED is: the 3D view's bloom (ui/scene.ts) makes anything past 2.5 glow
 
 // Each motor has two wires: red from its forward terminal, black from its backward terminal. Their other ends plug into
 // the GPIO pins the motor is driven by, just like Motor(forward=17, backward=18) in code; or, when a Motor Driver uses
 // those pins, into that driver's OUT1/OUT2 screw terminals (the safe way: see electricity/power.ts). Every motor wire
 // has a plug at both ends that students unplug and plug back in (see ui/port-hover.ts).
-// Also drawn here, but fixed in place: each Motor Driver's signal wires to the Servo Pi, and the battery's power lead.
+// Also drawn here, but fixed in place: each Motor Driver's signal wires to the Servo Pi, the battery's power lead, and
+// each LED's two wires (its GPIO pin and a ground pin). LEDs light up here too, when their pin is on.
 
 const RADIUS = 0.0011
 const COLORS: Record<WireEnd, number> = { forward: 0xe53935, backward: 0x2b2b2b }
@@ -79,6 +82,20 @@ export class Cables {
       this.motorWires(piMesh, flow, seen)
       this.signalWires(piMesh, flow, seen)
       this.batteryLead(piMesh, flow, seen)
+      this.ledWires(piMesh, flow, seen)
+    }
+    // An LED glows as brightly as its pin is on (PWM dims it), and only while the Servo Pi has power.
+    for (const led of this.assembly.parts) {
+      const model = isLed(led.type) ? this.meshes.get(led.id)?.children[0] : undefined
+      const lens = model?.userData.lens as THREE.Mesh | undefined
+      const on = piMesh && led.gpio !== undefined ? flow.pin(led.gpio) : 0
+      if (lens) {
+        // Every color glows equally bright (red looks far darker than green at the same strength), past the bloom's threshold.
+        const m = lens.material as THREE.MeshStandardMaterial, e = m.emissive
+        m.emissiveIntensity = on * NEON / (0.2126 * e.r + 0.7152 * e.g + 0.0722 * e.b)
+        m.opacity = on > 0 ? 1 : 0.85 // lit, the white behind it mustn't show through and pale it
+      }
+      if (model?.userData.core) (model.userData.core as THREE.Mesh).visible = on > 0
     }
     for (const [id, cable] of this.cables) {
       if (seen.has(id)) continue
@@ -192,6 +209,24 @@ export class Cables {
       const shift = side.clone().multiplyScalar(s)
       this.strand(id, color, from.clone().add(shift), to.clone().add(shift), [leadPlugGeo], mesh.visible && targetMesh.visible, k === 0 ? on : 0)
     }
+  }
+
+  /** Each LED's yellow signal wire to its GPIO pin and black wire to a ground pin (the far end of the header, away from the drivers'). */
+  private ledWires(piMesh: THREE.Object3D, flow: Flow, seen: Set<string>): void {
+    this.assembly.parts.filter((p) => isLed(p.type) && p.gpio !== undefined).forEach((led, k) => {
+      const mesh = this.meshes.get(led.id)
+      const model = mesh?.children[0]
+      const pins = model?.userData.pins as { signal: THREE.Vector3; ground: THREE.Vector3 } | undefined
+      if (!mesh || !model || !pins) return
+      mesh.updateWorldMatrix(true, true)
+      for (const [end, color, pin, glow] of [['signal', 0xffd43b, physicalPin(led.gpio!), flow.pin(led.gpio!)], ['ground', 0x2b2b2b, GND_PINS[7 - (k % 4)], 0]] as const) {
+        const top = pinTop(piMesh, pin)
+        if (!top) continue
+        const id = `led:${led.id}:${end}`
+        seen.add(id)
+        this.strand(id, color, model.localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, glow)
+      }
+    })
   }
 
   /** Where a motor wire on this GPIO plugs in: a Motor Driver's terminal if a driver uses the pin, else the Servo Pi's pin. */

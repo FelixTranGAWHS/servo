@@ -217,7 +217,7 @@ view.renderer.setAnimationLoop(() => {
   if (sim && power) {
     power.unlimited = meter.unlimited() // can be switched while playing
     const motors = assembly.parts.filter((p) => p.type === 'motor')
-    reading = power.step(Math.min(dt, 0.1), motors.map((motor) => ({ motor, power: runner.motorPower(motor), speed: sim!.motorSpeed(motor.id) })))
+    reading = power.step(Math.min(dt, 0.1), motors.map((motor) => ({ motor, power: runner.motorPower(motor), speed: sim!.motorSpeed(motor.id) })), (g) => runner.pin(g))
     for (const b of reading.burnt) burnouts.burn(b.motor, b.end, b.gpio)
     if (reading.state === 'empty' && runner.running) {
       runner.stop()

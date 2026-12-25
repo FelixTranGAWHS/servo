@@ -1,6 +1,6 @@
 // Runs the student's program off the main thread, so a slow or endless loop can never freeze Servo,
 // and Stop can always kill it. The program talks to the Servo Pi only by setting GPIO pins.
-// The API mirrors Python's gpiozero: Motor({ forward: 17, backward: 18 }).forward(0.5)
+// The API mirrors Python's gpiozero: Motor({ forward: 17, backward: 18 }).forward(0.5), LED(4).on()
 
 export {} // a module, so names like `print` don't clash with the browser's globals
 
@@ -40,6 +40,15 @@ class Motor {
   stop(): void { setPin(this.f, 0); setPin(this.b, 0) }
 }
 
+class LED {
+  private pin: number
+  constructor(pin: number) { this.pin = checkPin(pin, 'LED pin') }
+  on(): void { setPin(this.pin, 1) }
+  off(): void { setPin(this.pin, 0) }
+  toggle(): void { setPin(this.pin, pins.get(this.pin) ? 0 : 1) }
+  get is_lit(): boolean { return !!pins.get(this.pin) }
+}
+
 const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, seconds) * 1000))
 const print = (...values: unknown[]) => post({ type: 'print', text: values.map(String).join(' ') })
 
@@ -47,7 +56,7 @@ self.onmessage = async (e: MessageEvent<{ code: string }>) => {
   try {
     // An async function, so programs can `await sleep(1)`.
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-    await new AsyncFunction('Motor', 'sleep', 'print', e.data.code)(Motor, sleep, print)
+    await new AsyncFunction('Motor', 'LED', 'sleep', 'print', e.data.code)(Motor, LED, sleep, print)
     post({ type: 'done' })
   } catch (err) {
     post({ type: 'error', text: err instanceof Error ? `${err.name}: ${err.message}` : String(err) })

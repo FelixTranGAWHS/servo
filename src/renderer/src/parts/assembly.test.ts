@@ -197,7 +197,7 @@ test('build tree: the Servo Pi is on top, wired motors under it, wheels under th
   const plate = a.place('plate', plateAt(0, 0))!
   const motor = a.place('motor', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
   const wheel = a.attachWheel(motor.id, -1)!
-  const caster = a.place('caster', S({ x: 2, y: 1, z: 5, w: 1, h: 1, d: 1 }))!
+  const caster = a.place('caster', S({ x: 2, y: 1, z: 5, w: 1, h: 2, d: 1 }))!
   assert.equal(a.parentOf(motor.id), plate.id) // no Pi yet: the motor sits under its plate
   const pi = a.place('pi', S({ x: 1, y: 1, z: 0, w: 3, h: 2, d: 2 }))!
   assert.equal(a.parentOf(pi.id), null)
@@ -402,4 +402,16 @@ test('a motor turns a rod through gears, though the rod sits half a step off the
   a.attachWheel(motor.id, 1, 8) // 8T + 24T mesh at 10 steps; 9.82 is within the slack
   assert.equal(a.driveOf(rod.id)?.motor.id, motor.id)
   assert.equal(a.driveOf(rod.id)?.ratio, -1 / 3) // a third the speed, the other way round
+})
+
+test('each LED gets its own GPIO pin, never one a motor wire uses', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  const first = a.place('led', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  const second = a.place('led', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  assert.equal(first.gpio, 4)
+  assert.equal(second.gpio, 14)
+  const motor = a.place('motor', S({ x: 2, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
+  a.plugWire(motor, 'forward', 15) // a student moved a motor wire onto the next LED pin
+  assert.equal(a.place('led', S({ x: 0, y: 1, z: 2, w: 1, h: 2, d: 1 }))!.gpio, 7)
 })

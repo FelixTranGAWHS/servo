@@ -38,6 +38,7 @@ export const ELECTRIC = {
   // Real motors lose more to heat the harder they're driven, but less steeply than this: set 0 to match a real robot.
   fullPowerPenalty: 2,
   gpioMaxAmps: 0.016, // A a GPIO pin can safely give: plenty for an LED, about 1/100 of what a motor needs
+  ledAmps: 0.01, // A one LED draws fully on, through its built-in resistor (10 mm LEDs run at 10–20 mA)
 }
 
 /**

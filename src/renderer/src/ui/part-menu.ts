@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -113,6 +113,12 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
           rows.push(['Careful', "Wired straight to the Servo Pi's pins: a pin can't give a motor enough current. Add a Motor Driver and the wires move onto it."])
         }
       }
+      if (isLed(item.type) && item.gpio !== undefined) {
+        rows.push(['Pin', ledPinPicker(item)])
+        rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
+        rows.push(['In code', `LED(${item.gpio})`])
+        rows.push(['About', 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])
+      }
       if (item.type === 'pi') rows.push(['About', 'The computer that runs your program. Motors and sensors connect to its GPIO pins (2–27).'])
       if (item.type === 'driver') driverRows(item, rows)
       if (isBattery(item.type)) batteryRows(item, rows)
@@ -191,6 +197,13 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       select.add(new Option(t ? `GPIO ${n} · ${CATALOG.driver.name} #${t.driver.id} ${t.channel} OUT${t.out}` : `GPIO ${n}`, String(n), false, motor.pins![which] === n))
     }
     select.addEventListener('change', () => { assembly.plugWire(motor, which, Number(select.value)); edited(); showProperties(motor.id) })
+    return select
+  }
+
+  function ledPinPicker(led: Part): HTMLElement {
+    const select = document.createElement('select')
+    for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, led.gpio === n))
+    select.addEventListener('change', () => { led.gpio = Number(select.value); edited(); showProperties(led.id) })
     return select
   }
 

@@ -1,9 +1,14 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 
 // Settings that cost performance, in one place so a lighter build can turn them down.
-export const GRAPHICS = { antialias: true, maxPixelRatio: 2, shadows: true, shadowMapSize: 2048 }
+// bloom: lit LEDs glow like neon (an extra blur pass each frame); off, they're just bright.
+export const GRAPHICS = { antialias: true, maxPixelRatio: 2, shadows: true, shadowMapSize: 2048, bloom: true }
 
 const HOME = { position: new THREE.Vector3(0.3, 0.24, 0.36), target: new THREE.Vector3(0, 0.02, 0) }
 const WHITE = 0xffffff
@@ -15,6 +20,8 @@ export function createScene(container: HTMLElement) {
   renderer.shadowMap.enabled = GRAPHICS.shadows
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   container.prepend(renderer.domElement)
+  // Bloom: anything far brighter than white (only lit LEDs are) bleeds soft light around it. Drawn in HDR so it can be.
+  const composer = GRAPHICS.bloom ? new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: GRAPHICS.antialias ? 4 : 0 })) : null
 
   const scene = new THREE.Scene()
   scene.fog = new THREE.Fog(WHITE, 1.4, 4.5) // the floor and grid fade out into white, like a photo studio
@@ -41,6 +48,8 @@ export function createScene(container: HTMLElement) {
   controls.minDistance = 0.08
   controls.maxDistance = 4
   controls.update()
+  // strength, radius, threshold: only what's 2.5× brighter than white glows, so sunlit white plastic never does.
+  for (const pass of [new RenderPass(scene, camera), new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0, 2.5), new OutputPass()]) composer?.addPass(pass)
 
   // Floor: unlit white (so it reads as a clean slate), plus a see-through layer that only shows shadows.
   // The plain floor mesh is also what the build tool clicks on.
@@ -61,10 +70,13 @@ export function createScene(container: HTMLElement) {
   const fit = () => {
     const { clientWidth: w, clientHeight: h } = container
     renderer.setSize(w, h)
+    composer?.setPixelRatio(renderer.getPixelRatio())
+    composer?.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-    renderer.render(scene, camera) // resizing wipes the canvas: redraw now, or it shows white until the next frame
+    draw() // resizing wipes the canvas: redraw now, or it shows white until the next frame
   }
+  const draw = () => (composer ? composer.render() : renderer.render(scene, camera))
   new ResizeObserver(fit).observe(container)
   fit()
 
@@ -75,7 +87,7 @@ export function createScene(container: HTMLElement) {
     controls.update()
     sun.target.position.copy(controls.target)
     sun.position.copy(controls.target).add(sunOffset)
-    renderer.render(scene, camera)
+    draw()
   }
   return { renderer, scene, camera, controls, floor, render, resetView }
 }

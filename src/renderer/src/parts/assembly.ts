@@ -10,6 +10,7 @@ export type PartType =
   | 'rod4' | 'rod8' | 'rod12'
   | 'motor' | 'axle' | 'pi' | 'caster'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
+  | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
 
 /** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
 export const isStructure = (type: PartType) => /^(plate|brick|bar|rod)/.test(type)
@@ -18,6 +19,7 @@ export const isRod = (type: PartType) => type.startsWith('rod')
 /** Parts with a shaft that takes a wheel or gear on each end: motors, axles and rods. */
 export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' || isRod(type)
 export const isBattery = (type: PartType) => type.startsWith('battery')
+export const isLed = (type: PartType) => type.startsWith('led')
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
@@ -51,6 +53,8 @@ export interface Part extends Box {
   color?: number
   /** Motor Drivers: which pin pairs its signal wires use (0 = the first two pairs, … 3), kept while other drivers come and go. */
   slot?: number
+  /** LEDs: the GPIO pin its wire is plugged into, like gpiozero's LED(4). Its other wire goes to a ground pin. */
+  gpio?: number
 }
 
 /** One of a Motor Driver's two channels: each runs one motor from two GPIO pins (IN1, IN2) out of two terminals (OUT1, OUT2). */
@@ -61,6 +65,8 @@ export interface DriverTerminal { driver: Part; channel: Channel; out: 1 | 2 }
 /** Pin pairs handed to new motors in order, as on many real Pi motor boards. */
 export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6], [12, 13], [19, 26], [20, 21], [16, 27]]
   .map(([forward, backward]) => ({ forward, backward }))
+/** Pins handed to new LEDs in order: ones the motor pairs and the screen's I2C pins (2, 3) don't use. */
+export const LED_PINS = [4, 14, 15, 7, 8, 9, 10, 11]
 export interface Mate { kind: 'fixed' | 'concentric'; a: number; b: number }
 /** Gear sizes, by number of teeth: small, medium and large. */
 export type Teeth = 8 | 24 | 40
@@ -371,6 +377,7 @@ export class Assembly {
     if (rot % 4) part.rot = rot % 4
     if (up && up !== 'y+') part.up = up
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
+    if (isLed(type)) part.gpio = this.freeLedPin()
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))
       const slot = [0, 1, 2, 3].find((s) => !taken.has(s))
@@ -458,6 +465,12 @@ export class Assembly {
   freeMotorPins(): MotorPins {
     const used = new Set(this.parts.flatMap((p) => (['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])))
     return MOTOR_PIN_PAIRS.find((p) => !used.has(p.forward) && !used.has(p.backward)) ?? MOTOR_PIN_PAIRS[0]
+  }
+
+  /** The first LED pin no motor wire or other LED uses (or the first, if all are taken). */
+  freeLedPin(): number {
+    const used = new Set(this.parts.flatMap((p) => [p.gpio, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])]))
+    return LED_PINS.find((g) => !used.has(g)) ?? LED_PINS[0]
   }
 
   /** A wheel or gear fits on a motor's, axle's or rod's shaft end if that end is free and it wouldn't cut into a part (see blockedBy). */

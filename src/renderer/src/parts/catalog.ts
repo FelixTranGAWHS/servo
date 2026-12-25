@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { LAYER_U, STUD_U, WHEEL_U, gearRadius, isBattery, isRod, shaftAxis, type Box, type PartType, type Placed, type Teeth } from './assembly'
+import { LAYER_U, STUD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, shaftAxis, type Box, type PartType, type Placed, type Teeth } from './assembly'
 import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
@@ -39,6 +39,10 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   driver: { name: 'Motor Driver', w: 2, h: 2, d: 2, color: 0x6a42c2 }, // runs two motors from the battery, switched by the Pi's pins
   battery: { name: 'Battery Pack 4×AA', w: 2, h: 2, d: 2, color: 0x3a7bd5, size: '4×AA' },
   battery2s: { name: 'Battery Pack Li-ion', w: 1, h: 2, d: 2, color: 0x16a085, size: 'Li-ion' },
+  // A 10 mm LED on a little board, its resistor built in, like kit LED modules. 2 layers tall: the LED stands on its legs.
+  led: { name: 'Red LED', w: 1, h: 2, d: 1, color: 0xff2a1a, size: 'Red' },
+  ledYellow: { name: 'Yellow LED', w: 1, h: 2, d: 1, color: 0xffc21a, size: 'Yellow' },
+  ledGreen: { name: 'Green LED', w: 1, h: 2, d: 1, color: 0x2bff4a, size: 'Green' },
 }
 
 /** A part's own size in grid steps, before it's turned or tipped (the catalog lists studs and layers). */
@@ -123,13 +127,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type)) {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || isLed(type)) {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -250,6 +254,52 @@ function casterModel(ghost?: THREE.Material): THREE.Group {
   put(g, new THREE.SphereGeometry(CASTER.radius, 24, 16), mat(metal), 0, ballY, 0)
   return g
 }
+
+/**
+ * LED module: a 10 mm diffused LED (easy to see lit up from across the room) standing on its two legs over a small black
+ * board with its resistor, on a 1×1 stud mount. The lens is tinted its color even when off, like a real one.
+ * userData.lens: the lens, whose own material glows; userData.core: the bright spot inside, shown while lit (see
+ * electricity/cables.ts); userData.pins: where its signal and ground wires plug into the header.
+ */
+function ledModel(type: PartType, ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const color = new THREE.Color(CATALOG[type].color)
+  const bottom = -LAYER // 2 layers tall, centered on its cell
+  const mountTop = bottom + STUD * 0.2 + 0.0005
+  put(g, new THREE.BoxGeometry(STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
+  const boardTop = mountTop + 0.0016
+  put(g, new THREE.BoxGeometry(0.022, 0.0016, 0.022), ghost ?? ledBoard, 0, mountTop + 0.0008, 0, true)
+  put(g, new THREE.BoxGeometry(0.0032, 0.0012, 0.0016), ghost ?? resistorTan, 0.006, boardTop + 0.0006, 0.004) // the resistor
+  const legTop = boardTop + 0.005 // the LED stands on its legs, a little off the board
+  for (const x of [-0.00127, 0.00127]) put(g, legGeo, ghost ?? metal, x, (boardTop + legTop) / 2, 0)
+  // Diffused plastic: its own color, a bit see-through, glowing that color when lit.
+  const lensMat = ghost ?? new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.5), emissive: pureGlow(color), emissiveIntensity: 0, transparent: true, opacity: 0.85, roughness: 0.45 })
+  put(g, new THREE.CylinderGeometry(0.0058, 0.0058, 0.001, 28), lensMat, 0, legTop + 0.0005, 0) // the flange at its base
+  const bodyTop = legTop + 0.001 + 0.0086
+  const lens = put(g, new THREE.CylinderGeometry(0.005, 0.005, 0.0086, 28), lensMat, 0, (legTop + 0.001 + bodyTop) / 2, 0)
+  put(g, new THREE.SphereGeometry(0.005, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), lensMat, 0, bodyTop, 0) // domed top
+  if (!ghost) {
+    // The two metal posts inside (seen through the plastic) and the white-hot chip glowing on top of them when lit.
+    for (const x of [-0.0012, 0.0012]) put(g, postGeo, metal, x, legTop + 0.003, 0)
+    const core = put(g, coreGeo, new THREE.MeshBasicMaterial({ color: color.clone().lerp(new THREE.Color(0xffffff), 0.7) }), 0, legTop + 0.0055, 0)
+    core.visible = false
+    core.raycast = () => {}
+    g.userData.core = core
+  }
+  const pinGeo = new THREE.BoxGeometry(0.0007, 0.005, 0.0007)
+  const pins = { signal: new THREE.Vector3(-0.00127, boardTop + 0.005, -0.008), ground: new THREE.Vector3(0.00127, boardTop + 0.005, -0.008) }
+  for (const at of Object.values(pins)) put(g, pinGeo, ghost ?? metal, at.x, at.y - 0.0025, at.z)
+  g.userData.lens = lens
+  g.userData.pins = pins
+  return g
+}
+/** The LED's color without its faint traces of the other channels, which turn white when it glows very bright. */
+const pureGlow = (c: THREE.Color) => new THREE.Color(...c.toArray().map((v) => (v < 0.1 ? 0 : v)))
+const legGeo = new THREE.CylinderGeometry(0.0003, 0.0003, 0.005, 6)
+const postGeo = new THREE.BoxGeometry(0.0008, 0.005, 0.0004)
+const coreGeo = new THREE.SphereGeometry(0.0022, 16, 10)
+const ledBoard = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.6 })
+const resistorTan = new THREE.MeshStandardMaterial({ color: 0xd9b98a, roughness: 0.6 })
 
 /** Axle: two gray pillow-block bearings on a stud mount, with a metal rod through both. */
 function axleModel(ghost?: THREE.Material): THREE.Group {

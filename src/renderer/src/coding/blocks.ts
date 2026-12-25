@@ -8,7 +8,11 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[]): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[]): void {
+  const ledOptions = (): [string, string][] => {
+    const list = leds()
+    return list.length ? list.map((l): [string, string] => [`${CATALOG[l.type].name} #${l.id} (pin ${l.gpio})`, String(l.id)]) : [['(add an LED first)', 'none']]
+  }
   const motorOptions = (): [string, string][] => {
     const list = motors()
     return list.length
@@ -49,6 +53,18 @@ export function defineServoBlocks(motors: () => Part[]): void {
         this.setNextStatement(true)
         this.setColour(45)
         this.setTooltip('Stop a motor.')
+      },
+    },
+    servo_led: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput()
+          .appendField('turn')
+          .appendField(new Blockly.FieldDropdown(ledOptions), 'LED')
+          .appendField(new Blockly.FieldDropdown([['on', 'on'], ['off', 'off'], ['the other way', 'toggle']]), 'STATE')
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(65)
+        this.setTooltip('Light an LED up, turn it off, or flip it (on if it was off).')
       },
     },
     servo_wait: {
@@ -103,6 +119,14 @@ export function defineServoBlocks(motors: () => Part[]): void {
       const names = motorVars(block, gen)
       return names.length ? names.map((name) => `${name}.stop()${js ? ';' : ''}\n`).join('') : missing(gen)
     }
+    gen.forBlock.servo_led = (block: Blockly.Block) => {
+      const led = leds().find((l) => String(l.id) === block.getFieldValue('LED'))
+      if (led?.gpio === undefined) return js ? '// (LED not found: pick one in the block)\n' : '# (LED not found: pick one in the block)\n'
+      const name = `led_${led.id}`
+      defs(gen)[name] = js ? `const ${name} = new LED(${led.gpio})` : `${name} = LED(${led.gpio})`
+      if (!js) defs(gen)['import_gpiozero_led'] = 'from gpiozero import LED'
+      return `${name}.${block.getFieldValue('STATE')}()${js ? ';' : ''}\n`
+    }
     gen.forBlock.servo_wait = (block: Blockly.Block) => {
       if (!js) defs(gen)['import_sleep'] = 'from time import sleep'
       return js ? `await sleep(${Number(block.getFieldValue('SECONDS'))});\n` : `sleep(${Number(block.getFieldValue('SECONDS'))})\n`
@@ -136,6 +160,9 @@ export const TOOLBOX = {
     { kind: 'category', name: 'Motors', colour: '45', contents: [
       { kind: 'block', type: 'servo_motor_run' },
       { kind: 'block', type: 'servo_motor_stop' },
+    ] },
+    { kind: 'category', name: 'Lights', colour: '65', contents: [
+      { kind: 'block', type: 'servo_led' },
     ] },
     { kind: 'category', name: 'Control', colour: '120', contents: [
       { kind: 'block', type: 'servo_wait' },

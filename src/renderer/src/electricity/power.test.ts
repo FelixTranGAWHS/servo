@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Assembly, LAYER_U, STUD_U, type Box } from '../parts/assembly.ts'
 import { PowerSystem, motorAmps, openVolts, powerBudget } from './power.ts'
-import { BATTERIES } from '../physics/config.ts'
+import { BATTERIES, ELECTRIC } from '../physics/config.ts'
 
 const S = (b: Box): Box => ({ x: b.x * STUD_U, y: b.y * LAYER_U, z: b.z * STUD_U, w: b.w * STUD_U, h: b.h * LAYER_U, d: b.d * STUD_U }) // studs and layers → grid steps
 
@@ -116,4 +116,14 @@ test('a Motor Driver keeps its pins when another one is deleted, and the freed p
   assert.equal(a.powerDriver(), d2) // the battery now plugs into the one that's left
   const d3 = a.place('driver', S({ x: 3, y: 1, z: 0, w: 2, h: 2, d: 2 }))!
   assert.deepEqual(a.driverPins(d3.id)!.A, { forward: 17, backward: 18 })
+})
+
+test('a lit LED shows on the power meter and adds its current; an unlit one draws nothing', () => {
+  const { a } = build({ driver: false })
+  const led = a.place('ledGreen', S({ x: 4, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  const off = new PowerSystem(a, false).step(0.1, [])
+  const on = new PowerSystem(a, false).step(0.1, [], (g) => (g === led.gpio ? 1 : 0))
+  assert.equal(off.loads.some((l) => l.kind === 'led'), false)
+  assert.deepEqual(on.loads.find((l) => l.kind === 'led'), { id: led.id, kind: 'led', amps: ELECTRIC.ledAmps })
+  assert.ok(on.amps > off.amps)
 })

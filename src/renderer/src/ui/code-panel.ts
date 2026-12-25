@@ -35,7 +35,8 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     else highlight([])
   })
 
-  defineServoBlocks(() => assembly.parts.filter((p) => p.type === 'motor'), () => assembly.parts.filter((p) => isLed(p.type)))
+  defineServoBlocks(() => assembly.parts.filter((p) => p.type === 'motor'), () => assembly.parts.filter((p) => isLed(p.type)),
+    () => assembly.parts.filter((p) => p.type === 'distance'))
   const workspace = Blockly.inject('blockly-area', {
     toolbox: TOOLBOX,
     renderer: 'zelos', // rounded, Scratch-like blocks

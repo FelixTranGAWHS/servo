@@ -1,6 +1,6 @@
 import * as Blockly from 'blockly'
 import { javascriptGenerator, Order as JsOrder } from 'blockly/javascript'
-import { pythonGenerator } from 'blockly/python'
+import { pythonGenerator, Order as PyOrder } from 'blockly/python'
 import type { Part } from '../parts/assembly'
 import { CATALOG } from '../parts/catalog'
 
@@ -8,7 +8,11 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[]): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[]): void {
+  const sensorOptions = (): [string, string][] => {
+    const list = sensors()
+    return list.length ? list.map((s): [string, string] => [`${CATALOG.distance.name} #${s.id}`, String(s.id)]) : [['(add a Distance Sensor first)', 'none']]
+  }
   const ledOptions = (): [string, string][] => {
     const list = leds()
     return list.length ? list.map((l): [string, string] => [`${CATALOG[l.type].name} #${l.id} (pin ${l.gpio})`, String(l.id)]) : [['(add an LED first)', 'none']]
@@ -65,6 +69,14 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[]): voi
         this.setNextStatement(true)
         this.setColour(65)
         this.setTooltip('Light an LED up, turn it off, or flip it (on if it was off).')
+      },
+    },
+    servo_distance: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('distance from').appendField(new Blockly.FieldDropdown(sensorOptions), 'SENSOR').appendField('in cm')
+        this.setOutput(true, 'Number')
+        this.setColour(290)
+        this.setTooltip('How far away the thing in front of the sensor is, in centimeters (0 to 100: it reads 100 when nothing is that close).')
       },
     },
     servo_wait: {
@@ -127,6 +139,15 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[]): voi
       if (!js) defs(gen)['import_gpiozero_led'] = 'from gpiozero import LED'
       return `${name}.${block.getFieldValue('STATE')}()${js ? ';' : ''}\n`
     }
+    gen.forBlock.servo_distance = (block: Blockly.Block): [string, number] => {
+      const s = sensors().find((p) => String(p.id) === block.getFieldValue('SENSOR'))
+      if (s?.echo === undefined) return ['0', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
+      const name = `distance_sensor_${s.id}`
+      defs(gen)[name] = js ? `const ${name} = new DistanceSensor({ echo: ${s.echo}, trigger: ${s.trigger} })` : `${name} = DistanceSensor(echo=${s.echo}, trigger=${s.trigger})`
+      if (!js) defs(gen)['import_gpiozero_distance'] = 'from gpiozero import DistanceSensor'
+      // Rounded to 0.1 cm, so it prints neatly; a function call, so it's safe inside any math around it.
+      return [js ? `Math.round(${name}.distance * 1000) / 10` : `round(${name}.distance * 100, 1)`, js ? JsOrder.DIVISION : PyOrder.FUNCTION_CALL]
+    }
     gen.forBlock.servo_wait = (block: Blockly.Block) => {
       if (!js) defs(gen)['import_sleep'] = 'from time import sleep'
       return js ? `await sleep(${Number(block.getFieldValue('SECONDS'))});\n` : `sleep(${Number(block.getFieldValue('SECONDS'))})\n`
@@ -163,6 +184,9 @@ export const TOOLBOX = {
     ] },
     { kind: 'category', name: 'Lights', colour: '65', contents: [
       { kind: 'block', type: 'servo_led' },
+    ] },
+    { kind: 'category', name: 'Sensors', colour: '290', contents: [
+      { kind: 'block', type: 'servo_distance' },
     ] },
     { kind: 'category', name: 'Control', colour: '120', contents: [
       { kind: 'block', type: 'servo_wait' },

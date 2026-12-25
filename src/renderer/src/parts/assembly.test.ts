@@ -415,3 +415,12 @@ test('each LED gets its own GPIO pin, never one a motor wire uses', () => {
   a.plugWire(motor, 'forward', 15) // a student moved a motor wire onto the next LED pin
   assert.equal(a.place('led', S({ x: 0, y: 1, z: 2, w: 1, h: 2, d: 1 }))!.gpio, 7)
 })
+
+test('a Distance Sensor gets its own trigger and echo pins, apart from the LEDs', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  a.place('led', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 1 }))
+  const sensor = a.place('distance', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  assert.deepEqual([sensor.trigger, sensor.echo], [14, 15])
+  assert.equal(a.place('led', S({ x: 2, y: 1, z: 0, w: 1, h: 2, d: 1 }))!.gpio, 7)
+})

@@ -11,6 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
+  | 'distance'
 
 /** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
 export const isStructure = (type: PartType) => /^(plate|brick|bar|rod)/.test(type)
@@ -55,6 +56,8 @@ export interface Part extends Box {
   slot?: number
   /** LEDs: the GPIO pin its wire is plugged into, like gpiozero's LED(4). Its other wire goes to a ground pin. */
   gpio?: number
+  /** Distance Sensors: the GPIO pins its trigger and echo wires are plugged into, like gpiozero's DistanceSensor(echo=8, trigger=7). */
+  trigger?: number; echo?: number
 }
 
 /** One of a Motor Driver's two channels: each runs one motor from two GPIO pins (IN1, IN2) out of two terminals (OUT1, OUT2). */
@@ -65,7 +68,7 @@ export interface DriverTerminal { driver: Part; channel: Channel; out: 1 | 2 }
 /** Pin pairs handed to new motors in order, as on many real Pi motor boards. */
 export const MOTOR_PIN_PAIRS: MotorPins[] = [[17, 18], [22, 23], [24, 25], [5, 6], [12, 13], [19, 26], [20, 21], [16, 27]]
   .map(([forward, backward]) => ({ forward, backward }))
-/** Pins handed to new LEDs in order: ones the motor pairs and the screen's I2C pins (2, 3) don't use. */
+/** Pins handed to new LEDs and sensors in order: ones the motor pairs and the screen's I2C pins (2, 3) don't use. */
 export const LED_PINS = [4, 14, 15, 7, 8, 9, 10, 11]
 export interface Mate { kind: 'fixed' | 'concentric'; a: number; b: number }
 /** Gear sizes, by number of teeth: small, medium and large. */
@@ -377,7 +380,8 @@ export class Assembly {
     if (rot % 4) part.rot = rot % 4
     if (up && up !== 'y+') part.up = up
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
-    if (isLed(type)) part.gpio = this.freeLedPin()
+    if (isLed(type)) part.gpio = this.freePin()
+    if (type === 'distance') { part.trigger = this.freePin(); part.echo = this.freePin([part.trigger]) }
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))
       const slot = [0, 1, 2, 3].find((s) => !taken.has(s))
@@ -467,9 +471,9 @@ export class Assembly {
     return MOTOR_PIN_PAIRS.find((p) => !used.has(p.forward) && !used.has(p.backward)) ?? MOTOR_PIN_PAIRS[0]
   }
 
-  /** The first LED pin no motor wire or other LED uses (or the first, if all are taken). */
-  freeLedPin(): number {
-    const used = new Set(this.parts.flatMap((p) => [p.gpio, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])]))
+  /** The first LED and sensor pin no motor wire, LED, sensor (or `also`) uses (or the first, if all are taken). */
+  freePin(also: number[] = []): number {
+    const used = new Set([...also, ...this.parts.flatMap((p) => [p.gpio, p.trigger, p.echo, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])])])
     return LED_PINS.find((g) => !used.has(g)) ?? LED_PINS[0]
   }
 

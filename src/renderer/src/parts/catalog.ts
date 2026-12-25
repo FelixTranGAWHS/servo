@@ -43,6 +43,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   led: { name: 'Red LED', w: 1, h: 2, d: 1, color: 0xff2a1a, size: 'Red' },
   ledYellow: { name: 'Yellow LED', w: 1, h: 2, d: 1, color: 0xffc21a, size: 'Yellow' },
   ledGreen: { name: 'Green LED', w: 1, h: 2, d: 1, color: 0x2bff4a, size: 'Green' },
+  distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
 }
 
 /** A part's own size in grid steps, before it's turned or tipped (the catalog lists studs and layers). */
@@ -127,13 +128,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || isLed(type)) {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || isLed(type) || type === 'distance') {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'distance' ? distanceModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -300,6 +301,35 @@ const postGeo = new THREE.BoxGeometry(0.0008, 0.005, 0.0004)
 const coreGeo = new THREE.SphereGeometry(0.0022, 16, 10)
 const ledBoard = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.6 })
 const resistorTan = new THREE.MeshStandardMaterial({ color: 0xd9b98a, roughness: 0.6 })
+
+/**
+ * Distance Sensor: an ultrasonic board standing on a 1×1 stud mount, its two silver eyes facing +z (one clicks, the other
+ * listens for the echo). userData.eye: the point between its eyes it measures from, facing userData.facing;
+ * userData.pins: where its four wires plug into the header on its back (5V, trigger, echo, ground).
+ */
+function distanceModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 1, 1)
+  put(g, new THREE.BoxGeometry(0.03, 0.003, 0.008), mat(ledBoard), 0, MOUNT_TOP + 0.0015, 0.002) // the foot the board stands in
+  const boardBottom = MOUNT_TOP + 0.002, boardH = 0.02, eyeY = boardBottom + boardH / 2
+  put(g, new THREE.BoxGeometry(0.038, boardH, 0.0016), mat(partMaterial('distance')), 0, eyeY, 0.002, true)
+  for (const x of [-0.0095, 0.0095]) {
+    put(g, alongZ(new THREE.CylinderGeometry(0.0065, 0.0065, 0.011, 28)), mat(metal), x, eyeY, 0.0083)
+    put(g, alongZ(new THREE.CylinderGeometry(0.0055, 0.0055, 0.0004, 24)), mat(eyeMesh), x, eyeY, 0.014) // the mesh over each eye
+  }
+  put(g, new THREE.BoxGeometry(0.005, 0.002, 0.0015), mat(metal), 0, boardBottom + boardH - 0.0025, 0.0034) // the crystal
+  const pins = {
+    vcc: new THREE.Vector3(-0.00381, boardBottom + 0.0025, -0.0045), trigger: new THREE.Vector3(-0.00127, boardBottom + 0.0025, -0.0045),
+    echo: new THREE.Vector3(0.00127, boardBottom + 0.0025, -0.0045), ground: new THREE.Vector3(0.00381, boardBottom + 0.0025, -0.0045),
+  }
+  for (const at of Object.values(pins)) put(g, alongZ(new THREE.BoxGeometry(0.0007, 0.0055, 0.0007)), mat(metal), at.x, at.y, at.z + 0.0026)
+  g.userData.eye = new THREE.Vector3(0, eyeY, 0.0145)
+  g.userData.facing = new THREE.Vector3(0, 0, 1)
+  g.userData.pins = pins
+  return g
+}
+const eyeMesh = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.9 })
 
 /** Axle: two gray pillow-block bearings on a stud mount, with a metal rod through both. */
 function axleModel(ghost?: THREE.Material): THREE.Group {

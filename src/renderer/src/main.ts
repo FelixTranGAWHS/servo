@@ -22,6 +22,8 @@ import { confirmDelete } from './ui/confirm-delete'
 import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
+import { readDistances, type DistanceReading } from './physics/sensors'
+import { createSensorReadout } from './ui/sensor-readout'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -208,6 +210,14 @@ function undo(): void {
   menu.refresh()
 }
 
+// Distance Sensors measure about 15 times a second (like a real one pinging), while building too: the readout shows what
+// each one sees, and a running program gets the readings (DistanceSensor.distance).
+const readout = createSensorReadout(view.scene)
+let distances = new Map<number, DistanceReading>()
+let sinceSensed = Infinity
+runner.sensors = () => Object.fromEntries(assembly.parts.filter((p) => p.type === 'distance' && p.echo !== undefined)
+  .map((p) => [p.echo!, { trigger: p.trigger!, distance: distances.get(p.id)?.distance ?? 1 }]))
+
 const fly = setupFlyKeys(view.camera, view.controls)
 const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {
@@ -228,6 +238,13 @@ view.renderer.setAnimationLoop(() => {
   sim?.setMotorPowers((m) => driveOf(m)?.power ?? 0, (m) => driveOf(m)?.volts ?? 0)
   sim?.step(dt)
   burnouts.update(dt)
+  sinceSensed += dt
+  if (sinceSensed > 1 / 15) {
+    sinceSensed = 0
+    distances = readDistances(assembly, meshes)
+    readout.update(distances)
+    runner.feed()
+  }
   cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (reading?.state === 'ok' || reading?.state === 'unlimited' ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
   meter.update(reading)
   view.render()

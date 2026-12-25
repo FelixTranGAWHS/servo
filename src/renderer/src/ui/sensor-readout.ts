@@ -1,0 +1,62 @@
+import * as THREE from 'three'
+import { SENSOR_RANGE, type DistanceReading } from '../physics/sensors'
+
+/**
+ * Live readout over each Distance Sensor: a tag with what it measures ("32 cm"), and a faint beam from its eyes to the
+ * thing it sees, so students can tell what it's pointed at. Shown while building and while the robot drives.
+ */
+export function createSensorReadout(scene: THREE.Scene) {
+  const shown = new Map<number, { tag: THREE.Sprite; beam: THREE.Line; text: string }>()
+  const beamMat = new THREE.LineBasicMaterial({ color: 0x4dabf7, transparent: true, opacity: 0.8 })
+  return {
+    update(readings: Map<number, DistanceReading>): void {
+      for (const [id, r] of readings) {
+        let s = shown.get(id)
+        if (!s) {
+          s = { tag: makeTag(), beam: new THREE.Line(new THREE.BufferGeometry(), beamMat), text: '' }
+          s.beam.raycast = () => {}
+          scene.add(s.tag, s.beam)
+          shown.set(id, s)
+        }
+        s.beam.geometry.setFromPoints([r.from, r.to])
+        s.tag.position.copy(r.from).add(new THREE.Vector3(0, 0.03, 0))
+        const text = r.distance >= SENSOR_RANGE ? 'nothing ahead' : `${Math.round(r.distance * 100)} cm`
+        if (text !== s.text) { s.text = text; draw(s.tag, text) }
+      }
+      for (const [id, s] of shown) {
+        if (readings.has(id)) continue
+        scene.remove(s.tag, s.beam)
+        s.beam.geometry.dispose()
+        ;(s.tag.material as THREE.SpriteMaterial).map?.dispose()
+        s.tag.material.dispose()
+        shown.delete(id)
+      }
+    },
+  }
+}
+
+function makeTag(): THREE.Sprite {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 64 })
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  // Same size on screen however far away, and drawn over the robot so it's never hidden behind a part (like the motor tags).
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, sizeAttenuation: false, depthTest: false }))
+  sprite.scale.set(0.1, 0.025, 1)
+  sprite.renderOrder = 10
+  sprite.raycast = () => {}
+  return sprite
+}
+
+function draw(tag: THREE.Sprite, text: string): void {
+  const texture = (tag.material as THREE.SpriteMaterial).map as THREE.CanvasTexture
+  const canvas = texture.image as HTMLCanvasElement
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = '#1f2633'
+  ctx.beginPath(); ctx.roundRect(4, 6, 248, 52, 26); ctx.fill()
+  ctx.fillStyle = '#4dabf7' // the beam's blue, so the tag reads as "this sensor's reading"
+  ctx.font = 'bold 32px system-ui, sans-serif'
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText(text, 128, 33)
+  texture.needsUpdate = true
+}

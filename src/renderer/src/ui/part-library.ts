@@ -28,6 +28,7 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'driver', name: 'Motor Driver', desc: 'lets the Pi run 2 motors' },
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
+    { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
   ] },
 ]
 

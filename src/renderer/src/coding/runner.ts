@@ -1,5 +1,8 @@
 import type { Part } from '../parts/assembly'
 
+/** What the program's sensors read, by echo pin: that sensor's trigger pin, and the distance it measures (m). */
+export type SensorReadings = Record<number, { trigger: number; distance: number }>
+
 export interface RunnerEvents {
   print: (text: string) => void
   error: (text: string) => void
@@ -10,6 +13,8 @@ export interface RunnerEvents {
 export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
+  /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
+  sensors: () => SensorReadings = () => ({})
 
   get running(): boolean { return this.worker !== null }
 
@@ -30,9 +35,12 @@ export class ProgramRunner {
       }
     }
     worker.onerror = (e) => { e.preventDefault(); this.stop(); on.error(e.message) }
-    worker.postMessage({ code })
+    worker.postMessage({ code, sensors: this.sensors() })
     this.worker = worker
   }
+
+  /** Sends the program fresh sensor readings. */
+  feed(): void { this.worker?.postMessage({ type: 'sensors', sensors: this.sensors() }) }
 
   stop(): void {
     this.worker?.terminate()

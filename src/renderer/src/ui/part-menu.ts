@@ -114,10 +114,17 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         }
       }
       if (isLed(item.type) && item.gpio !== undefined) {
-        rows.push(['Pin', ledPinPicker(item)])
+        rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
         rows.push(['In code', `LED(${item.gpio})`])
         rows.push(['About', 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])
+      }
+      if (item.type === 'distance' && item.echo !== undefined) {
+        rows.push(['Trigger pin', gpioPicker(item, 'trigger')])
+        rows.push(['Echo pin', gpioPicker(item, 'echo')])
+        rows.push(['In code', `DistanceSensor(echo=${item.echo}, trigger=${item.trigger})`])
+        rows.push(['Wires', `5V → Servo Pi pin 4 · trigger → pin ${physicalPin(item.trigger!)} (GPIO ${item.trigger}) · echo → pin ${physicalPin(item.echo)} (GPIO ${item.echo}) · ground → a GND pin`])
+        rows.push(['About', 'Clicks out a sound too high to hear, and times how long its echo takes to come back: that tells how far away the thing in front is (2 cm to 4 m). The blue beam shows what it sees.'])
       }
       if (item.type === 'pi') rows.push(['About', 'The computer that runs your program. Motors and sensors connect to its GPIO pins (2–27).'])
       if (item.type === 'driver') driverRows(item, rows)
@@ -200,10 +207,11 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     return select
   }
 
-  function ledPinPicker(led: Part): HTMLElement {
+  /** A pin picker for an LED's pin, or a Distance Sensor's trigger or echo pin. */
+  function gpioPicker(part: Part, key: 'gpio' | 'trigger' | 'echo'): HTMLElement {
     const select = document.createElement('select')
-    for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, led.gpio === n))
-    select.addEventListener('change', () => { led.gpio = Number(select.value); edited(); showProperties(led.id) })
+    for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, part[key] === n))
+    select.addEventListener('change', () => { part[key] = Number(select.value); edited(); showProperties(part.id) })
     return select
   }
 

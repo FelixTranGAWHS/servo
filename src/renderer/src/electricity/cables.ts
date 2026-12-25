@@ -9,7 +9,8 @@ const NEON = 3 // how bright a lit LED is: the 3D view's bloom (ui/scene.ts) mak
 // those pins, into that driver's OUT1/OUT2 screw terminals (the safe way: see electricity/power.ts). Every motor wire
 // has a plug at both ends that students unplug and plug back in (see ui/port-hover.ts).
 // Also drawn here, but fixed in place: each Motor Driver's signal wires to the Servo Pi, the battery's power lead, and
-// each LED's two wires (its GPIO pin and a ground pin). LEDs light up here too, when their pin is on.
+// each LED's two wires (its GPIO pin and a ground pin), and each Distance Sensor's four (5V, trigger, echo, ground).
+// LEDs light up here too, when their pin is on.
 
 const RADIUS = 0.0011
 const COLORS: Record<WireEnd, number> = { forward: 0xe53935, backward: 0x2b2b2b }
@@ -83,6 +84,7 @@ export class Cables {
       this.signalWires(piMesh, flow, seen)
       this.batteryLead(piMesh, flow, seen)
       this.ledWires(piMesh, flow, seen)
+      this.sensorWires(piMesh, seen)
     }
     // An LED glows as brightly as its pin is on (PWM dims it), and only while the Servo Pi has power.
     for (const led of this.assembly.parts) {
@@ -225,6 +227,25 @@ export class Cables {
         const id = `led:${led.id}:${end}`
         seen.add(id)
         this.strand(id, color, model.localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, glow)
+      }
+    })
+  }
+
+  /** Each Distance Sensor's wires: red to 5V (pin 4), orange to its trigger pin, green to its echo pin, black to a ground pin. */
+  private sensorWires(piMesh: THREE.Object3D, seen: Set<string>): void {
+    this.assembly.parts.filter((p) => p.type === 'distance' && p.echo !== undefined).forEach((sensor, k) => {
+      const mesh = this.meshes.get(sensor.id)
+      const model = mesh?.children[0]
+      const pins = model?.userData.pins as Record<'vcc' | 'trigger' | 'echo' | 'ground', THREE.Vector3> | undefined
+      if (!mesh || !model || !pins) return
+      mesh.updateWorldMatrix(true, true)
+      const wires = [['vcc', 0xe53935, 4], ['trigger', 0xff9f1c, physicalPin(sensor.trigger!)], ['echo', 0x2fbf71, physicalPin(sensor.echo!)], ['ground', 0x2b2b2b, GND_PINS[4 + (k % 4)]]] as const
+      for (const [end, color, pin] of wires) {
+        const top = pinTop(piMesh, pin)
+        if (!top) continue
+        const id = `sensor:${sensor.id}:${end}`
+        seen.add(id)
+        this.strand(id, color, model.localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, 0)
       }
     })
   }

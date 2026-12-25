@@ -3,12 +3,13 @@ import type { Part } from '../parts/assembly'
 /**
  * What the program's sensors read. distance: each Distance Sensor, by its echo pin: its trigger pin and what it measures (m).
  * color: what the Color Sensor sees (it's on the I2C pins, so it needs no pin numbers), or null with no Color Sensor.
- * buttons: each Push Button, by its GPIO pin: whether it's pressed.
+ * buttons: each Push Button, by its GPIO pin: whether it's pressed. motion: each Motion Sensor, by its GPIO pin: whether it sees movement.
  */
 export interface SensorReadings {
   distance: Record<number, { trigger: number; distance: number }>
   color: { rgb: [number, number, number]; name: string } | null
   buttons: Record<number, boolean>
+  motion: Record<number, boolean>
 }
 
 export interface RunnerEvents {
@@ -22,7 +23,9 @@ export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {} })
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {} })
+  /** The program has started (Python takes a few seconds to load): a story waits for it. Stays true after it ends, until Stop. */
+  ready = false
 
   get running(): boolean { return this.worker !== null }
 
@@ -32,6 +35,7 @@ export class ProgramRunner {
     worker.onmessage = (e) => {
       const m = e.data
       if (m.type === 'pin') this.pins.set(m.pin, m.value)
+      else if (m.type === 'ready') this.ready = true
       else if (m.type === 'print') on.print(m.text)
       else if (m.type === 'error') { this.stop(); on.error(m.text) } // a crash turns every pin off, so nothing runs away
       else {
@@ -54,6 +58,7 @@ export class ProgramRunner {
     this.worker?.terminate()
     this.worker = null
     this.pins.clear()
+    this.ready = false
   }
 
   /** A GPIO pin's value as the program left it: 0 (off) to 1 (fully on). */

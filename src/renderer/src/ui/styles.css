@@ -268,6 +268,8 @@ dialog.burnout h3 { color: #c93338; }
 .mission-panel { position: absolute; top: 14px; left: 14px; width: 272px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); font-size: 12.5px; z-index: 3; }
 .mission-panel[hidden] { display: none; }
 .mp-brief { margin: 0; color: var(--ink-soft); line-height: 1.35; }
+.mp-story { font-style: italic; color: var(--ink); line-height: 1.35; }
+.mp-story:empty { display: none; }
 .mp-goal { display: flex; align-items: center; gap: 8px; }
 .mp-tick { width: 16px; height: 16px; flex: none; border: 2px solid var(--line); border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff; }
 .mp-goal.ok .mp-tick { background: var(--green); border-color: var(--green); }

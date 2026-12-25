@@ -1,0 +1,90 @@
+// Stories (scenarios): a short tale with a problem the student solves with a build and a program, like Stop the burglar.
+// Its characters walk set paths (kinematic: they're moved, not pushed by physics, so they never jitter). Servo plays the
+// story out, checks each goal, and explains a failure. Positions are on the floor (x, z), in meters.
+
+export interface Point { x: number; z: number }
+/** A point to walk to, and how long to stand there after (s). */
+export interface Leg extends Point { wait?: number }
+/** Where a character is: on the floor, which way it faces (radians about y; 0 faces +z), and how fast it's going (m/s). */
+export interface Pose extends Point { heading: number; speed: number }
+
+/** A walk: from `from`, starting at `start` (s), along each leg at `speed` m/s. Before it starts the character isn't there. */
+export class Walk {
+  private segs: { t0: number; t1: number; a: Point; b: Point; heading: number }[] = []
+  /** When it reaches each leg's point (s). */
+  readonly arrivals: number[] = []
+  readonly end: number
+  readonly start: number
+  readonly stays: boolean
+  /** stays: after the last leg it stands there; otherwise it's gone (it walked out). */
+  constructor(from: Point, legs: Leg[], speed: number, start: number, stays = true) {
+    this.start = start
+    this.stays = stays
+    let t = start, a = from, heading = 0
+    for (const leg of legs) {
+      const d = Math.hypot(leg.x - a.x, leg.z - a.z)
+      if (d > 0) heading = Math.atan2(leg.x - a.x, leg.z - a.z)
+      this.segs.push({ t0: t, t1: t + d / speed, a, b: leg, heading })
+      t += d / speed
+      this.arrivals.push(t)
+      if (leg.wait) { this.segs.push({ t0: t, t1: t + leg.wait, a: leg, b: leg, heading }); t += leg.wait }
+      a = leg
+    }
+    this.end = t
+  }
+
+  at(t: number): Pose | null {
+    if (t < this.start) return null
+    for (const s of this.segs) {
+      if (t > s.t1) continue
+      const k = s.t1 > s.t0 ? (t - s.t0) / (s.t1 - s.t0) : 1
+      const moving = s.a !== s.b
+      return { x: s.a.x + (s.b.x - s.a.x) * k, z: s.a.z + (s.b.z - s.a.z) * k, heading: s.heading, speed: moving ? Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z) / (s.t1 - s.t0) : 0 }
+    }
+    const last = this.segs[this.segs.length - 1]
+    return this.stays && last ? { x: last.b.x, z: last.b.z, heading: last.heading, speed: 0 } : null
+  }
+
+  /** Every point it walks through, for drawing its path on the floor. */
+  points(): Point[] { return this.segs.length ? [this.segs[0].a, ...this.segs.filter((s) => s.a !== s.b).map((s) => s.b)] : [] }
+}
+
+export type Kind = 'robber' | 'cat' | 'visitor'
+export interface Character { name: string; kind: Kind; height: number; walk: Walk }
+
+/** A moment of the story, as the build plays it: what sounds and shines, and who the Motion Sensors see moving. */
+export interface Frame {
+  t: number
+  buzzer: boolean
+  light: boolean
+  /** Names of the characters any Motion Sensor sees moving now. */
+  sees: Set<string>
+}
+/** What the build has, for the hints. */
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean }
+
+export interface Story {
+  title: string
+  brief: string
+  goals: string[]
+  cast: Character[]
+  step(f: Frame): void
+  /** Each goal: passed (true), failed (false), or not decided yet (null). */
+  status(): (boolean | null)[]
+  /** The story is over: every goal is decided. */
+  done(): boolean
+  /** What's happening now, in a line. */
+  caption(t: number): string
+  /** Why goals failed, in a student's words (once done), or what the build is missing (before Play). */
+  notes(has: Has): string[]
+  /** Whether the story presses the build's Push Buttons now (a visitor ringing the doorbell). */
+  pressing(t: number): boolean
+}
+
+/** What a missing part needs, for setup notes. */
+export const ADD = {
+  motion: 'Add a Motion Sensor (Electronics): it sees people and pets move.',
+  buzzer: 'Add a Buzzer (Electronics): it makes the sound.',
+  led: 'Add an LED (Electronics): it’s the light.',
+  button: 'Add a Push Button (Electronics): it’s the doorbell the visitor presses.',
+}

@@ -24,7 +24,14 @@ import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
 import { createMission } from './ui/mission-panel'
-import { readColors, readDistances, type ColorReading, type DistanceReading } from './physics/sensors'
+import { MotionSensors, readColors, readDistances, type ColorReading, type DistanceReading, type MotionReading } from './physics/sensors'
+import { createMotionCones } from './ui/motion-cones'
+import { createStory } from './ui/story-panel'
+import { frontPorch, livingRoom } from './ui/story-scenery'
+import { setupMissionMenu } from './ui/mission-menu'
+import { stopTheBurglar } from './missions/burglar'
+import { smartDoorbell } from './missions/doorbell'
+import { isLed } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
 import { createBuzzerSound } from './ui/buzzer-sound'
@@ -88,6 +95,7 @@ function togglePlay(): void {
     power = reading = null
     runner.stop() // a program can't keep running once its robot is put back
     pushButtons.reset()
+    motionSensors.reset()
     codeUI.resetRunButton()
     burnouts.reset() // a fresh board
   } else {
@@ -171,9 +179,20 @@ const codeUI = setupSecondWindow({
 
 // ⚑ Mission (M): the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
+// Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
+const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def })
+const stories = [
+  storyOf({ make: () => stopTheBurglar(), scenery: livingRoom, view: { position: [2.3, 3.3, 4.8], target: [-0.5, 0.4, 0.2] } }),
+  storyOf({ make: () => smartDoorbell(), scenery: frontPorch, view: { position: [3.2, 2.6, 6], target: [-0.3, 0.6, 1.2] } }),
+]
+const missions = setupMissionMenu([
+  { id: 'delivery', title: 'Delivery Bot', about: 'A mission: carry a Cargo Box from A to B and stop at the red line, with few parts and little power', set: mission.set },
+  { id: 'burglar', title: 'Story: Stop the burglar', about: 'Sound an alarm when a robber sneaks in, but not for the cat (Motion Sensor + Buzzer)', set: stories[0].set },
+  { id: 'doorbell', title: 'Story: Smart doorbell', about: 'Light the porch when a visitor walks up, and ring when they press the button (Motion Sensor, LED, Push Button, Buzzer)', set: stories[1].set },
+])
 
 const file = setupFileMenu({
-  assembly, tool, history, code: codeUI.code, power: meter, mission,
+  assembly, tool, history, code: codeUI.code, power: meter, mission: missions,
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
   opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
   photo: () => view.photo([...meshes.values()]),
@@ -214,7 +233,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyU') buildUnder()
   if (e.code === 'KeyL') tool.liftBuild()
   if (e.code === 'KeyJ') connectors.toggleAll()
-  if (e.code === 'KeyM') mission.set(!mission.on())
+  if (e.code === 'KeyM') missions.toggleMenu()
   if (e.code === 'KeyP') codeUI.popOut()
   if (e.code === 'KeyH') toggleHelp()
   const ctrl = e.ctrlKey || e.metaKey // Ctrl on Windows, ⌘ on Mac
@@ -239,7 +258,7 @@ const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, ass
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, file, mission, get sim() { return sim } } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, file, mission, missions, stories, get sim() { return sim } } })
 /** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
 const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 
@@ -259,6 +278,11 @@ const pushButtons = createPushButtons({ dom: view.renderer.domElement, camera: v
 const buzz = createBuzzerSound()
 let distances = new Map<number, DistanceReading>()
 let colors = new Map<number, ColorReading>()
+// Motion Sensors see a story's people and pets (not robots: they aren't warm). The cones show what each one sees.
+const motionSensors = new MotionSensors()
+const cones = createMotionCones(view.scene)
+let motions = new Map<number, MotionReading>()
+let elapsed = 0
 let sinceSensed = Infinity
 runner.sensors = () => ({
   distance: Object.fromEntries(assembly.parts.filter((p) => p.type === 'distance' && p.echo !== undefined)
@@ -266,12 +290,16 @@ runner.sensors = () => ({
   // shortcut: ColorSensor() reads the first Color Sensor; give it an address argument if builds ever need two.
   color: [...colors.values()].map(({ rgb, name }) => ({ rgb, name }))[0] ?? null,
   buttons: pushButtons.pins(),
+  motion: Object.fromEntries(assembly.parts.filter((p) => p.type === 'motion' && p.gpio !== undefined).map((p) => [p.gpio!, motions.get(p.id)?.motion ?? false])),
 })
 
 const fly = setupFlyKeys(view.camera, view.controls)
 const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
+  elapsed += dt
+  const story = stories.find((s) => s.on())
+  pushButtons.storyPress(!!story?.pressing())
   fly(dt)
   labels.setVisible(!codePanel.hidden)
   if (sim && power) {
@@ -294,12 +322,22 @@ view.renderer.setAnimationLoop(() => {
     sinceSensed = 0
     distances = readDistances(assembly, meshes)
     colors = readColors(assembly, meshes, mission.paint)
+    motions = motionSensors.read(assembly, meshes, story?.movers() ?? [], elapsed)
+    cones.update(motions, !!story)
     readout.update(distances, colors)
     runner.feed()
   }
   const powered = reading?.state === 'ok' || reading?.state === 'unlimited'
   cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (powered ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
-  buzz(powered && assembly.parts.some((p) => p.type === 'buzzer' && p.gpio !== undefined && runner.pin(p.gpio) > 0))
+  const on = (test: (p: Part) => boolean) => powered && assembly.parts.some((p) => test(p) && p.gpio !== undefined && runner.pin(p.gpio) > 0)
+  const buzzing = on((p) => p.type === 'buzzer')
+  buzz(buzzing)
+  const has = (test: (p: Part) => boolean) => assembly.parts.some(test)
+  story?.update({
+    playing: !!sim, going: !!sim && (runner.ready || !runner.running), buzzer: buzzing, light: on((p) => isLed(p.type)),
+    sees: new Set([...motions.values()].flatMap((r) => r.sees)),
+    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button') },
+  }, dt)
   meter.update(reading)
   view.render()
 })

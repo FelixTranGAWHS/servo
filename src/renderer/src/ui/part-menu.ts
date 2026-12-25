@@ -117,11 +117,13 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       if (onOnePin(item.type) && item.gpio !== undefined) {
         rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
-        rows.push(['In code', `${item.type === 'button' ? 'Button' : item.type === 'buzzer' ? 'Buzzer' : 'LED'}(${item.gpio})`])
+        rows.push(['In code', `${item.type === 'button' ? 'Button' : item.type === 'buzzer' ? 'Buzzer' : item.type === 'motion' ? 'MotionSensor' : 'LED'}(${item.gpio})`])
         rows.push(['About', item.type === 'button'
           ? 'While Play is on, click it (or hold B) to press it. Pressed, it joins its pin to ground, and the Servo Pi reads that: button.is_pressed is True.'
           : item.type === 'buzzer'
             ? "Beeps while its pin is on. It's an active buzzer: it makes its own tone, so on() and off() are all it needs. It draws a little current, like an LED."
+            : item.type === 'motion'
+              ? 'A PIR sensor: its white dome feels the warmth of people and animals, and turns its pin on while one moves in front of it (up to 3 m away, in a wide cone). It stays on 1.5 s after the movement stops. It doesn\'t see robots: they aren\'t warm. Try it in a story (⚑ Mission).'
             : 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])
       }
       if (item.type === 'distance' && item.echo !== undefined) {

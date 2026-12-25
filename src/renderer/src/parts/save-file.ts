@@ -1,6 +1,9 @@
 import { GEAR_TEETH, type AssemblyState } from './assembly.ts'
 import { orientation, worldSize, type Dir } from './orientation.ts'
 
+const MISSIONS = ['delivery', 'burglar', 'doorbell'] as const
+export type MissionId = (typeof MISSIONS)[number]
+
 /**
  * A .servo file: the build, its program (blocks and JavaScript) and the power setting, as JSON. Students save as many as
  * they like, and a teacher can hand one out as a half-built starter.
@@ -11,7 +14,7 @@ export interface SaveFile {
   code: { language: 'blocks' | 'javascript' | 'python'; blocks: object | null; javascript: string; python: string }
   unlimitedPower: boolean
   /** The mission it's set up for, if any: it shows its course and checks the run. */
-  mission?: 'delivery'
+  mission?: MissionId
 }
 
 export const FILE_VERSION = 1
@@ -61,5 +64,5 @@ export function parseSave(text: string, sizeOf: (type: string) => { w: number; h
     javascript: typeof c?.javascript === 'string' ? c.javascript : '',
     python: typeof c?.python === 'string' ? c.python : '', // files from before Python have none
   }
-  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true, ...(f.mission === 'delivery' ? { mission: 'delivery' as const } : {}) }
+  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true, ...(MISSIONS.includes(f.mission!) ? { mission: f.mission } : {}) }
 }

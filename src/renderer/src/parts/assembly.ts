@@ -11,7 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
-  | 'button' | 'buzzer'
+  | 'button' | 'buzzer' | 'motion'
   | 'distance' | 'color'
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
@@ -24,7 +24,7 @@ export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' |
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
 /** Parts on one GPIO pin (and ground): LEDs, Push Buttons and Buzzers. */
-export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer'
+export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion'
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 

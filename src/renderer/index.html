@@ -17,7 +17,6 @@
           <button id="file" class="pill" title="Open, save, or start from a ready-made build (Ctrl+O open · Ctrl+S save · Ctrl+N starters)">File ▾</button>
         </div>
       </div>
-      <div id="file-menu" class="menu-popup" hidden></div>
       <div class="topbar-center">
         <button id="play" class="play-button" title="Start or stop the physics (F5)"><span class="icon">▶</span><span class="label">Play</span></button>
       </div>
@@ -27,7 +26,7 @@
         <button id="clear-all" class="icon-button" title="Delete everything and start over (you can undo with Ctrl+Z)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
         </button>
-        <button id="mission" class="pill" title="The Delivery Bot mission: carry a Cargo Box from A to B and stop at the red line, using few parts and little power (M)"><span class="icon">⚑</span> Mission</button>
+        <button id="mission" class="pill" title="Missions and stories: Delivery Bot, Stop the burglar, Smart doorbell (M, then 1, 2 or 3)"><span class="icon">⚑</span> Mission ▾</button>
         <button id="toggle-power" class="pill" title="Show or hide the power meter: battery, current and time left"><span class="icon">⚡</span> Power</button>
         <button id="toggle-code" class="pill" title="Open or close the code panel (Tab)"><span class="icon">{ }</span> Code</button>
       </div>
@@ -62,7 +61,7 @@
         With nothing holding it, the motor's body rolls around instead of the robot moving.
         <b>Fix:</b> put the motor on a plate, and give the plate a caster or more wheels so it rests on the ground.
       </div>
-      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · M mission · P code window · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · Ctrl+N starters · F5 play · B press buttons (playing) · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
+      <div id="help" class="help"><span class="keys">WASD move · Space up · Ctrl down · Drag to orbit · Shift-click to select several · Q put down part · R rotate · T stand up · E on edge · U under · L lift · J show joints · M missions and stories · P code window · Right-click for options · Ctrl+Z undo · Ctrl+S save · Ctrl+O open · Ctrl+N starters · F5 play · B press buttons (playing) · Tab code · H hide keys</span><button id="help-toggle" title="Hide or show the list of keys (H)" aria-expanded="true">‹</button></div>
       <button id="reset-view" class="round-button" title="Reset the camera">⌂</button>
       <div id="part-menu" hidden></div>
       <div id="properties" hidden></div>
@@ -87,6 +86,8 @@
       <textarea id="py-editor" spellcheck="false" hidden></textarea>
       <div id="code-output"></div>
     </section>
+    <div id="file-menu" class="menu-popup" hidden></div>
+    <div id="mission-menu" class="menu-popup" hidden></div>
     <script type="module" src="./src/main.ts"></script>
-  </body>
+</body>
 </html>

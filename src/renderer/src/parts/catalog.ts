@@ -46,6 +46,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   // Kit-style modules on a 1×1 stud mount, wired to one GPIO pin and ground like the LED.
   button: { name: 'Push Button', w: 1, h: 2, d: 1, color: 0xe53935 }, // a red cap on a tactile switch: press it while the program runs
   buzzer: { name: 'Buzzer', w: 1, h: 2, d: 1, color: 0x1f2226 }, // an active buzzer: beeps by itself whenever its pin is on
+  motion: { name: 'Motion Sensor', w: 1, h: 2, d: 1, color: 0x2f7d4f }, // PIR: a white dome that sees warm bodies move
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
   cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
@@ -142,7 +143,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -345,6 +346,27 @@ function buzzerModel(ghost?: THREE.Material): THREE.Group {
   g.userData.pins = modulePins(g, boardTop, ghost)
   return g
 }
+/**
+ * Motion Sensor (PIR): a green board standing on its stud mount with a white plastic dome facing +z, like a kit PIR module.
+ * The dome's lens spreads its view into a wide cone (see MOTION in physics/sensors.ts). userData.eye and facing: where it
+ * looks from, and which way; userData.pins: signal and ground, behind the board.
+ */
+function motionModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 1, 1)
+  put(g, new THREE.BoxGeometry(0.024, 0.003, 0.008), mat(ledBoard), 0, MOUNT_TOP + 0.0015, 0) // the foot the board stands in
+  const boardBottom = MOUNT_TOP + 0.002, boardH = 0.022, eyeY = boardBottom + boardH / 2
+  put(g, new THREE.BoxGeometry(0.024, boardH, 0.0016), mat(partMaterial('motion')), 0, eyeY, 0, true)
+  put(g, alongZ(new THREE.SphereGeometry(0.0095, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2)), mat(pirDome), 0, eyeY, 0.0008)
+  const pins = { signal: new THREE.Vector3(-0.00127, boardBottom + 0.003, -0.0045), ground: new THREE.Vector3(0.00127, boardBottom + 0.003, -0.0045) }
+  for (const at of Object.values(pins)) put(g, alongZ(new THREE.BoxGeometry(0.0007, 0.0055, 0.0007)), mat(metal), at.x, at.y, at.z + 0.0026)
+  g.userData.eye = new THREE.Vector3(0, eyeY, 0.0105)
+  g.userData.facing = new THREE.Vector3(0, 0, 1)
+  g.userData.pins = pins
+  return g
+}
+const pirDome = new THREE.MeshStandardMaterial({ color: 0xf4f4ef, roughness: 0.55 })
 /** The LED's color without its faint traces of the other channels, which turn white when it glows very bright. */
 const pureGlow = (c: THREE.Color) => new THREE.Color(...c.toArray().map((v) => (v < 0.1 ? 0 : v)))
 const legGeo = new THREE.CylinderGeometry(0.0003, 0.0003, 0.005, 6)

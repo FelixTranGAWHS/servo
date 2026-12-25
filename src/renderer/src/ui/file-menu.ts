@@ -1,7 +1,7 @@
 import type { Assembly } from '../parts/assembly'
 import type { History } from '../parts/history'
 import { CATALOG, partSize } from '../parts/catalog'
-import { FILE_VERSION, parseSave, type SaveFile } from '../parts/save-file'
+import { FILE_VERSION, parseSave, type MissionId, type SaveFile } from '../parts/save-file'
 import { openText, saveText, type OpenedFile } from '../platform'
 import type { BuildTool } from './build-tool'
 import type { CodeStore } from './code-panel'
@@ -27,7 +27,7 @@ const sizeOf = (type: string) => (type in CATALOG ? partSize(type as keyof typeo
 export function setupFileMenu(deps: {
   assembly: Assembly; tool: BuildTool; history: History; code: CodeStore
   power: { unlimited(): boolean; setUnlimited(on: boolean): void }
-  mission: { on(): boolean; set(on: boolean): void }
+  mission: { current(): MissionId | null; set(id: MissionId | null): void }
   /** Stops Play, if it's on: a build is only opened or changed while building. */
   stopPlay(): void
   /** After a build is opened: redraw what shows it (menus, tree). */
@@ -37,7 +37,7 @@ export function setupFileMenu(deps: {
 }) {
   const { assembly, tool, history, code, power } = deps
   let file: OpenedFile | null = null
-  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.on() ? { mission: 'delivery' as const } : {}) })
+  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.current() ? { mission: deps.mission.current()! } : {}) })
   const key = () => JSON.stringify(current())
   let saved = key()
   const dirty = () => key() !== saved
@@ -80,7 +80,7 @@ export function setupFileMenu(deps: {
     tool.reload()
     history.reset() // undo mustn't bring the old build back
     power.setUnlimited(f.unlimitedPower)
-    deps.mission.set(f.mission === 'delivery')
+    deps.mission.set(f.mission ?? null)
     const problem = code.set(f.code)
     file = from
     saved = key()

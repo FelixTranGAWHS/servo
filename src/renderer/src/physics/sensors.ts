@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import type { Assembly } from '../parts/assembly'
 import { CATALOG } from '../parts/catalog'
 import { colorName } from './color-name'
+import { MOTION, inCone, type Mover } from './motion'
+
+export { MOTION, type Mover }
 
 /** m: as far as the Distance Sensor hears an echo from (a real ultrasonic one reaches 2 cm – 4 m). */
 export const SENSOR_RANGE = 4
@@ -39,7 +42,7 @@ function cast(mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>, range: 
 }
 
 /** The shown sensors of this type, with their meshes (a hidden sensor isn't read). */
-const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color') =>
+const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color' | 'motion') =>
   assembly.parts.flatMap((p) => { const mesh = meshes.get(p.id); return p.type === type && mesh?.visible && mesh.children[0]?.userData.eye ? [{ part: p, mesh }] : [] })
 
 /** What every Distance Sensor measures right now. Works while building and while the robot drives (meshes follow the physics). */
@@ -64,4 +67,29 @@ export function readColors(assembly: Assembly, meshes: Map<number, THREE.Object3
     const rgb: [number, number, number] = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]
     return [part.id, { rgb, name: colorName(rgb), from, to }]
   }))
+}
+
+/** What a Motion Sensor reads: whether its pin is on, which movers it sees moving now, and its cone (to draw it). */
+export interface MotionReading { motion: boolean; sees: string[]; from: THREE.Vector3; dir: THREE.Vector3 }
+
+/**
+ * Every Motion Sensor: what it sees move this moment, and its pin, which stays on MOTION.hold seconds after the last movement.
+ * shortcut: walls don't block its view (a story's walls are scenery); add a ray test if a story ever hides someone behind one.
+ */
+export class MotionSensors {
+  private last = new Map<number, number>()
+  read(assembly: Assembly, meshes: Map<number, THREE.Object3D>, movers: Mover[], now: number): Map<number, MotionReading> {
+    return new Map(sensorsOf(assembly, meshes, 'motion').map(({ part, mesh }) => {
+      const model = mesh.children[0]
+      model.updateWorldMatrix(true, false)
+      const from = model.localToWorld((model.userData.eye as THREE.Vector3).clone())
+      const dir = (model.userData.facing as THREE.Vector3).clone().transformDirection(model.matrixWorld)
+      const sees = movers.filter((m) => m.speed >= MOTION.minSpeed && m.points.some((p) => inCone(from, dir, p))).map((m) => m.name)
+      if (sees.length) this.last.set(part.id, now)
+      const last = this.last.get(part.id)
+      return [part.id, { motion: last !== undefined && now - last <= MOTION.hold, sees, from, dir }]
+    }))
+  }
+  /** A fresh start (Play stopped): nothing seen yet. */
+  reset(): void { this.last.clear() }
 }

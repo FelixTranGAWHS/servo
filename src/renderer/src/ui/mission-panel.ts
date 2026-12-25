@@ -17,7 +17,6 @@ export function createMission(deps: { scene: THREE.Scene; assembly: Assembly; me
   deps.scene.add(course)
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
-  const toggle = document.getElementById('mission')!
   const panel = el('div', 'mission-panel')
   panel.hidden = true
   const add = el('button', 'pill', '+ Add a Cargo Box')
@@ -39,9 +38,7 @@ export function createMission(deps: { scene: THREE.Scene; assembly: Assembly; me
     on = v
     course.visible = on
     panel.hidden = !on
-    toggle.classList.toggle('active', on)
   }
-  toggle.addEventListener('click', () => set(!on))
 
   const box = new THREE.Box3(), part = new THREE.Box3()
   /** How far toward B (−z) the robot and its cargo reach: the smallest z of every part and wheel. */

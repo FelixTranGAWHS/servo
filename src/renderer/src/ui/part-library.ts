@@ -30,6 +30,7 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
     { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },
+    { tool: 'motion', name: 'Motion Sensor', desc: 'sees people and pets move' },
     { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
     { tool: 'color', name: 'Color Sensor', desc: 'sees the color below it' },
   ] },

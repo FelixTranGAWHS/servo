@@ -1,7 +1,7 @@
 // Runs the student's program off the main thread, so a slow or endless loop can never freeze Servo,
 // and Stop can always kill it. The program talks to the Servo Pi only by setting GPIO pins.
 // The API mirrors Python's gpiozero: Motor({ forward: 17, backward: 18 }).forward(0.5), LED(4).on(), Buzzer(6).beep(),
-// Button(5).is_pressed, DistanceSensor({ echo: 15, trigger: 14 }).distance, ColorSensor().color. Sensor readings come in from
+// Button(5).is_pressed, MotionSensor(4).motion_detected, DistanceSensor({ echo: 15, trigger: 14 }).distance, ColorSensor().color. Sensor readings come in from
 // the app (see runner.ts feed).
 
 import { loadPyodide } from 'pyodide'
@@ -14,7 +14,7 @@ export {} // a module, so names like `print` don't clash with the browser's glob
 
 const post = (message: unknown) => (self as unknown as Worker).postMessage(message)
 const pins = new Map<number, number>()
-let sensors: SensorReadings = { distance: {}, color: null, buttons: {} }
+let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {} }
 
 /** Pin value 0 (off) to 1 (fully on); in between is PWM, like a real Pi uses to run a motor at part speed. */
 function setPin(pin: number, value: number): void {
@@ -92,6 +92,23 @@ function checkButton(pin: unknown): number {
 /** How long a wait_for_press or wait_for_release pauses between looks at the button (a real Pi's is about as quick). */
 const BUTTON_POLL = 0.01
 
+function checkMotion(pin: unknown): number {
+  const gpio = checkPin(pin, 'MotionSensor pin')
+  if (!(gpio in sensors.motion)) throw new Error(`No Motion Sensor is wired to GPIO ${gpio}. Right-click your sensor and choose Properties to see its pin.`)
+  return gpio
+}
+
+/** A PIR Motion Sensor: `motion_detected` is true while it sees a person or animal move. */
+class MotionSensor {
+  private pin: number
+  constructor(pin: number) { this.pin = checkMotion(pin) }
+  get motion_detected(): boolean { return !!sensors.motion[this.pin] }
+  get value(): number { return this.motion_detected ? 1 : 0 }
+  /** Waits until it sees movement (or `timeout` seconds pass): `await pir.wait_for_motion()`. True if it did. */
+  async wait_for_motion(timeout?: number): Promise<boolean> { return waitFor(() => this.motion_detected, timeout) }
+  async wait_for_no_motion(timeout?: number): Promise<boolean> { return waitFor(() => !this.motion_detected, timeout) }
+}
+
 class Button {
   private pin: number
   constructor(pin: number) { this.pin = checkButton(pin) }
@@ -154,6 +171,8 @@ async function runPython(code: string): Promise<void> {
     distance: (echo: number) => sensors.distance[echo]?.distance ?? null,
     has_button: (pin: number) => pin in sensors.buttons,
     button: (pin: number) => !!sensors.buttons[pin],
+    has_motion: (pin: number) => pin in sensors.motion,
+    motion: (pin: number) => !!sensors.motion[pin],
     beep: (pin: number, onTime: number, offTime: number, n: number | null) => beep(pin, onTime, offTime, n ?? null),
     stop_beep: stopBeep,
     has_color: () => !!sensors.color,
@@ -161,6 +180,7 @@ async function runPython(code: string): Promise<void> {
     rgb: () => sensors.color?.rgb ?? [0, 0, 0],
   })
   py.runPython(SERVO_PY, { filename: 'servo.py' }) // its own name, so an error's line number is always the student's
+  post({ type: 'ready' })
   await py.runPythonAsync(code)
 }
 
@@ -173,7 +193,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      await new AsyncFunction('Motor', 'LED', 'Button', 'Buzzer', 'DistanceSensor', 'ColorSensor', 'sleep', 'print', e.data.code)(Motor, LED, Button, Buzzer, DistanceSensor, ColorSensor, sleep, print)
+      const program = new AsyncFunction('Motor', 'LED', 'Button', 'Buzzer', 'MotionSensor', 'DistanceSensor', 'ColorSensor', 'sleep', 'print', e.data.code)
+      post({ type: 'ready' })
+      await program(Motor, LED, Button, Buzzer, MotionSensor, DistanceSensor, ColorSensor, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

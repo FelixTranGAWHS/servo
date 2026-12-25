@@ -114,6 +114,41 @@ class Button:
         return self._wait_until(False, timeout)
 
 
+class MotionSensor:
+    """A PIR Motion Sensor on a GPIO pin: MotionSensor(4). .motion_detected is True while it sees a person or animal move."""
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "MotionSensor pin")
+        if not _servo.has_motion(self._pin):
+            raise ValueError(
+                f"No Motion Sensor is wired to GPIO {self._pin}. Right-click your sensor and choose Properties to see its pin."
+            )
+
+    @property
+    def motion_detected(self):
+        _fresh()
+        return _servo.motion(self._pin)
+
+    @property
+    def value(self):
+        return 1 if self.motion_detected else 0
+
+    def _wait_until(self, motion, timeout):
+        end = None if timeout is None else time.monotonic() + timeout
+        while self.motion_detected != motion:
+            if end is not None and time.monotonic() >= end:
+                return False
+            _wait(0.01)
+        return True
+
+    def wait_for_motion(self, timeout=None):
+        """Waits until it sees movement (or timeout seconds pass). True if it did."""
+        return self._wait_until(True, timeout)
+
+    def wait_for_no_motion(self, timeout=None):
+        return self._wait_until(False, timeout)
+
+
 class Buzzer:
     """An active Buzzer on a GPIO pin: Buzzer(6). on() and off(), or beep(on_time, off_time, n), which goes on by itself."""
 
@@ -185,5 +220,6 @@ gpiozero.Motor, gpiozero.LED, gpiozero.Button, gpiozero.Buzzer, gpiozero.Distanc
 servo = types.ModuleType("servo")
 servo.Motor, servo.LED, servo.Button, servo.Buzzer, servo.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo.ColorSensor, servo.sleep = ColorSensor, sleep
+gpiozero.MotionSensor = servo.MotionSensor = MotionSensor
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

@@ -27,6 +27,7 @@ export function streetLights(rand = Math.random): Story {
     brief: 'A street light: on when it gets dark, off when it’s light.',
     goals: ['Light on all night', 'Light off in the daytime'],
     cast: [],
+    stand: { kind: 'post', height: 1.0 },
     step(f: Frame) {
       now = f.t
       if (f.light) everOn = true

@@ -220,7 +220,7 @@ function useSolution(s: Solution): void {
   }
   changed()
 }
-const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def, partOf, useSolution })
+const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def, partOf, useSolution, floor: view.floor, studioFloor: view.studioFloor })
 const stories = [
   storyOf({ make: () => stopTheBurglar(), scenery: livingRoom, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ROOM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ROOM.back)], view: { position: [0.75, 0.75, 1.3], target: [-0.05, 0.05, 0.12] } }),
   storyOf({ make: () => smartDoorbell(), scenery: frontPorch, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -PORCH.wall)], view: { position: [0.75, 0.6, 1.45], target: [0, 0.08, 0.35] } }),

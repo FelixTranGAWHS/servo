@@ -164,7 +164,9 @@ export function createScene(container: HTMLElement) {
     return out.toDataURL('image/jpeg', 0.85)
   }
 
-  return { renderer, scene, camera, controls, floor, render, resetView, photo, setDaylight, inset }
+  /** Shows or hides the studio floor and its grids (a story with a stand has its own floor, lower down). Clicks still land on it. */
+  const studioFloor = (v: boolean) => { for (const o of [floor, shadowCatcher, studGrid, majorGrid]) o.visible = v }
+  return { renderer, scene, camera, controls, floor, render, resetView, photo, setDaylight, inset, studioFloor }
 }
 
 /** Parts cast soft shadows on the floor and on each other. */

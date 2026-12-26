@@ -10,12 +10,12 @@ import type { Lamp } from '../physics/light.ts'
  */
 export const STORY_SCALE = 0.25
 /** Where the student builds (m): every story leaves it clear, so no one walks through the build. */
-export const BUILD_AREA = { x0: -0.12, x1: 0.48, z0: -0.12, z1: 0.48 } // on the stud grid: 15 × 15 studs
+export const BUILD_AREA = { x0: -0.24, x1: 0.6, z0: -0.24, z1: 0.6 } // on the stud grid: 21 × 21 studs, its middle where it always was
 
 /** How much bigger life-size is than the model. */
 export const LIFE = 1 / STORY_SCALE
 /** The middle of the build's mat: the life-size scene grows out from here. And up to what height a build reaches (m). */
-const MID = { x: (BUILD_AREA.x0 + BUILD_AREA.x1) / 2, z: (BUILD_AREA.z0 + BUILD_AREA.z1) / 2 }, REACH = 0.06
+const MID = { x: 0.18, z: 0.18 }, REACH = 0.06 // the mat's middle
 /**
  * A model point, life-size. Across the floor everything is LIFE times further from the build's middle. Up, the first REACH
  * stays real (a laser at the build's height must still hit it) and the rest is LIFE times taller. The build itself is real
@@ -108,6 +108,8 @@ export interface Story {
   caption(t: number): string
   /** Why goals failed, in a student's words (once done), or what the build is missing (before Play). */
   notes(has: Has): string[]
+  /** What the build stands on, life-size (m): a table indoors, a post outdoors. The scene's floor is that far below the build. */
+  stand?: { kind: 'table' | 'plinth' | 'post'; height: number }
   /** How open its servo-driven barrier or door is now (0 shut, 1 open), for the life-size scenery to show. */
   opening?(): number
   /**

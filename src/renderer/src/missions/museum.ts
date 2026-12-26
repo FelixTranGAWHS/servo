@@ -30,6 +30,7 @@ export function museumTripwire(rand = Math.random): Story {
     brief: 'Buzz when the thief breaks the laser. Not for the guard or the lights going out!',
     goals: [`Alarm within ${TRIP_WINDOW} s of the thief`, 'No false alarm'],
     cast: [guard, thief],
+    stand: { kind: 'plinth', height: 0.9 },
     step(f: Frame) {
       now = f.t
       if (f.beam) everInBeam = true

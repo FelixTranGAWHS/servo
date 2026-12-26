@@ -28,6 +28,7 @@ export function escapeRoom(rand = Math.random): Story {
     brief: 'Open the door only for 3-1-4-2. Buttons count 1–4 from the left.',
     goals: ['Shut for a wrong code', `Opens within ${OPEN_WITHIN} s of 3-1-4-2`],
     cast: [player],
+    stand: { kind: 'table', height: 0.75 },
     opening: () => (base ? Math.min(1, Math.max(0, ...turned.map((a, i) => Math.abs(a - (base![i] ?? a)))) / 90) : 0),
     step(f: Frame) {
       now = f.t

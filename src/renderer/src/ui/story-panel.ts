@@ -5,7 +5,7 @@ import { solutionBox } from './solution-box'
 import type { Body } from '../physics/light'
 import type { Mover } from '../physics/motion'
 import { makeCharacter, poseCharacter } from './characters'
-import { drawPaths } from './story-scenery'
+import { buildStand, drawPaths } from './story-scenery'
 
 export interface StoryDef {
   make: () => Story
@@ -19,7 +19,7 @@ export interface StoryDef {
 export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; colors: Set<string>; servos: number[]; has: Has }
 
 /** The life-size scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
-const WIDE = { fog: [7, 28] as const, maxDistance: 16 }
+const WIDE = { fog: [14, 40] as const, maxDistance: 20 }
 /** Where the camera looks from while building: close on the build's mat, the scene around it. */
 const BUILD_VIEW = { position: new THREE.Vector3(0.75, 0.6, 1.05), target: new THREE.Vector3(0.18, 0.03, 0.18) }
 const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z)
@@ -30,13 +30,26 @@ const lifeV = ([x, y, z]: [number, number, number]) => { const l = toLife({ x, y
  * A story (⚑ Mission ▸ a story): its scenery and characters, and a card with the story, its goals (ticked as they pass),
  * what's happening, and why a goal failed. Each Play starts the story again, with slightly different times.
  */
-export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; controls: OrbitControls; def: StoryDef; partOf: PartOf; useSolution: (s: Solution) => void }) {
+export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; controls: OrbitControls; def: StoryDef; partOf: PartOf; useSolution: (s: Solution) => void
+  /** The studio floor: its look for the story's own floor, and shown or hidden. */
+  floor: THREE.Mesh; studioFloor: (v: boolean) => void }) {
   const { scene, controls, def } = deps
   let story = def.make()
   const world = new THREE.Group()
   world.visible = false
   const scenery = def.scenery()
   world.add(scenery)
+  // On a stand: the build stays where it is (on the physics floor), and the whole scene is that much lower, with the stand
+  // filling the gap. What's at the build's height (its mat, a laser aimed at it) stays up there.
+  const H = story.stand?.height ?? 0
+  world.position.y = -H
+  scenery.traverse((o) => { if (o.userData.atBuild) o.position.y += H })
+  if (story.stand) {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), deps.floor.material) // the studio's white, so night darkens it too
+    ground.rotation.x = -Math.PI / 2
+    ground.raycast = () => {}
+    world.add(ground, buildStand(story.stand.kind, H))
+  }
   let paths = drawPaths(story.cast)
   const figures = story.cast.map((c) => makeCharacter(c.kind))
   world.add(paths, ...figures)
@@ -62,6 +75,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     panel.hidden = !on
     solution?.showHint(false) // hints start off each time
     world.visible = on
+    deps.studioFloor(!on || H === 0)
     const fog = scene.fog as THREE.Fog
     if (on) {
       saved = { fog: [fog.near, fog.far], maxDistance: controls.maxDistance }
@@ -114,25 +128,25 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     /** Play: the camera pulls back to see the build and everywhere the characters walk, from the story's side (Stop puts it back). */
     showScene(): void {
       if (!on) return
-      const box = new THREE.Box3(BUILD_VIEW.target.clone().setY(0), BUILD_VIEW.target.clone().setY(0))
-      for (const c of story.cast) for (const p of c.walk.points()) { const l = toLife({ x: p.x, y: 0, z: p.z }); box.expandByPoint(new THREE.Vector3(l.x, 1.7, l.z)) }
+      const box = new THREE.Box3(BUILD_VIEW.target.clone().setY(-H), BUILD_VIEW.target.clone().setY(0))
+      for (const c of story.cast) for (const p of c.walk.points()) { const l = toLife({ x: p.x, y: 0, z: p.z }); box.expandByPoint(new THREE.Vector3(l.x, 1.7 - H, l.z)) }
       const sphere = box.getBoundingSphere(new THREE.Sphere()), fov = (deps.camera as THREE.PerspectiveCamera).fov
       const from = lifeV(def.view.position).sub(lifeV(def.view.target)).normalize()
-      controls.target.copy(sphere.center).setY(0.3)
+      controls.target.copy(sphere.center).setY(0.3 - H / 2)
       deps.camera.position.copy(from.multiplyScalar(Math.max(2.5, sphere.radius / Math.sin((fov * Math.PI) / 360)) * 0.85).add(controls.target))
     },
     update,
     /** The characters, as Motion Sensors see them: spots on their bodies, and how fast they move. */
     movers: (): Mover[] => (on ? story.cast.flatMap((c) => {
       const p = c.walk.at(t)
-      return p ? [{ name: c.name, speed: p.speed, points: [0.1, 0.5, 0.9].map((k) => v3(toLife({ x: p.x, y: c.height * k, z: p.z }))) }] : []
+      return p ? [{ name: c.name, speed: p.speed, points: [0.1, 0.5, 0.9].map((k) => v3(toLife({ x: p.x, y: c.height * k, z: p.z })).setY(toLife({ x: 0, y: c.height * k, z: 0 }).y - H)) }] : []
     }) : []),
-    /** The story's light now (its sky or room lights, and lasers), or null if it leaves that to the ☀ Light panel. */
+    /** The story's light now (its sky or room lights, and lasers), or null if it leaves that to the ☀ Light panel. Its lamps are aimed at the build: they stay at its height. */
     light: () => { const l = on ? story.light?.(t) : null; return l ? { ...l, lamps: l.lamps.map(toLife) } : null },
     /** The characters, as upright cylinders that cast shadows on Light Sensors. */
     bodies: (): Body[] => (on ? story.cast.flatMap((c) => {
       const p = c.walk.at(t), at = p && toLife({ x: p.x, y: c.height, z: p.z })
-      return at ? [{ x: at.x, z: at.z, r: bodyRadius(c.kind) * LIFE, height: at.y }] : []
+      return at ? [{ x: at.x, z: at.z, r: bodyRadius(c.kind) * LIFE, height: at.y - H }] : []
     }) : []),
     /** Where the solution's parts go, while 💡 Solution is open. */
     holograms: (): HoloPart[] => (on && solution?.isOpen() ? story.solution!(deps.partOf).parts : []),

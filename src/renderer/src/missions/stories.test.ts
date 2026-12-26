@@ -27,7 +27,7 @@ function play(story: Story, facing: THREE.Vector3 | null, program: (motion: bool
   for (let t = 0; t < 30 && !story.done(); t += 0.05) {
     const sees = new Set(facing ? story.cast.flatMap((c) => {
       const p = c.walk.at(t)
-      const body = p && [0.1, 0.5, 0.9].map((k) => { const l = toLife({ x: p.x, y: c.height * k, z: p.z }); return new THREE.Vector3(l.x, l.y, l.z) })
+      const body = p && [0.1, 0.5, 0.9].map((k) => { const l = toLife({ x: p.x, y: c.height * k, z: p.z }); return new THREE.Vector3(l.x, l.y - (story.stand?.height ?? 0), l.z) }) // the floor is a stand's height below the build
       return p && p.speed >= MOTION.minSpeed && body!.some((b) => inCone(eye, facing, b)) ? [c.name] : []
     }) : [])
     if (sees.size) last = t

@@ -35,6 +35,7 @@ export function parkingGarage(rand = Math.random): Story {
     brief: 'Lift the barrier when a driver presses the ticket button. Down again after each car.',
     goals: ['Down until a ticket', 'Up in time for each car', `Down within ${CLOSE_WITHIN} s after each car`],
     cast,
+    stand: { kind: 'post', height: 1.0 },
     opening: () => (base ? Math.min(1, Math.max(0, ...turned.map((a, i) => Math.abs(a - (base![i] ?? a)))) / 90) : 0),
     step(f: Frame) {
       now = f.t

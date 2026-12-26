@@ -38,7 +38,7 @@ test('someone standing between a lamp and the sensor shades it', () => {
 function play(story: Story, eye: Vec, facing: Vec, program: (value: number) => { buzzer: boolean; light: boolean }) {
   for (let t = 0; t < 80 && !story.done(); t += 0.05) {
     const { ambient, lamps: model } = story.light!(t), lamps = model.map(toLife) // life-size, as the app senses it
-    const bodies = story.cast.flatMap((c) => { const p = c.walk.at(t), l = p && toLife({ x: p.x, y: c.height, z: p.z }); return l ? [{ x: l.x, z: l.z, r: bodyRadius(c.kind) * LIFE, height: l.y }] : [] })
+    const bodies = story.cast.flatMap((c) => { const p = c.walk.at(t), l = p && toLife({ x: p.x, y: c.height, z: p.z }); return l ? [{ x: l.x, z: l.z, r: bodyRadius(c.kind) * LIFE, height: l.y - (story.stand?.height ?? 0) }] : [] })
     const { value, lit } = lightLevel(ambient, eye, facing, lamps, bodies, () => false)
     story.step({ t, sees: new Set(), beam: lit.some((l) => l.beam), ...program(value) })
   }

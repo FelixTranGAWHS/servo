@@ -60,11 +60,30 @@ const passThrough = (g: THREE.Group) => {
 /** The blue mat the build goes on, with a fine grid of its own (it covers the floor's): no one walks across it. */
 function buildMat(g: THREE.Group): void {
   const a = BUILD_AREA
-  lifePatch(g, 0x8fb4e8, a.x0, a.x1, a.z0, a.z1, FLAT.mat) // real size: it's the build's
+  lifePatch(g, 0x8fb4e8, a.x0, a.x1, a.z0, a.z1, FLAT.mat).userData.atBuild = true // real size: it's the build's, on its stand
   const grid = new THREE.GridHelper(a.x1 - a.x0, Math.round((a.x1 - a.x0) / 0.04), 0x7299d6, 0x7299d6) // a stud (4 cm) apart, on the floor's lines
   grid.position.set((a.x0 + a.x1) / 2, FLAT.mat + 0.0002, (a.z0 + a.z1) / 2)
   grid.userData.life = true // the mat is the build's own space: real size
+  grid.userData.atBuild = true
   g.add(grid)
+}
+
+/**
+ * What the build stands on (life-size m, its top at `height` under the mat): a wooden table, a white display plinth, or a
+ * concrete post with a top as big as the mat.
+ */
+export function buildStand(kind: 'table' | 'plinth' | 'post', height: number): THREE.Group {
+  const g = new THREE.Group(), a = BUILD_AREA, e = 0.02 // the top reaches a little past the mat
+  const [x0, x1, z0, z1] = [a.x0 - e, a.x1 + e, a.z0 - e, a.z1 + e]
+  if (kind === 'plinth') lifeBlock(g, 0xf4f1ea, x0, x1, 0, height, z0, z1)
+  else {
+    const color = kind === 'table' ? 0x9a6b43 : 0x9ea3a8, top = kind === 'table' ? 0.04 : 0.08
+    lifeBlock(g, color, x0, x1, height - top, height, z0, z1)
+    if (kind === 'table') for (const [x, z] of [[x0 + 0.06, z0 + 0.06], [x1 - 0.06, z0 + 0.06], [x0 + 0.06, z1 - 0.06], [x1 - 0.06, z1 - 0.06]]) lifeBlock(g, color, x - 0.025, x + 0.025, 0, height - top, z - 0.025, z + 0.025)
+    else { const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; lifeBlock(g, color, mx - 0.12, mx + 0.12, 0, height - top, mz - 0.12, mz + 0.12) }
+  }
+  g.position.y = -0.0005 // its top just under the mat, so they never flicker
+  return passThrough(g)
 }
 
 /** Dashed lines on the floor where each character will walk, in its own color: so students can plan where to look. */
@@ -164,10 +183,11 @@ export function museumHall(): THREE.Group {
   const stone = new THREE.Mesh(new THREE.OctahedronGeometry(0.025), new THREE.MeshStandardMaterial({ color: 0x4fc3f7, emissive: 0x1a6fa0, roughness: 0.1, metalness: 0.2 }))
   stone.position.set(gem.x, 0.15, gem.z)
   g.add(stone)
-  block(g, 0x2b2e33, left, laserX + 0.02, beamY - 0.015, beamY + 0.015, beamZ - 0.02, beamZ + 0.02) // the laser, on the wall
+  block(g, 0x2b2e33, left, laserX + 0.02, beamY - 0.015, beamY + 0.015, beamZ - 0.02, beamZ + 0.02).userData.atBuild = true // the laser, on the wall at the build's height
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.007, 16).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3030 }))
   lens.position.set(laserX + 0.021, beamY, beamZ)
   lens.userData.small = true // the laser's box is at the build's height, real size
+  lens.userData.atBuild = true
   g.add(lens)
   buildMat(g)
   return passThrough(g)

@@ -24,6 +24,7 @@ export function stopTheBurglar(rand = Math.random): Story {
     brief: 'Buzz when the robber comes in. Not for the cat!',
     goals: [`Alarm within ${ALARM_WINDOW} s of the robber`, 'No alarm for the cat'],
     cast: [cat, robber],
+    stand: { kind: 'table', height: 0.75 },
     step(f: Frame) {
       now = f.t
       if (f.sees.has('cat')) catSeenAt = f.t

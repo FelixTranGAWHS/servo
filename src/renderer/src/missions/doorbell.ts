@@ -23,6 +23,7 @@ export function smartDoorbell(rand = Math.random): Story {
     brief: 'Light the porch when a visitor walks up. Ring when they press the bell.',
     goals: ['Light on as they walk up', `Ring within ${RING_WINDOW} s of the press`, 'No ring before the press'],
     cast: [visitor],
+    stand: { kind: 'post', height: 1.0 },
     step(f: Frame) {
       now = f.t
       if (f.sees.has('visitor')) seen = true

@@ -26,6 +26,7 @@ export function crosswalk(rand = Math.random): Story {
     brief: 'Red until someone presses the button. Then green, long enough to cross.',
     goals: ['Red while they wait', `Green within ${GREEN_WITHIN} s of the press`, 'Green until they’re across'],
     cast: [car, person],
+    stand: { kind: 'post', height: 1.0 },
     step(f: Frame) {
       now = f.t
       const green = !!f.colors?.has('green'), red = !!f.colors?.has('red')

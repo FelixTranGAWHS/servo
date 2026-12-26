@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import { ROOM } from '../missions/burglar'
 import { PORCH } from '../missions/doorbell'
 import { MUSEUM } from '../missions/museum'
+import { CROSSWALK } from '../missions/crosswalk'
+import { GARAGE } from '../missions/garage'
+import { ESCAPE } from '../missions/escape-room'
 import { BUILD_AREA, STORY_SCALE as S, type Character } from '../missions/story'
 
 // The stories' scenery, a 1:4 model (meters): a living room for Stop the burglar, a front porch for Smart doorbell, a roadside for
@@ -41,7 +44,7 @@ function buildMat(g: THREE.Group): void {
 /** Dashed lines on the floor where each character will walk, in its own color: so students can plan where to look. */
 export function drawPaths(cast: Character[]): THREE.Group {
   const g = new THREE.Group()
-  const colors = { robber: 0x3b3f4a, cat: 0xe08a3c, visitor: 0x2f6fd6 }
+  const colors = { robber: 0x3b3f4a, cat: 0xe08a3c, visitor: 0x2f6fd6, car: 0xd64535 }
   for (const c of cast) {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(c.walk.points().map((p) => new THREE.Vector3(p.x, FLAT.line, p.z))),
       new THREE.LineDashedMaterial({ color: colors[c.kind], dashSize: 0.03, gapSize: 0.02 }))
@@ -132,6 +135,58 @@ export function museumHall(): THREE.Group {
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.007, 16).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3030 }))
   lens.position.set(laserX + 0.021, beamY, beamZ)
   g.add(lens)
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Crosswalk: a road with a zebra crossing beside the build, a sidewalk, and houses across the lawn. */
+export function crossing(): THREE.Group {
+  const g = new THREE.Group()
+  const x0 = -1.6, x1 = 1.6, { road, x, half } = CROSSWALK
+  floorPatch(g, 0x9cc77f, x0, x1, -0.6, road.z0 - 0.08) // lawn
+  floorPatch(g, 0xc4c2bd, x0, x1, road.z0 - 0.08, road.z0, FLAT.path) // sidewalks on both sides
+  floorPatch(g, 0xc4c2bd, x0, x1, road.z1, road.z1 + 0.1, FLAT.path)
+  floorPatch(g, 0x4a4d52, x0, x1, road.z0, road.z1) // road
+  for (let z = road.z0 + 0.03; z < road.z1 - 0.03; z += 0.06) floorPatch(g, 0xf2f2f2, x - half, x + half, z, z + 0.03, FLAT.path) // zebra stripes
+  for (const [hx, color] of [[-0.75, 0xd8c3a5], [1.05, 0xb9cbd8]] as const) {
+    block(g, color, hx - 0.2, hx + 0.2, 0, 0.5 * S * 2, -0.55, -0.3)
+    block(g, 0x8a4b3b, hx - 0.22, hx + 0.22, 0.5 * S * 2, 0.5 * S * 2 + 0.03, -0.57, -0.28)
+  }
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Parking garage: the lane up to the barrier beside the build, the ticket machine's island, and the garage with its dark entrance. */
+export function garageEntrance(): THREE.Group {
+  const g = new THREE.Group()
+  const { lane, wall } = GARAGE, H = 3 * S
+  floorPatch(g, 0xb9b6b0, -1.2, 1.6, wall, 2.2) // concrete
+  floorPatch(g, 0x56595e, lane.x0, lane.x1, wall, 2.2, FLAT.path) // the lane
+  for (const lx of [lane.x0, lane.x1]) floorPatch(g, 0xf2d64b, lx - 0.006, lx + 0.006, wall, 2.2, FLAT.line) // yellow edge lines
+  block(g, 0x8d939c, -1.2, lane.x0 - 0.05, 0, H, wall - 0.3, wall) // the garage, left of the entrance
+  block(g, 0x8d939c, lane.x1 + 0.05, 1.6, 0, H, wall - 0.3, wall) // and right of it
+  block(g, 0x8d939c, lane.x0 - 0.05, lane.x1 + 0.05, H * 0.75, H, wall - 0.3, wall) // over the entrance
+  block(g, 0x1d2025, lane.x0 - 0.05, lane.x1 + 0.05, 0, H * 0.75, wall - 0.3, wall - 0.29) // the dark inside
+  block(g, 0x2f6fd6, lane.x0 + 0.05, lane.x1 - 0.05, H * 0.78, H * 0.95, wall + 0.001, wall + 0.006) // a blue P sign
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Escape room lock: a room with a clock, a bookshelf, a rug and a green EXIT sign over where the door is. */
+export function escapeRoomScene(): THREE.Group {
+  const g = new THREE.Group()
+  const H = 2.5 * S, T = 0.025, wall = 0x5d4f73, { left, right, back, front } = ESCAPE
+  floorPatch(g, 0x6b5a48, left, right, back, front) // dark wooden floor
+  block(g, wall, left - T, right, 0, H, back - T, back)
+  block(g, wall, left - T, left, 0, H, back, front)
+  block(g, 0x3f2f22, 0.02, 0.34, 0, 0.53, back, back + 0.012) // the locked door, behind the build
+  block(g, 0x2fbf5a, 0.1, 0.26, 0.56, 0.6, back, back + 0.008) // EXIT
+  block(g, 0x7a5232, -0.7, -0.4, 0, 0.42, back, back + 0.08) // bookshelf
+  for (const y of [0.12, 0.24, 0.36]) block(g, 0x3f2f22, -0.69, -0.41, y, y + 0.008, back + 0.002, back + 0.078)
+  const clock = new THREE.Mesh(new THREE.CircleGeometry(0.05, 24), mat(0xf4f1ea))
+  clock.position.set(0.7, 0.42, back + 0.002)
+  g.add(clock)
+  floorPatch(g, 0x8a3b3b, -0.6, -0.1, 0.25, 0.75, FLAT.path) // rug
   buildMat(g)
   return passThrough(g)
 }

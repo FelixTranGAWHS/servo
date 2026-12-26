@@ -15,7 +15,7 @@ export interface StoryDef {
   view: { position: [number, number, number]; target: [number, number, number] }
 }
 /** What the build does this frame, for the story. going: the story's clock runs (Play is on and the program has started). */
-export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; has: Has }
+export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; colors: Set<string>; servos: number[]; has: Has }
 
 /** The model scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
 const WIDE = { fog: [2.5, 8] as const, maxDistance: 5 }
@@ -79,7 +79,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     if (!run.playing && t > 0) restart()
     if (run.playing && run.going) {
       t += dt // the story plays on after it's decided (the robber runs off), but its result is fixed
-      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam })
+      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos })
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
     const status = story.status(), done = story.done()
@@ -107,6 +107,6 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     /** The characters, as upright cylinders that cast shadows on Light Sensors. */
     bodies: (): Body[] => (on ? story.cast.flatMap((c) => { const p = c.walk.at(t); return p ? [{ x: p.x, z: p.z, r: bodyRadius(c.kind), height: c.height }] : [] }) : []),
     /** Whether the story presses the build's Push Buttons now. */
-    pressing: () => on && t > 0 && story.pressing(t),
+    pressing: (): boolean | number => (on && t > 0 ? story.pressing(t) : false),
   }
 }

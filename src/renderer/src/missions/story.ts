@@ -59,10 +59,10 @@ export class Walk {
   points(): Point[] { return this.segs.length ? [this.segs[0].a, ...this.segs.filter((s) => s.a !== s.b).map((s) => s.b)] : [] }
 }
 
-export type Kind = 'robber' | 'cat' | 'visitor'
+export type Kind = 'robber' | 'cat' | 'visitor' | 'car'
 export interface Character { name: string; kind: Kind; height: number; walk: Walk }
 /** How wide a character is, as an upright cylinder's radius (m, model size): for blocking light. */
-export const bodyRadius = (kind: Kind) => (kind === 'cat' ? 0.03 : 0.045)
+export const bodyRadius = (kind: Kind) => (kind === 'cat' ? 0.03 : kind === 'car' ? 0.2 : 0.045)
 
 /** A moment of the story, as the build plays it: what sounds and shines, and who the Motion Sensors see moving. */
 export interface Frame {
@@ -73,9 +73,13 @@ export interface Frame {
   sees: Set<string>
   /** Whether a story's laser beam reaches a Light Sensor now. */
   beam?: boolean
+  /** The colors of the LEDs that are lit now ('red', 'yellow', 'green'). */
+  colors?: Set<string>
+  /** Each Servo Motor's angle now (degrees), in the order they were added. */
+  servos?: number[]
 }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -91,8 +95,11 @@ export interface Story {
   caption(t: number): string
   /** Why goals failed, in a student's words (once done), or what the build is missing (before Play). */
   notes(has: Has): string[]
-  /** Whether the story presses the build's Push Buttons now (a visitor ringing the doorbell). */
-  pressing(t: number): boolean
+  /**
+   * Whether the story presses the build's Push Buttons now: true for every one (a visitor ringing the doorbell), or a number for
+   * one, counting from the left from 0 (someone typing a code), or false.
+   */
+  pressing(t: number): boolean | number
   /**
    * The story's light, if it sets it (otherwise the ☀ Light panel's): how bright the room or sky is (what a Light Sensor reads
    * from it, 0–1), the time on its clock (hours, to show), and its lamps and lasers (physics/light.ts).
@@ -107,4 +114,15 @@ export const ADD = {
   led: 'Add an LED (Electronics): it’s the light.',
   button: 'Add a Push Button (Electronics): it’s the doorbell the visitor presses.',
   lightSensor: 'Add a Light Sensor (Electronics): it measures how bright it is.',
+  servo: 'Add a Servo Motor (Motion): it turns to an angle and holds it.',
 }
+
+/**
+ * Servo Motors that moved away from where they were (by `far` degrees or more): a gate or door is open. `base` is their angles
+ * when the story started watching. A new servo added mid-story has no base, so it doesn't count.
+ */
+export const servoMoved = (now: number[], base: number[] | null, far = 45): boolean =>
+  !!base && now.some((a, i) => base[i] !== undefined && Math.abs(a - base[i]) >= far)
+/** Every Servo Motor is back near where it was: the gate or door is shut. */
+export const servosBack = (now: number[], base: number[] | null, near = 15): boolean =>
+  !base || now.every((a, i) => base[i] === undefined || Math.abs(a - base[i]) <= near)

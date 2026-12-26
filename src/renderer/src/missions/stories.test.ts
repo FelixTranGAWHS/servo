@@ -55,7 +55,7 @@ test('Stop the burglar: an alarm that never sounds, or always does, fails with a
 
 test('Smart doorbell: light on the visitor, ring on the press', () => {
   const s = smartDoorbell(fixed)
-  const good = (motion: boolean, t: number) => ({ light: motion, buzzer: s.pressing(t) })
+  const good = (motion: boolean, t: number) => ({ light: motion, buzzer: s.pressing(t) === true })
   assert.deepEqual(play(s, new THREE.Vector3(0, 0, 1), good), [true, true, true])
   const early = smartDoorbell(fixed)
   assert.deepEqual(play(early, new THREE.Vector3(0, 0, 1), () => ({ light: true, buzzer: true })), [false, true, false])

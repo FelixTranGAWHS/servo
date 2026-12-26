@@ -30,12 +30,15 @@ import { createLessonPanel } from './ui/lesson-panel'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
-import { frontPorch, livingRoom, museumHall, roadside } from './ui/story-scenery'
+import { crossing, escapeRoomScene, frontPorch, garageEntrance, livingRoom, museumHall, roadside } from './ui/story-scenery'
 import { setupMissionMenu } from './ui/mission-menu'
 import { ROOM, stopTheBurglar } from './missions/burglar'
 import { PORCH, smartDoorbell } from './missions/doorbell'
 import { streetLights } from './missions/street-lights'
 import { MUSEUM, museumTripwire } from './missions/museum'
+import { crosswalk } from './missions/crosswalk'
+import { GARAGE, parkingGarage } from './missions/garage'
+import { ESCAPE, escapeRoom } from './missions/escape-room'
 import { isLed } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
@@ -191,6 +194,9 @@ const stories = [
   storyOf({ make: () => smartDoorbell(), scenery: frontPorch, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -PORCH.wall)], view: { position: [0.75, 0.6, 1.45], target: [0, 0.08, 0.35] } }),
   storyOf({ make: () => streetLights(), scenery: roadside, walls: [], view: { position: [0.7, 0.55, 1.4], target: [0.1, 0.05, 0.3] } }),
   storyOf({ make: () => museumTripwire(), scenery: museumHall, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -MUSEUM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -MUSEUM.back)], view: { position: [0.35, 0.65, 1.35], target: [-0.3, 0.03, 0.12] } }),
+  storyOf({ make: () => crosswalk(), scenery: crossing, walls: [], view: { position: [-0.75, 0.95, 1.75], target: [0.45, 0.02, 0.55] } }),
+  storyOf({ make: () => parkingGarage(), scenery: garageEntrance, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -GARAGE.wall)], view: { position: [-1.0, 1.25, 2.0], target: [0.45, 0.02, 0.35] } }),
+  storyOf({ make: () => escapeRoom(), scenery: escapeRoomScene, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ESCAPE.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ESCAPE.back)], view: { position: [0.1, 0.75, 1.45], target: [0.25, 0.03, 0.12] } }),
 ]
 const lesson = createLessonPanel(blinkLesson)
 const missions = setupMissionMenu([
@@ -200,6 +206,9 @@ const missions = setupMissionMenu([
   { id: 'doorbell', title: 'Story: Smart doorbell', about: 'Light the porch when a visitor walks up, and ring when they press the button (Motion Sensor, LED, Push Button, Buzzer)', set: stories[1].set },
   { id: 'streetLights', title: 'Story: Street lights', about: 'Turn a street light on when night falls, and off in the morning (Light Sensor + LED)', set: stories[2].set },
   { id: 'museum', title: 'Story: Museum tripwire', about: 'Sound an alarm when a thief breaks a laser beam, but not for the guard or the lights going out (Light Sensor + Buzzer)', set: stories[3].set },
+  { id: 'crosswalk', title: 'Story: Crosswalk', about: 'Red light while people wait; green after they press the crossing button, long enough to cross (Push Button + red and green LEDs)', set: stories[4].set },
+  { id: 'garage', title: 'Story: Parking garage', about: 'Lift the barrier when a driver presses the ticket button, then put it down after the car (Push Button + Servo Motor)', set: stories[5].set },
+  { id: 'escape', title: 'Story: Escape room lock', about: 'Open the door only for the code 3-1-4-2 on four buttons (4 Push Buttons + Servo Motor)', set: stories[6].set },
 ])
 
 const file = setupFileMenu({
@@ -302,13 +311,15 @@ runner.sensors = () => ({
   light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
 })
 
+/** An LED's color by its part, for stories that care which light is on (Crosswalk). */
+const LED_COLOR: Partial<Record<string, string>> = { led: 'red', ledYellow: 'yellow', ledGreen: 'green' }
 const fly = setupFlyKeys(view.camera, view.controls)
 const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
   elapsed += dt
   const story = stories.find((s) => s.on())
-  pushButtons.storyPress(!!story?.pressing())
+  pushButtons.storyPress(story?.pressing() ?? false)
   fly(dt)
   labels.setVisible(!codePanel.hidden)
   if (sim && power) {
@@ -352,7 +363,9 @@ view.renderer.setAnimationLoop(() => {
     playing: !!sim, going: !!sim && (runner.ready || !runner.running), buzzer: buzzing, light: on((p) => isLed(p.type)),
     sees: new Set([...motions.values()].flatMap((r) => r.sees)),
     beam: [...lights.values()].some((r) => r.lit.some((l) => l.beam)),
-    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor') },
+    colors: new Set(assembly.parts.filter((p) => isLed(p.type) && on((q) => q === p)).map((p) => LED_COLOR[p.type] ?? 'red')),
+    servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
+    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length },
   }, dt)
   lesson.update({ parts: assembly.parts, powered: powerProblem() === null, playing: !!sim, pinOn: (gpio) => powered && runner.pin(gpio) > 0 })
   meter.update(reading)

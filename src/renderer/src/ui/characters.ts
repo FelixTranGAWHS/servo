@@ -49,6 +49,23 @@ function person(kind: 'robber' | 'visitor'): THREE.Group {
   return g
 }
 
+/** A small car, 4.2 m long, facing +z: a body, a cabin with windows, and four wheels. It rolls, so it has no legs to swing. */
+function car(): THREE.Group {
+  const g = new THREE.Group()
+  const paint = mat(0xd64535, 0.5), glass = mat(0x2a3440, 0.2), tire = mat(0x1b1c1f)
+  g.add(box(1.8, 0.7, 4.2, paint, 0, 0.6, 0)) // body
+  g.add(box(1.6, 0.55, 2.1, glass, 0, 1.2, -0.25)) // cabin
+  g.add(box(1.62, 0.1, 2.12, paint, 0, 1.5, -0.25)) // roof
+  for (const x of [-0.85, 0.85]) for (const z of [-1.35, 1.35]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.25, 16).rotateZ(Math.PI / 2), tire)
+    w.position.set(x, 0.33, z)
+    g.add(w)
+  }
+  for (const x of [-0.6, 0.6]) g.add(box(0.3, 0.15, 0.04, mat(0xfff3c4), x, 0.7, 2.11)) // headlights
+  g.userData.legs = []
+  return g
+}
+
 function cat(): THREE.Group {
   const g = new THREE.Group()
   const fur = mat(0xe08a3c), dark = mat(0x9a5320)
@@ -69,7 +86,7 @@ function cat(): THREE.Group {
 }
 
 export function makeCharacter(kind: Kind): THREE.Group {
-  const g = kind === 'cat' ? cat() : person(kind)
+  const g = kind === 'cat' ? cat() : kind === 'car' ? car() : person(kind)
   g.traverse((o) => { o.raycast = () => {} }) // not parts: clicks and sensor beams pass through
   g.userData.phase = 0
   g.scale.setScalar(STORY_SCALE)

@@ -13,10 +13,11 @@ export function createPushButtons(o: {
 }) {
   const held = new Set<number>() // pressed with the mouse
   let keyHeld = false // B
-  let storyHeld = false // pressed by a story's character
+  let storyHeld: boolean | number = false // pressed by a story's character: every button, or the nth from the left
   const raycaster = new THREE.Raycaster()
   const buttons = () => o.assembly.parts.filter((p) => p.type === 'button')
-  const pressed = (id: number) => o.playing() && (keyHeld || storyHeld || held.has(id))
+  const fromLeft = () => buttons().sort((a, b) => a.x - b.x || a.z - b.z).map((b) => b.id)
+  const pressed = (id: number) => o.playing() && (keyHeld || storyHeld === true || held.has(id) || (typeof storyHeld === 'number' && fromLeft()[storyHeld] === id))
 
   /** Moves each cap down while its button is pressed, and tells the program. */
   function show(): void {
@@ -59,8 +60,8 @@ export function createPushButtons(o: {
     /** Each Push Button's GPIO pin, and whether it's pressed: for the program (SensorReadings.buttons). */
     pins: (): Record<number, boolean> => Object.fromEntries(buttons().filter((b) => b.gpio !== undefined).map((b) => [b.gpio!, pressed(b.id)])),
     /** Play stopped: every button pops back up. */
-    /** A story's character presses every button (the visitor rings the doorbell), or lets go. */
-    storyPress(on: boolean): void { if (on !== storyHeld) { storyHeld = on; show() } },
+    /** A story's character presses every button (true: the visitor rings the doorbell), the nth from the left (typing a code), or lets go. */
+    storyPress(on: boolean | number): void { if (on !== storyHeld) { storyHeld = on; show() } },
     reset(): void { held.clear(); keyHeld = storyHeld = false; o.dom.style.cursor = ''; show() },
   }
 }

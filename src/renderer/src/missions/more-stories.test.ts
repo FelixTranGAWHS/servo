@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { Frame, Has, Story } from './story.ts'
+import { crosswalk } from './crosswalk.ts'
+import { parkingGarage } from './garage.ts'
+import { CODE, escapeRoom } from './escape-room.ts'
+
+const fixed = () => 0.5
+const all: Has = { motion: false, buzzer: false, led: true, button: true, lightSensor: false, servo: true, buttons: 4, colors: new Set(['red', 'green']) }
+/** Plays a story at 30 frames a second; `build` is what the build does at each moment, given what the story presses. */
+function play(s: Story, build: (t: number, pressed: boolean | number) => Partial<Frame>): (boolean | null)[] {
+  for (let t = 0; t < 90 && !s.done(); t += 1 / 30) s.step({ t, buzzer: false, light: false, sees: new Set(), ...build(t, s.pressing(t)) })
+  assert.ok(s.done(), 'the story finished')
+  return s.status()
+}
+
+test('Crosswalk: red until the press, green for a while after it', () => {
+  let greenUntil = -1
+  const good = (t: number, p: boolean | number) => {
+    if (p === true && greenUntil < 0) greenUntil = t + 1 + 6 // a second to react, then 6 s of green
+    const green = greenUntil > 0 && t > greenUntil - 6 && t < greenUntil
+    return { colors: new Set([green ? 'green' : 'red']) }
+  }
+  assert.deepEqual(play(crosswalk(fixed), good), [true, true, true])
+  const s = crosswalk(fixed)
+  assert.deepEqual(play(s, () => ({ colors: new Set(['green']) })), [false, true, true])
+  assert.match(s.notes(all).join(' '), /before anyone pressed/)
+  let until = -1
+  const short = crosswalk(fixed)
+  assert.deepEqual(play(short, (t, p) => { if (p === true && until < 0) until = t + 3.5; return { colors: new Set([t < until ? 'green' : 'red']) } }), [true, true, false])
+  assert.match(short.notes(all).join(' '), /went off while they were still on the road/)
+  const never = crosswalk(fixed)
+  assert.deepEqual(play(never, () => ({ colors: new Set(['red']) })), [true, false, false])
+  assert.match(never.notes(all).join(' '), /never came on/)
+})
+
+test('Parking garage: lift on the ticket, hold while the car passes, then close', () => {
+  const run = (hold: number, s = parkingGarage(fixed)) => {
+    let upUntil = -1
+    return { s, status: play(s, (t, p) => { if (p === true && t > upUntil) upUntil = t + 0.3 + hold; return { servos: [t < upUntil && upUntil - hold - 0.3 < t ? 0 : 90, 90] } }) }
+  }
+  assert.deepEqual(run(7).status, [true, true, true])
+  const short = run(3) // the Parking gate starter's wait: it comes down on the car
+  assert.deepEqual(short.status, [true, false, true])
+  assert.match(short.s.notes(all).join(' '), /keep it up about 6 s/)
+  const stuck = parkingGarage(fixed)
+  assert.deepEqual(play(stuck, (t, p) => ({ servos: [t > 3 && (p === true || t > 4) ? 0 : 90] })), [false, true, false], 'stuck up: free parking, and never closed')
+  const always = parkingGarage(fixed)
+  assert.deepEqual(play(always, (t) => ({ servos: [t < 2 ? 90 : 0] })).slice(0, 1), [false])
+})
+
+test('Escape room lock: only 3-1-4-2 opens the door', () => {
+  // The program: count right buttons in a row (back to 0 on a wrong one), open after all four.
+  const lock = () => {
+    let step = 0, held: number | false = false, open = false
+    return (_t: number, p: boolean | number) => {
+      if (typeof p === 'number' && p !== held) { step = p + 1 === CODE[step] ? step + 1 : p + 1 === CODE[0] ? 1 : 0; if (step === 4) open = true }
+      held = typeof p === 'number' ? p : false
+      return { servos: [open ? 90 : 0] }
+    }
+  }
+  assert.deepEqual(play(escapeRoom(fixed), lock()), [true, true])
+  const any = () => { let n = 0, held: number | false = false; return (_t: number, p: boolean | number) => { if (typeof p === 'number' && p !== held) n++; held = typeof p === 'number' ? p : false; return { servos: [n >= 4 ? 90 : 0] } } }
+  const s = escapeRoom(fixed)
+  assert.deepEqual(play(s, any()), [false, false], 'opening on any 4 buttons is caught by the wrong code')
+  assert.match(s.notes(all).join(' '), /before the whole right code/)
+  const locked = escapeRoom(fixed)
+  assert.deepEqual(play(locked, () => ({ servos: [0] })), [true, false])
+  assert.match(locked.notes({ ...all, buttons: 2 }).join(' '), /Add 2 more Push Buttons/)
+})

@@ -1,7 +1,7 @@
 import { GEAR_TEETH, type AssemblyState } from './assembly.ts'
 import { orientation, worldSize, type Dir } from './orientation.ts'
 
-const MISSIONS = ['blink', 'delivery', 'burglar', 'doorbell', 'streetLights', 'museum'] as const
+const MISSIONS = ['blink', 'delivery', 'burglar', 'doorbell', 'streetLights', 'museum', 'crosswalk', 'garage', 'escape'] as const
 export type MissionId = (typeof MISSIONS)[number]
 
 /**

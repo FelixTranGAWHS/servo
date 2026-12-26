@@ -1,12 +1,12 @@
 import { currentStep, type Lesson, type Look } from '../lessons/lessons'
-import type { HoloPart, PinOf } from '../missions/story'
+import type { Blk, HoloPart, PartOf } from '../missions/story'
 import { solutionBox } from './solution-box'
 
 /**
  * A guided lesson's card (⚑ Mission ▸ Lesson, top left of the 3D view): its steps with a tick each, the step to do now
  * opened up with how to do it. Steps tick by themselves when Servo sees them done; nothing to click.
  */
-export function createLessonPanel(lesson: Lesson, pinOf: () => PinOf, useCode: (python: string) => void) {
+export function createLessonPanel(lesson: Lesson, partOf: PartOf, useBlocks: (blocks: Blk[]) => void) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
   const panel = el('div', 'mission-panel lesson-panel')
   panel.hidden = true
@@ -21,7 +21,7 @@ export function createLessonPanel(lesson: Lesson, pinOf: () => PinOf, useCode: (
   })
   const result = el('div', 'lp-done')
   result.append(el('div', 'mp-result ok', 'Lesson done! Nice work.'), el('p', 'mp-brief', `Try this next: ${lesson.challenge}`))
-  const solution = solutionBox(() => lesson.solution(pinOf()), useCode)
+  const solution = solutionBox(() => lesson.solution(partOf), useBlocks)
   panel.append(head, ...rows, result, solution.el)
   document.getElementById('viewport')!.append(panel)
 
@@ -52,6 +52,6 @@ export function createLessonPanel(lesson: Lesson, pinOf: () => PinOf, useCode: (
   return {
     set, update,
     /** The step's parts as holograms, where they go (and the whole build while 💡 Solution is open). */
-    holograms: (): HoloPart[] => (on ? [...(lesson.steps[step]?.holo ?? []), ...(solution.isOpen() ? lesson.solution(pinOf()).parts : [])] : []),
+    holograms: (): HoloPart[] => (on ? [...(lesson.steps[step]?.holo ?? []), ...(solution.isOpen() ? lesson.solution(partOf).parts : [])] : []),
   }
 }

@@ -82,7 +82,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       rows.push(['Mass', grams(gearMass(item.teeth))])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
       const partners = assembly.meshingWith(item)
-      rows.push(['Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet: put a gear on a shaft beside it, so the two gears touch'])
+      rows.push(['Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet'])
       const drive = assembly.driveOf(item.motorId)
       if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}`])
     } else if ('motorId' in item) {
@@ -109,9 +109,9 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['Forward pin', pinPicker(item, 'forward')])
         rows.push(['Backward pin', pinPicker(item, 'backward')])
         const code = assembly.codePins(item)!, swapped = code.forward !== item.pins.forward
-        rows.push(['In code', `Motor(forward=${code.forward}, backward=${code.backward})${swapped ? '\nIts wires are swapped on the Motor Driver, so forward turns it the other way.' : ''}`])
+        rows.push(['In code', `Motor(forward=${code.forward}, backward=${code.backward})${swapped ? '\nWires swapped: forward turns it backward.' : ''}`])
         rows.push(['Wires', !assembly.hasPi() ? 'Add a Servo Pi to plug this motor in.'
-          : `${wire(item, 'forward')}\n${wire(item, 'backward')}${assembly.isPlugged(item) ? '' : '\nThis motor needs both wires plugged in at both ends to run. Hover a loose plug and click it to pick it up.'}`])
+          : `${wire(item, 'forward')}\n${wire(item, 'backward')}${assembly.isPlugged(item) ? '' : '\nPlug in both wires to run it.'}`])
         if (assembly.isPlugged(item) && !(assembly.onDriver(item, 'forward') && assembly.onDriver(item, 'backward'))) {
           rows.push(['Careful', "Wired straight to the Servo Pi's pins: a pin can't give a motor enough current. Add a Motor Driver and the wires move onto it."])
         }
@@ -122,34 +122,34 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : `${onePinClass(item.type)}(${item.gpio})`])
         if (item.type === 'servo') {
           const on = assembly.onServoHorn(item.id)
-          rows.push(['On its horn', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet: build on its white horn (top) and that part turns with it'])
-          if (assembly.jammedServos().includes(item)) rows.push(['Careful', "It can't turn: what's on its horn is also joined to the parts around the servo. Leave a gap around the horn."])
+          rows.push(['On its horn', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet'])
+          if (assembly.jammedServos().includes(item)) rows.push(['Careful', "It can't turn: its horn touches other parts."])
         }
         rows.push(['About', item.type === 'servo'
-          ? 'Turns its white horn to the angle your code asks for (0° to 180°) and holds it there, pushing back if something moves it. Built as it is now, it sits at 90°. Too heavy a load and it stalls short of the angle (its tag shows both). Its signal wire tells it where to go; its power comes from the battery, so it needs no Motor Driver.'
+          ? 'Turns its horn to an angle (0–180°) and holds it.'
           : item.type === 'button'
-          ? 'While Play is on, click it (or hold B) to press it. Pressed, it joins its pin to ground, and the Servo Pi reads that: button.is_pressed is True.'
+          ? 'Click it during Play to press it.'
           : item.type === 'buzzer'
-            ? "Beeps while its pin is on. It's an active buzzer: it makes its own tone, so on() and off() are all it needs. It draws a little current, like an LED."
+            ? 'Beeps while its pin is on.'
             : item.type === 'lightSensor'
-              ? 'Measures how bright it is at its orange window, from 0 (dark) to 1 (bright): the sky (☀ Light sets the time of day), a lamp shining on it, or a laser beam. Anything in the way casts a shadow on it. Its window faces the way you place it (R turns it).'
+              ? 'Reads light at its orange window: 0 dark, 1 bright.'
             : item.type === 'motion'
-              ? 'A PIR sensor: its white dome feels the warmth of people and animals, and turns its pin on while one moves in front of it (in a wide cone, across a story’s room). It stays on 1.5 s after the movement stops. It doesn\'t see robots: they aren\'t warm. Try it in a story (⚑ Mission).'
-            : 'Lights up when its pin is on. Its resistor is built into the board, so it can go straight on a Servo Pi pin.'])
+              ? 'Its dome sees people and animals move.'
+            : 'Lights up when its pin is on.'])
       }
       if (item.type === 'distance' && item.echo !== undefined) {
         rows.push(['Trigger pin', gpioPicker(item, 'trigger')])
         rows.push(['Echo pin', gpioPicker(item, 'echo')])
         rows.push(['In code', `DistanceSensor(echo=${item.echo}, trigger=${item.trigger})`])
         rows.push(['Wires', `5V → Servo Pi pin 4 · trigger → pin ${physicalPin(item.trigger!)} (GPIO ${item.trigger}) · echo → pin ${physicalPin(item.echo)} (GPIO ${item.echo}) · ground → a GND pin`])
-        rows.push(['About', 'Clicks out a sound too high to hear, and times how long its echo takes to come back: that tells how far away the thing in front is (2 cm to 4 m). The blue beam shows what it sees.'])
+        rows.push(['About', 'Measures how far away things are (2 cm–4 m).'])
       }
       if (item.type === 'color') {
         rows.push(['In code', 'ColorSensor().color'])
-        rows.push(['Wires', '3V3 → Servo Pi pin 1 · SDA → pin 3 · SCL → pin 5 · ground → pin 9. SDA and SCL are the I2C pins: sensors that use them share the same two pins, so it needs no pin numbers.'])
-        rows.push(['About', 'Shines a white light down and sees the color it lights: the floor, a part, or a colored line. Mount it on the front edge of your robot, so its head hangs over the floor (it sees up to 8 cm down).'])
+        rows.push(['Wires', '3V3 → pin 1 · SDA → pin 3 · SCL → pin 5 · GND → pin 9'])
+        rows.push(['About', 'Sees the color below it. Hang it over the floor.'])
       }
-      if (item.type === 'pi') rows.push(['About', 'The computer that runs your program. Motors and sensors connect to its GPIO pins (2–27).'])
+      if (item.type === 'pi') rows.push(['About', 'Runs your code. Parts plug into its pins.'])
       if (item.type === 'driver') driverRows(item, rows)
       if (isBattery(item.type)) batteryRows(item, rows)
     }
@@ -184,7 +184,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       const motor = on(pins[c].forward) ?? on(pins[c].backward)
       rows.push([`Channel ${c}`, `IN1/IN2 ← GPIO ${pins[c].forward}/${pins[c].backward}\n${motor ? `runs ${title(assembly, motor.id)}` : 'no motor yet'}\nIn code: Motor(forward=${pins[c].forward}, backward=${pins[c].backward})`])
     }
-    rows.push(['About', 'Two H-bridges: each flips which way the battery\'s current flows through a motor, switched by two of the Pi\'s pins. The battery plugs into it, and it makes 5 V for the Servo Pi.'])
+    rows.push(['About', 'Lets the Pi run 2 motors. Makes 5 V for the Pi.'])
   }
 
   function batteryRows(battery: Part, rows: [string, string | HTMLElement][]): void {

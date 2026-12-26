@@ -75,7 +75,7 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
           const teeth = teethOf(size)
           const { w, d, size: label, name } = teeth ? { w: 0, d: 0, size: `${teeth}T`, name: `${{ 8: 'Small', 24: 'Medium', 40: 'Large' }[teeth]} gear: ${teeth} teeth` }
             : size === 'wheel' ? { w: 0, d: 0, size: '90 mm', name: 'Wheel: fits right on a motor on a plate' }
-            : size === 'wheelBig' ? { w: 0, d: 0, size: '140 mm', name: 'Large Wheel: tall enough for a big gear on its axle, so it can be geared down to be slow and strong' }
+            : size === 'wheelBig' ? { w: 0, d: 0, size: '140 mm', name: 'Large Wheel: room for a big gear' }
             : CATALOG[size as PartType]
           const pill = Object.assign(document.createElement('button'), { className: 'size', textContent: label ?? `${w}×${d}`, title: size.startsWith('rod') ? `${name}: ${label} studs long` : name })
           pill.dataset.part = size

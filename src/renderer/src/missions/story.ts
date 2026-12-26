@@ -105,13 +105,16 @@ export interface Story {
    * from it, 0–1), the time on its clock (hours, to show), and its lamps and lasers (physics/light.ts).
    */
   light?(t: number): { ambient: number; hour?: number; lamps: Lamp[] }
-  /** A way to solve it: what to build, and a Python program for the build's own pins. */
-  solution?(pin: PinOf): Solution
+  /** A way to solve it: what to build (shown as holograms) and a block program for the build's own parts. */
+  solution?(part: PartOf): Solution
 }
 
-/** The GPIO pin of the build's nth part of a type, counting from the left (0 first); a likely pin if there isn't one yet. */
-export type PinOf = (type: string, n?: number) => number
-export interface Solution { build: string; python: string; parts: HoloPart[] }
+/** The id of the build's nth part of a type, counting from the left (0 first), or null if it isn't there yet. */
+export type PartOf = (type: string, n?: number) => number | null
+/** A block in a solution: its type, its fields, and its inputs (a list for blocks inside it, one block for a value). */
+export interface Blk { type: string; fields?: Record<string, string | number>; inputs?: Record<string, Blk[] | Blk> }
+/** build: one short line. blocks: what goes under "when program starts" (null until the build has the parts it uses). */
+export interface Solution { build: string; blocks: Blk[] | null; parts: HoloPart[] }
 /** A part to show as a hologram, where it should go: its grid box [x, y, z, w, h, d] (steps of 8 mm), turn and which way is up. */
 export interface HoloPart { type: string; box: [number, number, number, number, number, number]; rot?: number; up?: string }
 /** The start of most builds: a 6×8 Plate with the Servo Pi and a Battery Pack on it. Layouts are laid out from the plate's corner. */
@@ -120,18 +123,32 @@ export const BASE_PARTS: HoloPart[] = [
 ]
 /** A one-pin part (LED, button, sensor…) on the plate, at grid x, z. */
 export const onPlate = (type: string, x: number, z: number, rot = 0): HoloPart => ({ type, box: [x, 2, z, 5, 4, 5], rot })
-const BASE = 'Start with a 6×8 Plate, a Servo Pi and a Battery Pack (the blue holograms show where).'
-/** The build text every solution starts with. */
-export const buildText = (rest: string) => `${BASE} ${rest}`
+
+/** Blocks for solutions, by what they say ("turn LED on"). Part ids are the build's own (see PartOf). */
+export const B = {
+  forever: (...body: Blk[]): Blk => ({ type: 'servo_forever', inputs: { DO: body } }),
+  wait: (seconds: number): Blk => ({ type: 'servo_wait', fields: { SECONDS: seconds } }),
+  led: (id: number, state: 'on' | 'off'): Blk => ({ type: 'servo_led', fields: { LED: String(id), STATE: state } }),
+  buzzer: (id: number, state: 'on' | 'off'): Blk => ({ type: 'servo_buzzer', fields: { BUZZER: String(id), STATE: state } }),
+  servo: (id: number, angle: number): Blk => ({ type: 'servo_servo_angle', fields: { SERVO: String(id) }, inputs: { ANGLE: { type: 'math_number', fields: { NUM: angle } } } }),
+  untilPressed: (id: number): Blk => ({ type: 'servo_button_wait', fields: { BUTTON: String(id), WHEN: 'press' } }),
+  untilMotion: (id: number): Blk => ({ type: 'servo_motion_wait', fields: { SENSOR: String(id), WHEN: 'motion' } }),
+  untilLight: (id: number, when: 'light' | 'dark'): Blk => ({ type: 'servo_light_wait', fields: { SENSOR: String(id), WHEN: when } }),
+}
+/** The parts a solution's blocks need, by type, or null if any is missing: blocks must point at real parts. */
+export function needs(part: PartOf, ...wanted: [string, number?][]): number[] | null {
+  const ids = wanted.map(([type, n]) => part(type, n ?? 0))
+  return ids.every((id) => id !== null) ? (ids as number[]) : null
+}
 
 /** What a missing part needs, for setup notes. */
 export const ADD = {
-  motion: 'Add a Motion Sensor (Electronics): it sees people and pets move.',
-  buzzer: 'Add a Buzzer (Electronics): it makes the sound.',
-  led: 'Add an LED (Electronics): it’s the light.',
-  button: 'Add a Push Button (Electronics): it’s the doorbell the visitor presses.',
-  lightSensor: 'Add a Light Sensor (Electronics): it measures how bright it is.',
-  servo: 'Add a Servo Motor (Motion): it turns to an angle and holds it.',
+  motion: 'Add a Motion Sensor.',
+  buzzer: 'Add a Buzzer.',
+  led: 'Add an LED.',
+  button: 'Add a Push Button.',
+  lightSensor: 'Add a Light Sensor.',
+  servo: 'Add a Servo Motor.',
 }
 
 /**

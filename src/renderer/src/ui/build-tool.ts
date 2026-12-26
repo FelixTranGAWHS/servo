@@ -283,7 +283,7 @@ export class BuildTool {
       if (teeth) showHoverLabel(e, this.dom, `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth))
       else {
         const blocked = this.assembly.blockedBy(part.id, side, { big })
-        if (blocked) showHoverLabel(e, this.dom, big ? 'Large Wheel' : 'Wheel', `It would cut into ${CATALOG[blocked.type].name} #${blocked.id}. Put the shaft at the edge, or raise it on bricks`)
+        if (blocked) showHoverLabel(e, this.dom, big ? 'Large Wheel' : 'Wheel', `It would cut into ${CATALOG[blocked.type].name} #${blocked.id}. Move it to the edge, or raise it`)
       }
       return
     }
@@ -414,7 +414,7 @@ export class BuildTool {
     const out = dirOf(n)
     const holeAxis = bar && AXES[[0, 1, 2].find((r) => orientation(bar.up, bar.rot)[3 * r + 1] !== 0)!]
     if (!bar || !out || out[0] !== holeAxis) {
-      showHoverLabel(e, this.dom, CATALOG[type].name, 'Point at a hole in a Bar: the rod goes through it. Stand two bars up (T) side by side, and a rod through both makes an axle')
+      showHoverLabel(e, this.dom, CATALOG[type].name, 'Point at a hole in a Bar')
       return
     }
     const key = ['x', 'y', 'z'] as const, dim = ['w', 'h', 'd'] as const
@@ -498,7 +498,7 @@ export class BuildTool {
     trial.load(this.assembly.snapshot())
     const gear = trial.attachWheel(shaftId, side, teeth)!
     const partners = trial.meshingWith(gear)
-    if (!partners.length) return 'Not touching another gear. Gears mesh when shafts are 2 studs apart (8T + 24T), 3 (24T + 24T, 8T + 40T) or 4 (24T + 40T)'
+    if (!partners.length) return 'Not touching another gear'
     const shafts = [shaftId, ...partners.map((g) => g.motorId)]
     const turned = shafts.map((id) => ({ id, drive: trial.driveOf(id) })).filter((s) => s.drive && s.drive.ratio !== 1)
     return `Meshes with ${partners.map((g) => `${wheelName(g)} #${g.id}`).join(', ')}`

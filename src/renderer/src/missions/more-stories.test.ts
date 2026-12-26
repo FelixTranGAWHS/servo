@@ -42,7 +42,7 @@ test('Parking garage: lift on the ticket, hold while the car passes, then close'
   assert.deepEqual(run(7).status, [true, true, true])
   const short = run(3) // the Parking gate starter's wait: it comes down on the car
   assert.deepEqual(short.status, [true, false, true])
-  assert.match(short.s.notes(all).join(' '), /keep it up about 6 s/)
+  assert.match(short.s.notes(all).join(' '), /Keep it up about 6 s/)
   const stuck = parkingGarage(fixed)
   assert.deepEqual(play(stuck, (t, p) => ({ servos: [t > 3 && (p === true || t > 4) ? 0 : 90] })), [false, true, false], 'stuck up: free parking, and never closed')
   const always = parkingGarage(fixed)

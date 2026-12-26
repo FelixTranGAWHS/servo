@@ -152,7 +152,7 @@ export function setupPortHover(scene: THREE.Scene, camera: THREE.Camera, dom: HT
     }
     const port = portUnder()
     if (!port) {
-      if (holding) showLabel(e, wireName(holding.motor, holding.end), 'Click a gold pin or a Motor Driver\'s green OUT slot to plug it in · click empty space to let go')
+      if (holding) showLabel(e, wireName(holding.motor, holding.end), 'Click a gold pin to plug it in')
       return
     }
     const { target, info, board } = port

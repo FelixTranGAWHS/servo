@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, onPlate, type PartOf, B, needs } from './story.ts'
 
 // Smart doorbell: the build is by a front door. A visitor walks along the street and up the path, presses the doorbell
 // (the build's Push Button), waits, then leaves. The porch light (an LED) must come on as they walk up, but not before;
@@ -20,8 +20,8 @@ export function smartDoorbell(rand = Math.random): Story {
 
   return {
     title: 'Smart doorbell',
-    brief: 'Someone’s coming to visit. Turn the porch light (an LED) on when the Motion Sensor sees them walk up, and ring a Buzzer when they press the doorbell (your Push Button). Build on the blue mat.',
-    goals: ['Porch light comes on as the visitor walks up', `Bell rings within ${RING_WINDOW} s of the press`, 'No ringing before the press'],
+    brief: 'Light the porch when a visitor walks up. Ring when they press the bell.',
+    goals: ['Light on as they walk up', `Ring within ${RING_WINDOW} s of the press`, 'No ring before the press'],
     cast: [visitor],
     step(f: Frame) {
       now = f.t
@@ -49,20 +49,19 @@ export function smartDoorbell(rand = Math.random): Story {
       const out: string[] = []
       for (const k of ['motion', 'led', 'button', 'buzzer'] as const) if (!has[k]) out.push(ADD[k])
       if (now <= press + RING_WINDOW) return out
-      if (litEarly) out.push('Your porch light was on before anyone came: that wastes power. Turn the LED on only when the Motion Sensor sees someone.')
+      if (litEarly) out.push('The light was on before anyone came. Wait for movement.')
       else if (!lit && has.motion && has.led) {
-        out.push(seen ? 'Your Motion Sensor saw the visitor, but no LED lit: turn it on when motion_detected is true.'
-          : 'Your Motion Sensor never saw the visitor. It looks the way its white dome faces: point it at the path, toward the street.')
+        out.push(seen ? 'The sensor saw them, but no LED lit.'
+          : 'The sensor never saw them. Point its dome at the path.')
       }
-      if (rangEarly) out.push('Your bell rang before anyone pressed the button: ring it only when the button is pressed.')
-      else if (rang === null && has.button && has.buzzer) out.push(`The visitor pressed your doorbell, but the Buzzer didn’t ring within ${RING_WINDOW} s: ring it while button.is_pressed is true.`)
+      if (rangEarly) out.push('It rang before anyone pressed the button.')
+      else if (rang === null && has.button && has.buzzer) out.push(`They pressed the bell, but no ring within ${RING_WINDOW} s.`)
       return out
     },
-    solution: (pin: PinOf) => ({
-      build: buildText('Add a Motion Sensor facing the street, an LED for the porch light, a Push Button for the doorbell and a Buzzer.'),
-      python: `from gpiozero import MotionSensor, LED, Button, Buzzer\nfrom time import sleep\n\npir = MotionSensor(${pin('motion')})\nporch = LED(${pin('led')})\nbell = Button(${pin('button')})\nbuzzer = Buzzer(${pin('buzzer')})\n\nwhile True:\n    if pir.motion_detected:\n        porch.on()\n    if bell.is_pressed:\n        buzzer.on()\n    else:\n        buzzer.off()\n    sleep(0.05)\n`,
-      parts: [...BASE_PARTS, onPlate('motion', 5, 30), onPlate('led', 15, 30), onPlate('button', 20, 30), onPlate('buzzer', 25, 30)],
-    }),
+    solution: (part: PartOf) => {
+      const ids = needs(part, ...([['motion'], ['led'], ['button'], ['buzzer']] as [string, number?][]))
+      return { build: 'Motion Sensor facing the street, LED, Push Button, Buzzer.', blocks: ids && (([pir, porch, bell, buzzer]) => [B.untilMotion(pir), B.led(porch, 'on'), B.untilPressed(bell), B.buzzer(buzzer, 'on'), B.wait(1), B.buzzer(buzzer, 'off')])(ids), parts: [...BASE_PARTS, onPlate('motion', 5, 30), onPlate('led', 15, 30), onPlate('button', 20, 30), onPlate('buzzer', 25, 30)] }
+    },
     pressing: (t) => t >= press && t <= press + PRESS_FOR,
   }
 }

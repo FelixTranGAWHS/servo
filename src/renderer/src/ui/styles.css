@@ -303,7 +303,6 @@ body.mission-on #properties { left: 300px; } /* beside the mission's card, not o
 .mp-solution summary { cursor: pointer; font-weight: 700; color: var(--ink-soft); }
 .mp-solution[open] { gap: 6px; }
 .mp-solution .mp-brief { margin-top: 6px; }
-.sol-code { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); font-size: 11.5px; line-height: 1.4; white-space: pre-wrap; max-height: 240px; overflow: auto; user-select: text; }
 .mp-solution .pill { align-self: flex-start; margin-top: 6px; }
 .lp-step .lp-hint { display: none; margin: 4px 0 0 24px; }
 .lp-step.now .lp-hint { display: block; }

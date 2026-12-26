@@ -26,7 +26,7 @@ export function createMission(deps: { scene: THREE.Scene; assembly: Assembly; me
   const notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
   panel.append(
     el('div', 'pm-title', '⚑ Delivery Bot'),
-    el('p', 'mp-brief', 'Carry or push the Cargo Box from A to the yellow zone B, then stop at the red line. Fewest parts wins (the Cargo Box doesn’t count); less energy breaks a tie.'),
+    el('p', 'mp-brief', 'Get the box from A to B. Stop at the red line. Fewest parts wins.'),
     add, ...goals, notes, result,
   )
   document.getElementById('viewport')!.append(panel)

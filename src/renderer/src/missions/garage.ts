@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, servoMoved, servosBack, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, servoMoved, servosBack, type Character, type Frame, type Has, type Story, BASE_PARTS, onPlate, type PartOf, B, needs } from './story.ts'
 
 // Parking garage: the build is the barrier at the garage's entrance, beside the lane. Two cars drive up one after the other;
 // each driver presses the ticket button (the build's Push Button). A Servo Motor's arm must lift within 2 s, stay up while
@@ -31,8 +31,8 @@ export function parkingGarage(rand = Math.random): Story {
   const shut = (t: number) => (t >= BASE_T && t < first.press) || (t > first.through + CLOSE_WITHIN && t < second.press)
   return {
     title: 'Parking garage',
-    brief: 'You’re building the barrier at a garage’s entrance. When a driver presses the ticket button (your Push Button), lift the barrier (a Servo Motor with an arm) within 2 s; keep it up while the car drives under, then put it back down for the next car. The Parking gate starter is a good place to begin. Build on the blue mat.',
-    goals: ['Barrier stays down until a driver takes a ticket', 'Barrier is up in time for each car', `Barrier back down within ${CLOSE_WITHIN} s of each car`],
+    brief: 'Lift the barrier when a driver presses the ticket button. Down again after each car.',
+    goals: ['Down until a ticket', 'Up in time for each car', `Down within ${CLOSE_WITHIN} s after each car`],
     cast,
     step(f: Frame) {
       now = f.t
@@ -55,30 +55,29 @@ export function parkingGarage(rand = Math.random): Story {
     caption(t) {
       const c = t < first.through + CLOSE_WITHIN ? 0 : 1, car = cars[c]
       if (hit === c && t >= car.go) return `Crunch! Car ${c + 1} drove into the barrier.`
-      if (t > car.through) return c ? 'Both cars are parked. Thanks for driving safely!' : 'Car 1 is in. The barrier should come back down.'
+      if (t > car.through) return c ? 'Both cars parked!' : 'Car 1 is in.'
       if (t >= car.go) return `The barrier is up: car ${c + 1} drives in.`
       if (t >= car.press) return `The driver of car ${c + 1} presses the ticket button…`
       if (t >= car.walk.start) return `Car ${c + 1} drives up to the barrier.`
-      return 'The garage is open. Here comes a car.'
+      return 'Here comes a car.'
     },
     notes(has: Has) {
       const out: string[] = []
       if (!has.servo) out.push(ADD.servo)
-      if (!has.button) out.push('Add a Push Button (Electronics): it’s the ticket button drivers press.')
+      if (!has.button) out.push(ADD.button)
       if (now <= second.through + CLOSE_WITHIN) return out
-      if (early) out.push('Your barrier was up when no car was waiting: anyone could drive in for free. Lift it only after the ticket button is pressed.')
+      if (early) out.push('The barrier was up with no car waiting.')
       if (hit >= 0) {
-        out.push(!everMoved ? 'The driver pressed your button, but no Servo Motor turned: wait for the press, then set its angle (servo.angle = 0), and make sure its arm turns at least 45°.'
-          : `Your barrier wasn’t up for car ${hit + 1} the whole way through: lift it within ${LIFT_WITHIN} s of the press, and keep it up about ${Math.ceil(first.through - first.press)} s (a car takes a while to pass).`)
+        out.push(!everMoved ? 'They pressed the button, but no servo turned.'
+          : `Car ${hit + 1} hit the barrier. Keep it up about ${Math.ceil(first.through - first.press)} s.`)
       }
-      if (closed.some((c) => !c) && hit < 0) out.push(`Your barrier stayed up after a car went in: put it back down (to the angle it started at) within ${CLOSE_WITHIN} s of the car passing.`)
+      if (closed.some((c) => !c) && hit < 0) out.push(`The barrier stayed up after a car went in.`)
       return out
     },
-    solution: (pin: PinOf) => ({
-      build: buildText('Stand a Servo Motor on its side at the plate’s right edge (T stands it up), with a 1×12 Bar on its horn as the barrier arm, and add a Push Button for the ticket.'),
-      python: `from gpiozero import AngularServo, Button\nfrom time import sleep\n\nbarrier = AngularServo(${pin('servo')}, min_angle=0, max_angle=180)  # 90 = down, 0 = up\nticket = Button(${pin('button')})\n\nbarrier.angle = 90\nwhile True:\n    ticket.wait_for_press()\n    barrier.angle = 0\n    sleep(7)  # a car takes about 6 s to drive under\n    barrier.angle = 90\n`,
-      parts: [...BASE_PARTS, { type: 'servo', box: [26, 2, 20, 4, 5, 5], up: 'x+' }, { type: 'bar1x12', box: [30, 2, 20, 2, 5, 60], up: 'x+' }, onPlate('button', 10, 35)],
-    }),
+    solution: (part: PartOf) => {
+      const ids = needs(part, ...([['servo'], ['button']] as [string, number?][]))
+      return { build: 'Servo Motor on its side (T) with a 1×12 Bar arm, and a Push Button.', blocks: ids && (([barrier, ticket]) => [B.servo(barrier, 90), B.forever(B.untilPressed(ticket), B.servo(barrier, 0), B.wait(7), B.servo(barrier, 90))])(ids), parts: [...BASE_PARTS, { type: 'servo', box: [26, 2, 20, 4, 5, 5], up: 'x+' }, { type: 'bar1x12', box: [30, 2, 20, 2, 5, 60], up: 'x+' }, onPlate('button', 10, 35)] }
+    },
     pressing: (t) => cars.some((c) => t >= c.press && t <= c.press + PRESS_FOR),
   }
 }

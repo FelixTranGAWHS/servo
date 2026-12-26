@@ -1,5 +1,5 @@
 import { skyLight } from '../physics/light.ts'
-import { ADD, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
+import { ADD, type Frame, type Has, type Story, BASE_PARTS, onPlate, type PartOf, B, needs } from './story.ts'
 
 // Street lights: the build stands by a road on a sped-up clock, from a sunny afternoon through the night to the next
 // morning. Its LED is the street light: on all night, off in the day, switched by a Light Sensor. The start time changes
@@ -24,7 +24,7 @@ export function streetLights(rand = Math.random): Story {
 
   return {
     title: 'Street lights',
-    brief: 'Build a street light for the road: an LED that comes on by itself when it gets dark, and goes off when it’s light again. A Light Sensor tells how bright it is. The clock runs fast: a whole night in about half a minute. Build on the blue mat.',
+    brief: 'A street light: on when it gets dark, off when it’s light.',
     goals: ['Light on all night', 'Light off in the daytime'],
     cast: [],
     step(f: Frame) {
@@ -37,28 +37,27 @@ export function streetLights(rand = Math.random): Story {
     done: () => now >= end,
     caption(t) {
       const a = ambient(t)
-      if (t < dark) return a > DAY ? 'A sunny afternoon. Cars drive home from work.' : 'Sunset: it’s getting dark…'
+      if (t < dark) return a > DAY ? 'A sunny afternoon.' : 'Sunset…'
       if (t < dawn) return 'Night. The road needs its light.'
-      return a > DAY ? 'Morning: the sun is up again.' : 'Sunrise: the sky is getting light.'
+      return a > DAY ? 'Morning!' : 'Sunrise…'
     },
     notes(has: Has) {
       const out: string[] = []
       if (!has.lightSensor) out.push(ADD.lightSensor)
       if (!has.led) out.push(ADD.led)
       if (now < end) return out
-      if (onInDay === 'evening') out.push('Your street light was on in the daytime: that wastes power. Turn the LED on only when the Light Sensor sees dark. (If your sensor is covered, or its orange window faces a wall, it always reads dark.)')
-      if (onInDay === 'morning') out.push('Your light stayed on after the sun came up: turn it off again when the Light Sensor sees light. Check the sensor over and over, in a forever loop.')
+      if (onInDay === 'evening') out.push('Your light was on in the daytime. Is the sensor covered?')
+      if (onInDay === 'morning') out.push('Your light stayed on after sunrise. Use a forever loop.')
       if (outAtNight !== null && has.lightSensor && has.led) {
-        out.push(everOn ? 'Your light went out in the night: keep checking the Light Sensor in a forever loop, and keep the LED on while it sees dark.'
-          : 'Your light never came on at night: turn the LED on when the Light Sensor sees dark.')
+        out.push(everOn ? 'Your light went out in the night.'
+          : 'Your light never came on at night.')
       }
       return out
     },
-    solution: (pin: PinOf) => ({
-      build: buildText('Add a Light Sensor with its orange window facing the sky (nothing in front of it) and an LED for the street light.'),
-      python: `from gpiozero import LightSensor, LED\n\nsensor = LightSensor(${pin('lightSensor')})\nlamp = LED(${pin('led')})\n\nwhile True:\n    sensor.wait_for_dark()\n    lamp.on()\n    sensor.wait_for_light()\n    lamp.off()\n`,
-      parts: [...BASE_PARTS, onPlate('lightSensor', 5, 30), onPlate('led', 15, 30)],
-    }),
+    solution: (part: PartOf) => {
+      const ids = needs(part, ...([['lightSensor'], ['led']] as [string, number?][]))
+      return { build: 'Light Sensor facing the sky, and an LED.', blocks: ids && (([sensor, lamp]) => [B.forever(B.untilLight(sensor, 'dark'), B.led(lamp, 'on'), B.untilLight(sensor, 'light'), B.led(lamp, 'off'))])(ids), parts: [...BASE_PARTS, onPlate('lightSensor', 5, 30), onPlate('led', 15, 30)] }
+    },
     pressing: () => false,
     light: (t) => ({ ambient: ambient(t), hour: hourAt(t) % 24, lamps: [] }),
   }

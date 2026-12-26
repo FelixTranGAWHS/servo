@@ -57,7 +57,7 @@ export function judge(s: RunState): Checks {
   else if (!startedInA) notes.push('The Cargo Box has to start in zone A, where your robot is built.')
   const crossed = s.front < LINE.z0
   const stopped = !s.moving && !crossed && s.front <= LINE.z1 + STOP_WINDOW
-  if (crossed) notes.push('Your robot (or its cargo) went past the red line: slow down before it, or stop as soon as a Color Sensor sees red.')
+  if (crossed) notes.push('Your robot (or its cargo) went past the red line. Stop when the Color Sensor sees red.')
   else if (!s.moving && s.front > LINE.z1 + STOP_WINDOW) notes.push('Your robot stopped short of the red line: go a little further.')
   const budget = !s.unlimited && s.usedMah <= BUDGET_MAH
   if (s.unlimited) notes.push('Unlimited power is on: turn it off (⚡ Power), the mission counts your battery.')

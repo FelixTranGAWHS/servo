@@ -1,5 +1,5 @@
 import type { Part } from '../parts/assembly.ts'
-import { BASE_PARTS, onPlate, type HoloPart, type PinOf, type Solution } from '../missions/story.ts'
+import { B, BASE_PARTS, onPlate, type HoloPart, type PartOf, type Solution } from '../missions/story.ts'
 
 const isLed = (p: Part) => p.type.startsWith('led') // like assembly's isLed, which can't load in tests
 
@@ -20,7 +20,7 @@ export interface Lesson {
   steps: { title: string; hint: string; holo?: HoloPart[] }[]
   /** Shown when every step is done: something to try next, on their own. */
   challenge: string
-  solution(pin: PinOf): Solution
+  solution(part: PartOf): Solution
   /** A fresh checker: each call says which steps are done. It can remember things (like how often an LED blinked). */
   checker(): (look: Look) => boolean[]
 }
@@ -28,24 +28,23 @@ export interface Lesson {
 /** The first lesson: from an empty floor to an LED blinking from code, in about 15 minutes. */
 export const blinkLesson: Lesson = {
   title: 'Blink an LED',
-  about: 'A guided lesson: build a Servo Pi with an LED on pin 17 and code it to blink',
+  about: 'Step by step: your first LED, blinking from code',
   steps: [
-    { title: 'Put down a Plate', hint: 'In Parts on the left, under Structure, click Plate, then click the floor. Press Esc to put the tool down.', holo: [BASE_PARTS[0]] },
-    { title: 'Add a Servo Pi', hint: 'Under Electronics, click Servo Pi and put it on your plate. It is the computer that runs your code. The blue hologram shows a good spot.', holo: [BASE_PARTS[1]] },
-    { title: 'Give it power', hint: 'Add a Battery Pack on the plate: its lead plugs into the Servo Pi by itself. (Or tick Unlimited power in ⚡ Power.)', holo: [BASE_PARTS[2]] },
-    { title: 'Add an LED', hint: 'Under Electronics, click LED and put it on the plate. Its wire plugs into a free pin on the Pi by itself.', holo: [onPlate('led', 10, 25)] },
-    { title: 'Plug the LED into GPIO 17', hint: 'Right-click the LED and choose Properties. Under Pin, pick GPIO 17. Now LED(17) in code means this LED.' },
+    { title: 'Put down a Plate', hint: 'Structure ▸ Plate, then click the blue spot.', holo: [BASE_PARTS[0]] },
+    { title: 'Add a Servo Pi', hint: 'Electronics ▸ Servo Pi. It runs your code.', holo: [BASE_PARTS[1]] },
+    { title: 'Give it power', hint: 'Electronics ▸ Battery Pack. It plugs in by itself.', holo: [BASE_PARTS[2]] },
+    { title: 'Add an LED', hint: 'Electronics ▸ LED.', holo: [onPlate('led', 10, 25)] },
+    { title: 'Plug the LED into GPIO 17', hint: 'Right-click the LED ▸ Properties ▸ Pin ▸ GPIO 17.' },
     {
       title: 'Make it blink',
-      hint: 'Open { } Code. From Control, drag "repeat forever" into "when program starts". From Lights, put "turn LED on", then from Control "wait 1 seconds", then "turn LED off" and another wait inside it. Press ▶ Play.',
+      hint: '{ } Code: repeat forever ▸ LED on, wait 1, LED off, wait 1. Then ▶ Play.',
     },
   ],
-  challenge: 'Make it blink twice as fast. Then add a second LED on another pin and make the two take turns.',
-  solution: () => ({
-    build: 'A 6×8 Plate with a Servo Pi, a Battery Pack and an LED on it, the LED plugged into GPIO 17 (right-click it ▸ Properties ▸ Pin).',
-    python: 'from gpiozero import LED\nfrom time import sleep\n\nled = LED(17)\n\nwhile True:\n    led.on()\n    sleep(1)\n    led.off()\n    sleep(1)\n',
-    parts: [...BASE_PARTS, onPlate('led', 10, 25)],
-  }),
+  challenge: 'Blink twice as fast. Then two LEDs taking turns.',
+  solution: (part) => {
+    const led = part('led') ?? part('ledYellow') ?? part('ledGreen')
+    return { build: 'Plate, Servo Pi, Battery Pack, LED on GPIO 17.', blocks: led === null ? null : [B.forever(B.led(led, 'on'), B.wait(1), B.led(led, 'off'), B.wait(1))], parts: [...BASE_PARTS, onPlate('led', 10, 25)] }
+  },
   checker() {
     let was: boolean | null = null, changes = 0
     return (look) => {

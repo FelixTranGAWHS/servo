@@ -70,7 +70,7 @@ export function setupFileMenu(deps: {
   }
   const tell = (message: string) => { dialog('Servo', message, ['OK']) }
   /** True if it's fine to replace the build: nothing unsaved, or the student says to go ahead. */
-  const mayReplace = async () => !dirty() || (await dialog(`${name()} isn't saved`, "Its latest changes will be lost if you open another build. Save first with Save (Ctrl+S).", ['Keep editing', 'Open anyway'])) === 1
+  const mayReplace = async () => !dirty() || (await dialog(`${name()} isn't saved`, "Your latest changes will be lost.", ['Keep editing', 'Open anyway'])) === 1
 
   function load(f: SaveFile, from: OpenedFile | null): void {
     deps.stopPlay()
@@ -98,7 +98,7 @@ export function setupFileMenu(deps: {
       title()
       remember()
     } catch (e) {
-      tell(`Couldn't save: ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, '')}. Try File ▾ › Save as… and pick another folder.`)
+      tell(`Couldn't save: ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, '')}. Try Save as… somewhere else.`)
     }
   }
 

@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, onPlate, type PartOf, B, needs } from './story.ts'
 
 // Stop the burglar: a model living room at night. The cat strolls in first and curls up on its rug, in front of the
 // build; later a robber sneaks in through the door on the left and heads for the safe. Sound the alarm within 2 s of the
@@ -21,8 +21,8 @@ export function stopTheBurglar(rand = Math.random): Story {
 
   return {
     title: 'Stop the burglar',
-    brief: 'Build an alarm: when a robber sneaks in through the door, sound a Buzzer within 2 seconds. But the cat lives here too: don’t wake the house for the cat! Build on the blue mat.',
-    goals: [`Alarm within ${ALARM_WINDOW} s of the robber coming in`, 'No false alarm (the cat is allowed in)'],
+    brief: 'Buzz when the robber comes in. Not for the cat!',
+    goals: [`Alarm within ${ALARM_WINDOW} s of the robber`, 'No alarm for the cat'],
     cast: [cat, robber],
     step(f: Frame) {
       now = f.t
@@ -40,7 +40,7 @@ export function stopTheBurglar(rand = Math.random): Story {
     done: () => caught !== null || now > robberAt + ALARM_WINDOW,
     caption(t) {
       if (caught !== null) return 'BEEP BEEP! The robber runs off empty-handed.'
-      if (now > robberAt + ALARM_WINDOW) return fled ? 'The alarm sounded, but too late: the robber was already at the safe.' : 'The robber reached the safe, and nobody heard a thing.'
+      if (now > robberAt + ALARM_WINDOW) return fled ? 'Too late! The robber reached the safe.' : 'The robber got the safe. Nobody heard.'
       if (t >= robberAt) return 'A robber sneaks in through the door!'
       if (falseAlarm) return 'The alarm went off… and it’s only the cat. Everyone’s awake now.'
       const c = cat.walk.at(t)
@@ -51,19 +51,18 @@ export function stopTheBurglar(rand = Math.random): Story {
       const out: string[] = []
       if (!has.motion) out.push(ADD.motion)
       if (!has.buzzer) out.push(ADD.buzzer)
-      if (falseAlarm === 'cat') out.push('The cat set your alarm off. A motion sensor sees any warm body that moves, cats too. Turn it to face the door on the left, so the cat’s path is outside its view.')
-      if (falseAlarm === 'nothing') out.push('Your alarm sounded before anyone came in. Turn the Buzzer on only when the Motion Sensor sees movement.')
+      if (falseAlarm === 'cat') out.push('The cat set your alarm off. Turn the sensor to face the door (R).')
+      if (falseAlarm === 'nothing') out.push('It buzzed before anyone came in. Wait for movement first.')
       if (now > robberAt + ALARM_WINDOW && caught === null && has.motion && has.buzzer) {
-        out.push(robberSeen ? `Your Motion Sensor saw the robber, but the Buzzer didn’t sound within ${ALARM_WINDOW} s: turn it on as soon as motion_detected is true.`
-          : 'Your Motion Sensor never saw the robber. It looks the way its white dome faces: turn it toward the door on the left (R turns a part as you place it).')
+        out.push(robberSeen ? `The sensor saw the robber, but no buzz within ${ALARM_WINDOW} s.`
+          : 'The sensor never saw the robber. Point its dome at the door (R).')
       }
       return out
     },
-    solution: (pin: PinOf) => ({
-      build: buildText('Add a Motion Sensor turned to face the door on the left (press R to turn it), so the cat’s path is outside its view, and a Buzzer.'),
-      python: `from gpiozero import MotionSensor, Buzzer\n\npir = MotionSensor(${pin('motion')})\nalarm = Buzzer(${pin('buzzer')})\n\npir.wait_for_motion()  # only the robber walks past the door\nalarm.on()\n`,
-      parts: [...BASE_PARTS, onPlate('motion', 5, 25, 3), onPlate('buzzer', 20, 25)],
-    }),
+    solution: (part: PartOf) => {
+      const ids = needs(part, ...([['motion'], ['buzzer']] as [string, number?][]))
+      return { build: 'Motion Sensor facing the door, and a Buzzer.', blocks: ids && (([pir, alarm]) => [B.untilMotion(pir), B.buzzer(alarm, 'on')])(ids), parts: [...BASE_PARTS, onPlate('motion', 5, 25, 3), onPlate('buzzer', 20, 25)] }
+    },
     pressing: () => false,
   }
 }

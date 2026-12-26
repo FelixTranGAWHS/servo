@@ -135,7 +135,7 @@ export function batteryPack(kind: '4aa' | '2s', ghost?: THREE.Material): THREE.G
   const name = aa ? 'Battery Pack · 4 × AA' : 'Battery Pack · 2-cell Li-ion'
   const info: PortInfo = aa
     ? { name, detail: '4 batteries of 1.5 V in a row make 6 V. It gets weaker as it runs down' }
-    : { name, detail: '2 batteries of 3.7 V in a row make about 7.4 V. You can recharge it, and it stays strong longer' }
+    : { name, detail: '7.4 V, rechargeable, stays strong longer' }
   // Holder: a floor and four walls, open on top so the cells show.
   const holder = new THREE.Group()
   holder.userData.port = info

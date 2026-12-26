@@ -59,7 +59,7 @@ export function createPowerMeter(assembly: Assembly) {
     const out: HTMLElement[] = []
     if (!assembly.hasPi()) return [note('Add a Servo Pi: the battery, Motor Drivers and motors all connect to it.')]
     if (unlimited) out.push(gauge(6, 1, 'never runs down'))
-    else if (!b.battery) return [note('No battery yet. Add a Battery Pack (Electronics): its lead plugs into the Servo Pi by itself.'), ...(b.direct ? [directNote(b.direct)] : [])]
+    else if (!b.battery) return [note('No battery yet. Add a Battery Pack.'), ...(b.direct ? [directNote(b.direct)] : [])]
     else out.push(gauge(b.volts, b.charge, `${Math.round(b.charge * 100)}% of ${b.capacityMah} mAh${b.battery.off ? ' · switched off' : ''}`))
     const table = el('div', 'pm-table')
     table.append(el('span', 'pm-th', 'Power budget'), el('span', 'pm-th', 'Current'), el('span', 'pm-th', 'Lasts'))
@@ -69,20 +69,20 @@ export function createPowerMeter(assembly: Assembly) {
     }
     out.push(table)
     const [, half, full] = b.rows
-    if (b.motors) out.push(note(`${b.motors} motor${b.motors === 1 ? '' : 's'} on Motor Drivers. 100% drives twice as fast as 50%, but drains the battery ${(full.amps / half.amps).toFixed(1)}× faster. Stuck (stalled) motors drain it fastest of all.`, 'pm-note soft'))
+    if (b.motors) out.push(note(`${b.motors} motor${b.motors === 1 ? '' : 's'} on Motor Drivers. 100% drains ${(full.amps / half.amps).toFixed(1)}× faster than 50%.`, 'pm-note soft'))
     if (b.direct) out.push(directNote(b.direct))
     if (b.battery?.off && !unlimited) out.push(note('The battery is switched off: turn it on in its Properties (right-click it).', 'pm-note warn'))
     const spares = assembly.parts.filter((p) => p.type.startsWith('battery') && p !== b.battery).length
-    if (spares) out.push(note(`${spares} spare battery pack${spares === 1 ? ' is' : 's are'} just weight: only the first one is plugged in.`, 'pm-note soft'))
+    if (spares) out.push(note(`${spares} spare battery pack${spares === 1 ? '' : 's'}: just weight.`, 'pm-note soft'))
     return out
   }
 
   function live(r: PowerReading): HTMLElement[] {
     const out: HTMLElement[] = []
-    if (r.state === 'no-battery') return [note('No battery: the Servo Pi is off, so your program can\'t run anything. Stop, then add a Battery Pack.', 'pm-note warn')]
-    if (r.state === 'off') return [note('The battery is switched off, so the Servo Pi is off. Stop, then turn it on in its Properties.', 'pm-note warn')]
+    if (r.state === 'no-battery') return [note('No battery: the Pi is off. Stop, then add one.', 'pm-note warn')]
+    if (r.state === 'off') return [note('The battery is switched off. Stop, then turn it on (Properties).', 'pm-note warn')]
     out.push(gauge(r.volts, r.charge, r.state === 'unlimited' ? 'never runs down' : r.state === 'empty' ? 'flat' : `${Math.round(r.charge * 100)}% · ${r.usedMah.toFixed(1)} mAh used`))
-    if (r.state === 'empty') return [...out, note('The battery is flat and the Servo Pi has shut down. Stop, then set its charge back up in its Properties.', 'pm-note warn')]
+    if (r.state === 'empty') return [...out, note('The battery is flat. Stop, then charge it (Properties).', 'pm-note warn')]
     const stats = el('div', 'pm-stats')
     for (const [label, value] of [['Current', amps(r.amps)], ['Power', `${r.watts.toFixed(1)} W`], ['Time left', r.timeLeft === null ? '∞' : duration(r.timeLeft)]]) {
       const s = el('div', 'pm-stat')
@@ -100,7 +100,7 @@ export function createPowerMeter(assembly: Assembly) {
       list.append(row)
     }
     out.push(list)
-    if (r.low) out.push(note(`⚠ Under-voltage: the battery sagged below ${ELECTRIC.piLowVolts} V. A real Pi glitches here. Try fewer motors pushing at once, or a Li-ion pack.`, 'pm-note warn'))
+    if (r.low) out.push(note(`⚠ Under-voltage: the battery sagged below ${ELECTRIC.piLowVolts} V. Try fewer motors, or a Li-ion pack.`, 'pm-note warn'))
     return out
   }
 

@@ -137,14 +137,14 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     setRunning(true)
     codeLog(language === 'python' ? 'Starting Python…' : 'Running…', 'info')
     for (const m of assembly.parts) {
-      if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`TT Motor #${m.id} doesn't turn any wheel, so it can't move the robot. Put a Wheel on the end of its white shaft, or line an Axle up end-to-end with the shaft (a wheel on that axle then turns too).`, 'error')
-      if (m.type === 'servo' && assembly.jammedServos().includes(m)) codeLog(`Servo Motor #${m.id} can't turn: what's on its horn is also joined to the parts around the servo. Leave a gap around the horn, so only the horn holds it.`, 'error')
-      if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`TT Motor #${m.id} has an unplugged wire, so it won't move. Click the loose plug to pick it up, then click where it goes.`, 'error')
+      if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`TT Motor #${m.id} has no wheel. Put one on its white shaft.`, 'error')
+      if (m.type === 'servo' && assembly.jammedServos().includes(m)) codeLog(`Servo Motor #${m.id} is stuck: what's on its horn touches other parts.`, 'error')
+      if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`TT Motor #${m.id} has a loose wire. Click the plug, then where it goes.`, 'error')
     }
     runner.run(code, {
       print: (text) => codeLog(text),
       error: (text) => { setRunning(false); codeLog(text, 'error') },
-      done: () => { setRunning(false); codeLog('Program finished. Motors keep doing what they were last told: press Stop (top) to stop them.', 'info') },
+      done: () => { setRunning(false); codeLog('Program finished. Press Stop to stop the motors.', 'info') },
     }, language === 'python' ? 'python' : 'javascript')
   })
 
@@ -156,7 +156,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
       workspace.clear()
       try { if (c.blocks) Blockly.serialization.workspaces.load(c.blocks, workspace) } catch {
         workspace.clear()
-        problem = "This build's blocks couldn't be read, so they were left out. Its parts and JavaScript are all there."
+        problem = "The blocks couldn't be read. The parts and other code are fine."
       }
       if (!workspace.getBlocksByType('servo_on_start').length) Blockly.serialization.blocks.append({ type: 'servo_on_start', x: 24, y: 24 }, workspace)
       jsEditor.value = c.javascript

@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, servoMoved, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, servoMoved, type Character, type Frame, type Has, type Story, BASE_PARTS, onPlate, type PartOf, B, needs } from './story.ts'
 
 // Escape room lock: the build is the lock on an escape room's door. Four Push Buttons are its keypad, numbered 1 to 4 from
 // the left, and a Servo Motor is the door. A player walks up and types a wrong code first (1-2-3-4): the door must stay
@@ -25,8 +25,8 @@ export function escapeRoom(rand = Math.random): Story {
   let now = 0, base: number[] | null = null, early = false, opened: number | null = null, everMoved = false
   return {
     title: 'Escape room lock',
-    brief: 'You’re building the lock on an escape room’s door. Four Push Buttons are the keypad, numbered 1 to 4 from the left; a Servo Motor is the door. Open it only for the code 3-1-4-2. A player tries a wrong code first. Build on the blue mat.',
-    goals: ['Door stays shut for a wrong code', `Door opens within ${OPEN_WITHIN} s of the right code`],
+    brief: 'Open the door only for 3-1-4-2. Buttons count 1–4 from the left.',
+    goals: ['Shut for a wrong code', `Opens within ${OPEN_WITHIN} s of 3-1-4-2`],
     cast: [player],
     step(f: Frame) {
       now = f.t
@@ -43,33 +43,32 @@ export function escapeRoom(rand = Math.random): Story {
     ],
     done: () => early || opened !== null || now > deadline,
     caption(t) {
-      if (early) return 'The door swung open for the wrong code! Anyone could get out.'
-      if (opened !== null) return 'Click… the door opens. The player escapes!'
-      if (t > deadline) return 'The player typed the right code, but the door stayed locked.'
+      if (early) return 'It opened for the wrong code!'
+      if (opened !== null) return 'Click! They escape!'
+      if (t > deadline) return 'Right code, but still locked.'
       const typed = presses.filter((p) => p.t <= t)
       if (typed.length > WRONG.length) return `“Let’s try 3-1-4-2.” They type ${typed.slice(WRONG.length).map((p) => p.b + 1).join('-')}…`
       if (typed.length === WRONG.length && t > typed[typed.length - 1].t + 1) return '“Hmm, 1-2-3-4 didn’t work. Let me think…”'
       if (typed.length) return `They type ${typed.map((p) => p.b + 1).join('-')}…`
-      if (t >= start) return 'The player walks up to the keypad.'
-      return 'The escape room is ready. Who will get out?'
+      if (t >= start) return 'The player walks up.'
+      return 'Who will get out?'
     },
     notes(has: Has) {
       const out: string[] = []
-      if ((has.buttons ?? 0) < 4) out.push(`Add ${4 - (has.buttons ?? 0)} more Push Button${4 - (has.buttons ?? 0) === 1 ? '' : 's'} (Electronics): the keypad has 4, numbered 1 to 4 from the left.`)
+      if ((has.buttons ?? 0) < 4) out.push(`Add ${4 - (has.buttons ?? 0)} more Push Button${4 - (has.buttons ?? 0) === 1 ? '' : 's'} .`)
       if (!has.servo) out.push(ADD.servo)
       if (!(early || opened !== null || now > deadline)) return out
-      if (early) out.push(`Your door opened before the whole right code was typed: open it only after 3, 1, 4 and 2 in that order. Count how many right buttons in a row were pressed, and start again from 0 on a wrong one.`)
+      if (early) out.push('It opened before the whole right code.')
       else if (opened === null) {
-        out.push(everMoved ? 'Your door turned, but not far enough: turn the Servo Motor at least 45° to open it.'
-          : 'The right code was typed, but no Servo Motor turned: when the 4th right button is pressed, set its angle (door.angle = 90).')
+        out.push(everMoved ? 'The door didn’t turn far enough (45°).'
+          : 'Right code, but no servo turned.')
       }
       return out
     },
-    solution: (pin: PinOf) => ({
-      build: buildText('Put 4 Push Buttons in a row along the front (they’re numbered 1 to 4 from the left) and a Servo Motor for the door.'),
-      python: `from gpiozero import Button, AngularServo\nfrom time import sleep\n\nbuttons = [Button(${pin('button', 0)}), Button(${pin('button', 1)}), Button(${pin('button', 2)}), Button(${pin('button', 3)})]  # 1 to 4 from the left\ndoor = AngularServo(${pin('servo')}, min_angle=0, max_angle=180)\ndoor.angle = 0\n\ncode = [3, 1, 4, 2]\nright = 0  # how many right buttons in a row\nwhile True:\n    for number, button in enumerate(buttons, start=1):\n        if button.is_pressed:\n            if number == code[right]:\n                right += 1\n            elif number == code[0]:\n                right = 1\n            else:\n                right = 0\n            if right == 4:\n                door.angle = 90  # open!\n                right = 0\n            button.wait_for_release()\n    sleep(0.02)\n`,
-      parts: [...BASE_PARTS, onPlate('button', 0, 30), onPlate('button', 5, 30), onPlate('button', 10, 30), onPlate('button', 15, 30), onPlate('servo', 25, 30)],
-    }),
+    solution: (part: PartOf) => {
+      const ids = needs(part, ...([['button', 0], ['button', 1], ['button', 2], ['button', 3], ['servo']] as [string, number?][]))
+      return { build: '4 Push Buttons in a row (1–4 from the left) and a Servo Motor.', blocks: ids && (([b1, b2, b3, b4, door]) => [B.servo(door, 0), B.untilPressed(b3), B.untilPressed(b1), B.untilPressed(b4), B.untilPressed(b2), B.servo(door, 90)])(ids), parts: [...BASE_PARTS, onPlate('button', 0, 30), onPlate('button', 5, 30), onPlate('button', 10, 30), onPlate('button', 15, 30), onPlate('servo', 25, 30)] }
+    },
     pressing(t) {
       const p = presses.find((q) => t >= q.t && t <= q.t + PRESS_FOR)
       return p ? p.b : false

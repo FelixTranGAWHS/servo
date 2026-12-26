@@ -1,5 +1,5 @@
 import { LIGHT, type Lamp } from '../physics/light.ts'
-import { ADD, STORY_SCALE as S, Walk, bodyRadius, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, bodyRadius, type Character, type Frame, type Has, type Story, BASE_PARTS, onPlate, type PartOf, B, needs } from './story.ts'
 
 // Museum tripwire: a model museum hall with a famous gem at the back. A laser on the left wall shines a beam across the
 // hall, over the build's mat. A guard does a last round (through the beam, with the lights on), then the museum closes and
@@ -27,8 +27,8 @@ export function museumTripwire(rand = Math.random): Story {
 
   return {
     title: 'Museum tripwire',
-    brief: 'Guard the gem! A laser shines a red beam across the hall. Put a Light Sensor in the beam, and sound a Buzzer within 1 s of anyone breaking it after closing. But the guard walks through it before closing, and the lights go out at closing time: no false alarms! Build on the blue mat.',
-    goals: [`Alarm within ${TRIP_WINDOW} s of the thief breaking the beam`, 'No false alarm (the guard, or the lights going out)'],
+    brief: 'Buzz when the thief breaks the laser. Not for the guard or the lights going out!',
+    goals: [`Alarm within ${TRIP_WINDOW} s of the thief`, 'No false alarm'],
     cast: [guard, thief],
     step(f: Frame) {
       now = f.t
@@ -47,31 +47,30 @@ export function museumTripwire(rand = Math.random): Story {
     done: () => caught !== null || (broke !== null && now > broke + TRIP_WINDOW),
     caption(t) {
       if (caught !== null) return 'WEEE-OOO! The thief drops everything and runs.'
-      if (broke !== null && t > broke + TRIP_WINDOW) return fled ? 'The alarm sounded, but too late: the thief already has the gem.' : 'The thief walks off with the gem, and nobody heard a thing.'
+      if (broke !== null && t > broke + TRIP_WINDOW) return fled ? 'Too late! The thief has the gem.' : 'The thief took the gem. Nobody heard.'
       if (falseAlarm === 'guard') return 'The alarm went off for the guard. Oops.'
       if (falseAlarm) return 'The alarm went off, and nobody is there. The whole street is awake.'
       if (t >= thiefAt) return 'A thief creeps in toward the gem…'
       if (t >= closing) return 'Closing time: the lights go out. The hall is dark and empty.'
-      return guard.walk.at(t) ? 'The guard does a last round before closing.' : 'The museum is about to close.'
+      return guard.walk.at(t) ? 'The guard’s last round.' : 'Closing time soon.'
     },
     notes(has: Has) {
       const out: string[] = []
       if (!has.lightSensor) out.push(ADD.lightSensor)
       if (!has.buzzer) out.push(ADD.buzzer)
-      const offBeam = 'Your Light Sensor isn’t in the laser beam: put its orange window right on the red beam, facing the laser on the left (R turns a part as you place it).'
-      if (falseAlarm === 'guard') out.push('Your alarm went off for the guard, while the hall lights were on. With the lights on, the sensor still reads about 0.5 when the beam is blocked: switch at a darker level (light_detected switches at 0.1).')
-      if (falseAlarm === 'lights') out.push(everInBeam ? 'Your alarm went off when the lights went out, with nobody there. In the beam the sensor still reads bright: switch at a darker level (light_detected switches at 0.1).' : `Your alarm went off when the lights went out. ${offBeam}`)
-      if (falseAlarm === 'nothing') out.push('Your alarm sounded with nobody at the beam: sound it only when the Light Sensor sees dark.')
+      const offBeam = 'Your sensor isn’t in the laser beam. Face it at the laser (R).'
+      if (falseAlarm === 'guard') out.push('It buzzed for the guard. Wait for dark, not just dimmer.')
+      if (falseAlarm === 'lights') out.push(everInBeam ? 'It buzzed when the lights went out. Wait for dark, not just dimmer.' : `It buzzed when the lights went out. ${offBeam}`)
+      if (falseAlarm === 'nothing') out.push('It buzzed with nobody there.')
       if (broke !== null && now > broke + TRIP_WINDOW && caught === null && has.lightSensor && has.buzzer) {
-        out.push(everInBeam ? `The thief broke the beam, but the Buzzer didn’t sound within ${TRIP_WINDOW} s: turn it on as soon as the Light Sensor sees dark.` : offBeam)
+        out.push(everInBeam ? `The thief broke the beam, but it didn’t sound within ${TRIP_WINDOW} s.` : offBeam)
       }
       return out
     },
-    solution: (pin: PinOf) => ({
-      build: buildText('Put a Light Sensor on the red laser beam, its orange window facing left toward the laser (press R to turn it), and add a Buzzer.'),
-      python: `from gpiozero import LightSensor, Buzzer\n\nbeam = LightSensor(${pin('lightSensor')})  # bright in the beam, dark when someone blocks it\nalarm = Buzzer(${pin('buzzer')})\n\nbeam.wait_for_dark()  # the guard only dims it to about 0.5; the thief, at night, makes it dark\nalarm.on()\n`,
-      parts: [...BASE_PARTS, onPlate('lightSensor', 5, 22, 3), onPlate('buzzer', 20, 32)],
-    }),
+    solution: (part: PartOf) => {
+      const ids = needs(part, ...([['lightSensor'], ['buzzer']] as [string, number?][]))
+      return { build: 'Light Sensor on the red beam, facing the laser (R turns it), and a Buzzer.', blocks: ids && (([beam, alarm]) => [B.untilLight(beam, 'dark'), B.buzzer(alarm, 'on')])(ids), parts: [...BASE_PARTS, onPlate('lightSensor', 5, 22, 3), onPlate('buzzer', 20, 32)] }
+    },
     pressing: () => false,
     light: (t) => ({ ambient: ambient(t), lamps: [LASER] }),
   }

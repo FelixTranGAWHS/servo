@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, onPlate, type PartOf, B, needs } from './story.ts'
 
 // Crosswalk: the build is the crossing's light, by the curb. A car drives by, then someone walks up and presses the crossing
 // button (the build's Push Button). The red LED must be on while they wait, the green LED must come on within 3 s of the
@@ -23,8 +23,8 @@ export function crosswalk(rand = Math.random): Story {
   let now = 0, greenEarly = false, redAtPress: boolean | null = null, greenAt: number | null = null, offWhileCrossing = false, everGreen = false
   return {
     title: 'Crosswalk',
-    brief: 'You’re building the light at a road crossing. Keep a red LED on so people wait; when someone presses the crossing button (your Push Button), turn on a green LED within 3 s, long enough for them to cross. Build on the blue mat.',
-    goals: ['Red light on while they wait', `Green light within ${GREEN_WITHIN} s of the press`, 'Green stays on until they’re across'],
+    brief: 'Red until someone presses the button. Then green, long enough to cross.',
+    goals: ['Red while they wait', `Green within ${GREEN_WITHIN} s of the press`, 'Green until they’re across'],
     cast: [car, person],
     step(f: Frame) {
       now = f.t
@@ -42,31 +42,30 @@ export function crosswalk(rand = Math.random): Story {
     ],
     done: () => now > across,
     caption(t) {
-      if (t > across) return offWhileCrossing || greenAt === null ? 'They made it, but crossing without a green light is dangerous!' : 'Safe across! Now the cars can go again.'
-      if (t >= stepOff) return offWhileCrossing || greenAt === null ? 'Oh no: they’re crossing on red!' : 'They cross the road on the green light.'
-      if (t >= press) return greenAt !== null ? 'The light turns green…' : 'They pressed the button and wait for the green light…'
-      if (t >= start) return 'Someone walks up to the crossing.'
+      if (t > across) return offWhileCrossing || greenAt === null ? 'They made it… on red!' : 'Safe across!'
+      if (t >= stepOff) return offWhileCrossing || greenAt === null ? 'Crossing on red!' : 'Crossing on green.'
+      if (t >= press) return greenAt !== null ? 'Green!' : 'They pressed the button. Waiting…'
+      if (t >= start) return 'Someone walks up.'
       return 'Cars drive along the road.'
     },
     notes(has: Has) {
       const out: string[] = []
-      if (!has.button) out.push('Add a Push Button (Electronics): it’s the crossing button people press.')
-      if (!has.colors?.has('red')) out.push('Add a red LED (Electronics ▸ LED ▸ Red): it tells people to wait.')
-      if (!has.colors?.has('green')) out.push('Add a green LED (Electronics ▸ LED ▸ Green): it tells people to cross.')
+      if (!has.button) out.push(ADD.button)
+      if (!has.colors?.has('red')) out.push('Add a Red LED.')
+      if (!has.colors?.has('green')) out.push('Add a Green LED.')
       if (now <= across) return out
-      if (greenEarly) out.push('Your green light was on before anyone pressed the button: the cars have the road then. Turn it on only after the press.')
-      else if (redAtPress === false) out.push('Your red LED wasn’t on while the person waited: turn it on at the start, so they know to wait.')
+      if (greenEarly) out.push('Green came on before anyone pressed the button.')
+      else if (redAtPress === false) out.push('Red wasn’t on while they waited.')
       if (greenAt === null && has.button && has.colors?.has('green')) {
-        out.push(everGreen ? `Your green light came on too late: it has to be on within ${GREEN_WITHIN} s of the press.`
-          : 'The person pressed your button, but the green LED never came on: wait for the press (button.wait_for_press()), then turn green on and red off.')
-      } else if (offWhileCrossing) out.push('Your green light went off while they were still on the road: keep it on longer (try sleep(5) before you switch back to red).')
+        out.push(everGreen ? `Green came on too late (${GREEN_WITHIN} s max).`
+          : 'They pressed the button, but green never came on.')
+      } else if (offWhileCrossing) out.push('Green went off while they were still on the road. Wait longer.')
       return out
     },
-    solution: (pin: PinOf) => ({
-      build: buildText('Add a Push Button for the crossing button, a Red LED (wait) and a Green LED (walk).'),
-      python: `from gpiozero import LED, Button\nfrom time import sleep\n\nred = LED(${pin('led')})\ngreen = LED(${pin('ledGreen')})\nbutton = Button(${pin('button')})\n\nred.on()\nwhile True:\n    button.wait_for_press()\n    sleep(1)\n    red.off()\n    green.on()\n    sleep(5)  # long enough to cross\n    green.off()\n    red.on()\n`,
-      parts: [...BASE_PARTS, onPlate('button', 0, 30), onPlate('led', 10, 30), onPlate('ledGreen', 20, 30)],
-    }),
+    solution: (part: PartOf) => {
+      const ids = needs(part, ...([['button'], ['led'], ['ledGreen']] as [string, number?][]))
+      return { build: 'Push Button, Red LED, Green LED.', blocks: ids && (([button, red, green]) => [B.led(red, 'on'), B.forever(B.untilPressed(button), B.wait(1), B.led(red, 'off'), B.led(green, 'on'), B.wait(5), B.led(green, 'off'), B.led(red, 'on'))])(ids), parts: [...BASE_PARTS, onPlate('button', 0, 30), onPlate('led', 10, 30), onPlate('ledGreen', 20, 30)] }
+    },
     pressing: (t) => t >= press && t <= press + PRESS_FOR,
   }
 }

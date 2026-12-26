@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { bodyRadius, type Has, type Blk, type HoloPart, type PartOf, type Story } from '../missions/story'
+import { bodyRadius, type Has, type HoloPart, type PartOf, type Solution, type Story } from '../missions/story'
 import { solutionBox } from './solution-box'
 import type { Body } from '../physics/light'
 import type { Mover } from '../physics/motion'
@@ -25,7 +25,7 @@ const WIDE = { fog: [2.5, 8] as const, maxDistance: 5 }
  * A story (⚑ Mission ▸ a story): its scenery and characters, and a card with the story, its goals (ticked as they pass),
  * what's happening, and why a goal failed. Each Play starts the story again, with slightly different times.
  */
-export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; controls: OrbitControls; def: StoryDef; partOf: PartOf; useBlocks: (blocks: Blk[]) => void }) {
+export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; controls: OrbitControls; def: StoryDef; partOf: PartOf; useSolution: (s: Solution) => void }) {
   const { scene, controls, def } = deps
   let story = def.make()
   const world = new THREE.Group()
@@ -42,7 +42,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   const goal = (text: string) => { const row = el('div', 'mp-goal'); row.append(el('span', 'mp-tick'), el('span', '', text)); return row }
   const goals = story.goals.map(goal)
   const caption = el('div', 'mp-story'), notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
-  const solution = story.solution ? solutionBox(() => story.solution!(deps.partOf), deps.useBlocks) : null
+  const solution = story.solution ? solutionBox(() => story.solution!(deps.partOf), deps.useSolution) : null
   const name = el('div', 'pm-title', `⚑ ${story.title}`)
   if (solution) name.append(solution.hint)
   panel.append(name, el('p', 'mp-brief', story.brief), caption, ...goals, notes, result, ...(solution ? [solution.el] : []))

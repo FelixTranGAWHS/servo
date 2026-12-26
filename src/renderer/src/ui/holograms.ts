@@ -70,6 +70,8 @@ export function createHolograms(scene: THREE.Scene, assembly: Assembly, camera: 
 
   return {
     show,
+    /** Which of these parts the build still needs, where they go on the student's plate. */
+    missing,
     /** Pulses the holograms' glow (t: seconds). */
     update(t: number): void { const k = 0.5 + 0.5 * Math.sin(t * 3); mat.opacity = 0.3 + 0.25 * k; edges.opacity = 0.55 + 0.45 * k },
   }

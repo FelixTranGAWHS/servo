@@ -2,9 +2,9 @@ import type { Blk, Solution } from '../missions/story'
 
 /**
  * 💡 Solution, at the bottom of a story's or lesson's card: hidden until the card's small 💡 Hint button is on (try it yourself first!). Open, the build shows
- * the parts as holograms, and "Show me the blocks" puts the program in the Blocks tab (once the parts are there to point at).
+ * the parts as holograms. "Add" places the missing parts, then "Show me the blocks" puts the program in the Blocks tab.
  */
-export function solutionBox(get: () => Solution, use: (blocks: Blk[]) => void) {
+export function solutionBox(get: () => Solution, use: (s: Solution) => void) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
   const box = el('details', 'mp-solution')
   const build = el('p', 'mp-brief'), button = el('button', 'pill', '')
@@ -15,13 +15,13 @@ export function solutionBox(get: () => Solution, use: (blocks: Blk[]) => void) {
   /** Hints on or off. Off also closes the solution, so its holograms go away. */
   function showHint(v: boolean): void { box.hidden = !v; if (!v) box.open = false; hint.classList.toggle('on', v) }
   hint.addEventListener('click', () => showHint(!hint.classList.contains('on')))
-  button.addEventListener('click', () => { const b = get().blocks; if (b) use(b) })
-  /** Fills it in again: it follows the build (the button waits for the parts). */
+  button.addEventListener('click', () => use(get()))
+  /** Fills it in again: it follows the build (Add until the parts are there). */
   function refresh(): void {
     if (!box.open) return
-    const s = get(), ready = !!s.blocks, label = ready ? 'Show me the blocks' : 'Add the blue parts first'
+    const s = get(), ready = !!s.blocks, label = ready ? 'Show me the blocks' : 'Add'
     if (build.textContent !== s.build) build.textContent = s.build
-    if (button.textContent !== label) { button.textContent = label; button.disabled = !ready }
+    if (button.textContent !== label) button.textContent = label
   }
   box.addEventListener('toggle', refresh)
   return { el: box, hint, isOpen: () => box.open, hinting: () => !box.hidden, showHint, refresh }

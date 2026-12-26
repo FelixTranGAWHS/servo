@@ -43,7 +43,7 @@ export const blinkLesson: Lesson = {
   challenge: 'Blink twice as fast. Then two LEDs taking turns.',
   solution: (part) => {
     const led = part('led') ?? part('ledYellow') ?? part('ledGreen')
-    return { build: 'Plate, Servo Pi, Battery Pack, LED on GPIO 17.', blocks: led === null ? null : [B.forever(B.led(led, 'on'), B.wait(1), B.led(led, 'off'), B.wait(1))], parts: [...BASE_PARTS, onPlate('led', 10, 25)] }
+    return { build: 'Plate, Servo Pi, Battery Pack, LED on GPIO 17.', blocks: led === null ? null : [B.forever(B.led(led, 'on'), B.wait(1), B.led(led, 'off'), B.wait(1))], parts: [...BASE_PARTS, { ...onPlate('led', 10, 25), gpio: 17 }] }
   },
   checker() {
     let was: boolean | null = null, changes = 0

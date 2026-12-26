@@ -116,7 +116,7 @@ export interface Blk { type: string; fields?: Record<string, string | number>; i
 /** build: one short line. blocks: what goes under "when program starts" (null until the build has the parts it uses). */
 export interface Solution { build: string; blocks: Blk[] | null; parts: HoloPart[] }
 /** A part to show as a hologram, where it should go: its grid box [x, y, z, w, h, d] (steps of 8 mm), turn and which way is up. */
-export interface HoloPart { type: string; box: [number, number, number, number, number, number]; rot?: number; up?: string }
+export interface HoloPart { type: string; box: [number, number, number, number, number, number]; rot?: number; up?: string; gpio?: number }
 /** The start of most builds: a 6×8 Plate with the Servo Pi and a Battery Pack on it. Layouts are laid out from the plate's corner. */
 export const BASE_PARTS: HoloPart[] = [
   { type: 'plate6x8', box: [0, 0, 0, 30, 2, 40] }, { type: 'pi', box: [0, 2, 0, 15, 4, 10] }, { type: 'battery', box: [15, 2, 0, 10, 4, 10] },

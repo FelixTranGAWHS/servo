@@ -1,12 +1,12 @@
 import { currentStep, type Lesson, type Look } from '../lessons/lessons'
-import type { Blk, HoloPart, PartOf } from '../missions/story'
+import type { HoloPart, PartOf, Solution } from '../missions/story'
 import { solutionBox } from './solution-box'
 
 /**
  * A guided lesson's card (⚑ Mission ▸ Lesson, top left of the 3D view): its steps with a tick each, the step to do now
  * opened up with how to do it once 💡 Hint is on. Steps tick by themselves when Servo sees them done; nothing to click.
  */
-export function createLessonPanel(lesson: Lesson, partOf: PartOf, useBlocks: (blocks: Blk[]) => void) {
+export function createLessonPanel(lesson: Lesson, partOf: PartOf, useSolution: (s: Solution) => void) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
   const panel = el('div', 'mission-panel lesson-panel')
   panel.hidden = true
@@ -19,7 +19,7 @@ export function createLessonPanel(lesson: Lesson, partOf: PartOf, useBlocks: (bl
   })
   const result = el('div', 'lp-done')
   result.append(el('div', 'mp-result ok', 'Lesson done! Nice work.'), el('p', 'mp-brief', `Try this next: ${lesson.challenge}`))
-  const solution = solutionBox(() => lesson.solution(partOf), useBlocks)
+  const solution = solutionBox(() => lesson.solution(partOf), useSolution)
   const head = el('div', 'pm-head'), name = el('span', 'pm-title', `🎓 ${lesson.title}`)
   name.append(solution.hint)
   head.append(name, progress)

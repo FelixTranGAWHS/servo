@@ -15,7 +15,8 @@ import { Cables } from './electricity/cables'
 import { setupFlyKeys } from './ui/fly-keys'
 import { createMotorLabels } from './ui/motor-labels'
 import { GLOW, Glow } from './ui/glow'
-import type { Part } from './parts/assembly'
+import type { Part, PartType } from './parts/assembly'
+import type { Dir } from './parts/orientation'
 import { History } from './parts/history'
 import { createEditActions } from './ui/edit-actions'
 import { createConnectors } from './ui/connectors'
@@ -29,7 +30,7 @@ import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
 import { createHolograms } from './ui/holograms'
 import { askToReplace, toBlockly } from './ui/solution-box'
-import type { Blk, PartOf } from './missions/story'
+import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
@@ -201,7 +202,17 @@ async function useBlocks(blocks: Blk[]): Promise<void> {
   codeUI.code.set({ ...c, language: 'blocks', blocks: toBlockly(blocks) as typeof c.blocks })
   if (codePanel.hidden) document.getElementById('toggle-code')!.click()
 }
-const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def, partOf, useBlocks })
+/** 💡 Solution's button: Add places the parts the build is missing (where the holograms are), then it shows the blocks. */
+function useSolution(s: Solution): void {
+  if (s.blocks) return void useBlocks(s.blocks)
+  for (const h of holograms.missing(s.parts)) {
+    const [x, y, z, w, hh, d] = h.box
+    const part = tool.addPart(h.type as PartType, { x, y, z, w, h: hh, d }, h.rot ?? 0, h.up as Dir | undefined)
+    if (part && h.gpio !== undefined) part.gpio = h.gpio
+  }
+  changed()
+}
+const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def, partOf, useSolution })
 const stories = [
   storyOf({ make: () => stopTheBurglar(), scenery: livingRoom, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ROOM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ROOM.back)], view: { position: [0.75, 0.75, 1.3], target: [-0.05, 0.05, 0.12] } }),
   storyOf({ make: () => smartDoorbell(), scenery: frontPorch, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -PORCH.wall)], view: { position: [0.75, 0.6, 1.45], target: [0, 0.08, 0.35] } }),
@@ -211,7 +222,7 @@ const stories = [
   storyOf({ make: () => parkingGarage(), scenery: garageEntrance, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -GARAGE.wall)], view: { position: [-1.0, 1.25, 2.0], target: [0.45, 0.02, 0.35] } }),
   storyOf({ make: () => escapeRoom(), scenery: escapeRoomScene, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ESCAPE.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ESCAPE.back)], view: { position: [0.1, 0.75, 1.45], target: [0.25, 0.03, 0.12] } }),
 ]
-const lesson = createLessonPanel(blinkLesson, partOf, useBlocks)
+const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
 const missions = setupMissionMenu([
   { id: 'blink', title: `Lesson: ${blinkLesson.title}`, about: blinkLesson.about, set: lesson.set },

@@ -26,6 +26,8 @@ import { createBurnouts } from './ui/burnout'
 import { createMission } from './ui/mission-panel'
 import { MotionSensors, readColors, readDistances, readLights, type ColorReading, type DistanceReading, type LightReading, type MotionReading } from './physics/sensors'
 import { createLightPanel } from './ui/light-panel'
+import { createLessonPanel } from './ui/lesson-panel'
+import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
 import { frontPorch, livingRoom, museumHall, roadside } from './ui/story-scenery'
@@ -190,7 +192,9 @@ const stories = [
   storyOf({ make: () => streetLights(), scenery: roadside, walls: [], view: { position: [0.7, 0.55, 1.4], target: [0.1, 0.05, 0.3] } }),
   storyOf({ make: () => museumTripwire(), scenery: museumHall, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -MUSEUM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -MUSEUM.back)], view: { position: [0.35, 0.65, 1.35], target: [-0.3, 0.03, 0.12] } }),
 ]
+const lesson = createLessonPanel(blinkLesson)
 const missions = setupMissionMenu([
+  { id: 'blink', title: `Lesson: ${blinkLesson.title}`, about: blinkLesson.about, set: lesson.set },
   { id: 'delivery', title: 'Delivery Bot', about: 'A mission: carry a Cargo Box from A to B and stop at the red line, with few parts and little power', set: mission.set },
   { id: 'burglar', title: 'Story: Stop the burglar', about: 'Sound an alarm when a robber sneaks in, but not for the cat (Motion Sensor + Buzzer)', set: stories[0].set },
   { id: 'doorbell', title: 'Story: Smart doorbell', about: 'Light the porch when a visitor walks up, and ring when they press the button (Motion Sensor, LED, Push Button, Buzzer)', set: stories[1].set },
@@ -350,6 +354,7 @@ view.renderer.setAnimationLoop(() => {
     beam: [...lights.values()].some((r) => r.lit.some((l) => l.beam)),
     has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor') },
   }, dt)
+  lesson.update({ parts: assembly.parts, powered: powerProblem() === null, playing: !!sim, pinOn: (gpio) => powered && runner.pin(gpio) > 0 })
   meter.update(reading)
   view.render()
 })

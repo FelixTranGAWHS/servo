@@ -1,0 +1,48 @@
+import { currentStep, type Lesson, type Look } from '../lessons/lessons'
+
+/**
+ * A guided lesson's card (⚑ Mission ▸ Lesson, top left of the 3D view): its steps with a tick each, the step to do now
+ * opened up with how to do it. Steps tick by themselves when Servo sees them done; nothing to click.
+ */
+export function createLessonPanel(lesson: Lesson) {
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
+  const panel = el('div', 'mission-panel lesson-panel')
+  panel.hidden = true
+  const progress = el('span', 'pm-battery')
+  const head = el('div', 'pm-head')
+  head.append(el('span', 'pm-title', `🎓 ${lesson.title}`), progress)
+  const rows = lesson.steps.map((s) => {
+    const row = el('div', 'lp-step'), goal = el('div', 'mp-goal')
+    goal.append(el('span', 'mp-tick'), el('span', '', s.title))
+    row.append(goal, el('p', 'mp-brief lp-hint', s.hint))
+    return row
+  })
+  const result = el('div', 'lp-done')
+  result.append(el('div', 'mp-result ok', 'Lesson done! Nice work.'), el('p', 'mp-brief', `Try this next: ${lesson.challenge}`))
+  panel.append(head, ...rows, result)
+  document.getElementById('viewport')!.append(panel)
+
+  let on = false, check = lesson.checker(), finished = false, shown = ''
+  function set(v: boolean): void {
+    on = v
+    panel.hidden = !on
+    if (on) { check = lesson.checker(); finished = false; shown = '' } // a fresh start each time it's picked
+  }
+  function update(look: Look): void {
+    if (!on) return
+    const done = check(look)
+    finished ||= done.every(Boolean) // once done it stays done, even if the build changes after
+    const now = finished ? done.length : currentStep(done)
+    const key = `${now}${done.join()}`
+    if (key === shown) return // only touch the page when something changed
+    shown = key
+    rows.forEach((row, i) => {
+      row.querySelector('.mp-goal')!.classList.toggle('ok', finished || done[i])
+      row.classList.toggle('now', i === now)
+      row.classList.toggle('later', i > now)
+    })
+    progress.textContent = finished ? 'all done' : `step ${now + 1} of ${done.length}`
+    result.hidden = !finished
+  }
+  return { set, update }
+}

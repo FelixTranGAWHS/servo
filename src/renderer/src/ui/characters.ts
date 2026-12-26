@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { STORY_SCALE, type Kind, type Pose } from '../missions/story'
+import { STORY_SCALE, toLife, type Kind, type Pose } from '../missions/story'
 
-// A story's characters: simple blocky figures, made life-size (meters) and shrunk to the story's model scale, facing +z. They're moved each frame, not simulated,
+// A story's characters: simple blocky figures, life-size (meters), facing +z. They're moved each frame, not simulated,
 // and the build tool and sensors' beams go through them (only Motion Sensors see them, by their positions).
 
 const mat = (color: number, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness })
@@ -89,7 +89,7 @@ export function makeCharacter(kind: Kind): THREE.Group {
   const g = kind === 'cat' ? cat() : kind === 'car' ? car() : person(kind)
   g.traverse((o) => { o.raycast = () => {} }) // not parts: clicks and sensor beams pass through
   g.userData.phase = 0
-  g.scale.setScalar(STORY_SCALE)
+  // life-size (the models are made 1:4)
   g.visible = false // until its story puts it somewhere
   return g
 }
@@ -98,12 +98,13 @@ export function makeCharacter(kind: Kind): THREE.Group {
 export function poseCharacter(g: THREE.Group, pose: Pose | null, dt: number, kind: Kind): void {
   g.visible = !!pose
   if (!pose) return
-  g.position.set(pose.x, 0, pose.z)
+  const at = toLife({ x: pose.x, y: 0, z: pose.z })
+  g.position.set(at.x, 0, at.z)
   g.rotation.y = pose.heading
   const life = pose.speed / STORY_SCALE // the speed it'd walk at life-size: legs swing to that
   g.userData.phase += dt * life * (kind === 'cat' ? 14 : 6)
   const swing = life > 0 ? Math.sin(g.userData.phase) * Math.min(0.6, life * 0.5) : 0
   ;(g.userData.legs as THREE.Object3D[]).forEach((l, i) => (l.rotation.x = i % 2 === (kind === 'cat' && i > 1 ? 1 : 0) ? swing : -swing))
   ;(g.userData.arms as THREE.Object3D[] | undefined)?.forEach((a, i) => (a.rotation.x = i % 2 ? swing : -swing))
-  if (kind === 'cat') g.scale.y = STORY_SCALE * (pose.speed > 0 ? 1 : 0.6) // curled up
+  if (kind === 'cat') g.scale.y = pose.speed > 0 ? 1 : 0.6 // curled up
 }

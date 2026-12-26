@@ -104,6 +104,7 @@ function togglePlay(): void {
     sim.dispose()
     sim = null
     if (playView) { view.camera.position.copy(playView.position); view.controls.target.copy(playView.target); view.controls.update() }
+    view.inset(null)
     power = reading = null
     runner.stop() // a program can't keep running once its robot is put back
     pushButtons.reset()
@@ -113,6 +114,13 @@ function togglePlay(): void {
   } else {
     cables.carry = null // a wire in your hand stays loose
     playView = { position: view.camera.position.clone(), target: view.controls.target.clone() }
+    const story = stories.find((s) => s.on())
+    if (story && assembly.parts.length) { // a story's Play: pull back to see it all, the build up close in a corner
+      story.showScene()
+      const box = new THREE.Box3()
+      for (const p of assembly.parts) box.expandByObject(meshes.get(p.id)!)
+      view.inset(box.getBoundingSphere(new THREE.Sphere()))
+    }
     sim = new Simulation(assembly, meshes)
     power = new PowerSystem(assembly, meter.unlimited())
     if (!runner.running) document.getElementById('run-code')!.click() // Play runs the program too (Run explains what's missing, if anything)

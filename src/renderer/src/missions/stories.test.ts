@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { BUILD_AREA, STORY_SCALE, Walk, type Story } from './story.ts'
+import { BUILD_AREA, STORY_SCALE, Walk, toLife, type Story } from './story.ts'
 import { stopTheBurglar } from './burglar.ts'
 import { smartDoorbell } from './doorbell.ts'
 import { museumTripwire } from './museum.ts'
+import { escapeRoom } from './escape-room.ts'
 import { MOTION, inCone } from '../physics/motion.ts'
 
 test('a walk: not there before it starts, walks its legs at its speed, waits, and is gone after unless it stays', () => {
@@ -19,14 +20,14 @@ test('a walk: not there before it starts, walks its legs at its speed, waits, an
   assert.ok(new Walk({ x: 0, z: 0 }, [{ x: 1, z: 0 }], 1, 0).at(50)) // stays
 })
 
-/** Plays a story at 20 frames a second, with one Motion Sensor at the build looking along `facing`, and a program. */
+/** Plays a story at 20 frames a second, with one Motion Sensor at the build looking along `facing`, and a program. It senses life-size, as the app does. */
 function play(story: Story, facing: THREE.Vector3 | null, program: (motion: boolean, t: number) => { buzzer: boolean; light: boolean }) {
   const eye = new THREE.Vector3(0.12, 0.03, 0.16) // on the build mat
   let last = -Infinity
   for (let t = 0; t < 30 && !story.done(); t += 0.05) {
     const sees = new Set(facing ? story.cast.flatMap((c) => {
       const p = c.walk.at(t)
-      const body = p && [0.1, 0.5, 0.9].map((k) => new THREE.Vector3(p.x, c.height * k, p.z))
+      const body = p && [0.1, 0.5, 0.9].map((k) => { const l = toLife({ x: p.x, y: c.height * k, z: p.z }); return new THREE.Vector3(l.x, l.y, l.z) })
       return p && p.speed >= MOTION.minSpeed && body!.some((b) => inCone(eye, facing, b)) ? [c.name] : []
     }) : [])
     if (sees.size) last = t
@@ -62,19 +63,26 @@ test('Smart doorbell: light on the visitor, ring on the press', () => {
   assert.match(early.notes({ motion: true, buzzer: true, led: true, button: true, lightSensor: false }).join(' '), /before anyone came.*before anyone pressed/)
 })
 
-test('no one walks across the build mat, in either story, whatever the program does (so no one walks through the build)', () => {
-  const r = 0.3 * STORY_SCALE // half a person's width (with the parcel or the sack)
+test('no one walks across the build mat, life-size, whatever the program does (so no one walks through the build)', () => {
+  const r = 0.3 // half a person's width (with the parcel or the sack), m
   const a = BUILD_AREA
-  for (const make of [stopTheBurglar, smartDoorbell, museumTripwire]) {
+  for (const make of [stopTheBurglar, smartDoorbell, museumTripwire, escapeRoom]) {
     for (const buzzer of [false, true]) { // with an alarm, the robber runs off another way
       const s = make(() => 0.5)
       for (let t = 0; t < 30; t += 0.05) {
         s.step({ t, buzzer: buzzer && t > 10, light: false, sees: new Set() })
         for (const c of s.cast) {
-          const p = c.walk.at(t)
+          const m = c.walk.at(t), p = m && toLife({ ...m, y: 0 })
           if (p) assert.ok(p.x + r < a.x0 || p.x - r > a.x1 || p.z + r < a.z0 || p.z - r > a.z1, `${c.name} is on the build mat at ${t.toFixed(2)} s`)
         }
       }
     }
   }
+})
+
+test('toLife: the mat’s middle stays put, the floor plan grows 4×, heights past the build’s reach grow 4×', () => {
+  assert.deepEqual(toLife({ x: 0.18, y: 0.03, z: 0.18 }), { x: 0.18, y: 0.03, z: 0.18 })
+  const p = toLife({ x: 0.68, y: 1.75 * STORY_SCALE, z: -0.32 })
+  assert.ok(Math.abs(p.x - 2.18) < 1e-9 && Math.abs(p.z + 1.82) < 1e-9)
+  assert.ok(Math.abs(p.y - (0.06 + (1.75 * STORY_SCALE - 0.06) * 4)) < 1e-9) // a person: about 1.57 m of scenery height
 })

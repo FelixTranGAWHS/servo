@@ -26,7 +26,7 @@ export function parkingGarage(rand = Math.random): Story {
   const cars = [first, second]
   const cast: Character[] = cars.map((c, i) => ({ name: `car ${i + 1}`, kind: 'car', height: 1.5 * S, walk: c.walk }))
 
-  let now = 0, base: number[] | null = null, early = false, hit = -1, closed = [false, false], everMoved = false
+  let turned: number[] = [], now = 0, base: number[] | null = null, early = false, hit = -1, closed = [false, false], everMoved = false
   /** Times the barrier must stay down: from the start until the first ticket, and between the cars. */
   const shut = (t: number) => (t >= BASE_T && t < first.press) || (t > first.through + CLOSE_WITHIN && t < second.press)
   return {
@@ -34,9 +34,11 @@ export function parkingGarage(rand = Math.random): Story {
     brief: 'Lift the barrier when a driver presses the ticket button. Down again after each car.',
     goals: ['Down until a ticket', 'Up in time for each car', `Down within ${CLOSE_WITHIN} s after each car`],
     cast,
+    opening: () => (base ? Math.min(1, Math.max(0, ...turned.map((a, i) => Math.abs(a - (base![i] ?? a)))) / 90) : 0),
     step(f: Frame) {
       now = f.t
       const angles = f.servos ?? []
+      turned = angles
       if (!base && f.t >= BASE_T) base = angles.slice()
       const open = servoMoved(angles, base), down = servosBack(angles, base)
       if (open) everMoved = true

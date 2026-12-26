@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { bodyRadius, type Has, type HoloPart, type PartOf, type Solution, type Story } from '../missions/story'
+import { LIFE, bodyRadius, toLife, type Has, type HoloPart, type PartOf, type Solution, type Story } from '../missions/story'
 import { solutionBox } from './solution-box'
 import type { Body } from '../physics/light'
 import type { Mover } from '../physics/motion'
@@ -12,14 +12,19 @@ export interface StoryDef {
   scenery: () => THREE.Group
   /** The scene's walls, as planes facing in: a Motion Sensor's cone is drawn only on their inside. */
   walls: THREE.Plane[]
-  /** Where the camera looks from when the story is picked: the whole scene in view. */
+  /** Where the camera looks from during Play: the whole scene in view (model meters, like the layout). */
   view: { position: [number, number, number]; target: [number, number, number] }
 }
 /** What the build does this frame, for the story. going: the story's clock runs (Play is on and the program has started). */
 export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; colors: Set<string>; servos: number[]; has: Has }
 
-/** The model scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
-const WIDE = { fog: [2.5, 8] as const, maxDistance: 5 }
+/** The life-size scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
+const WIDE = { fog: [7, 28] as const, maxDistance: 16 }
+/** Where the camera looks from while building: close on the build's mat, the scene around it. */
+const BUILD_VIEW = { position: new THREE.Vector3(0.75, 0.6, 1.05), target: new THREE.Vector3(0.18, 0.03, 0.18) }
+const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z)
+/** A camera spot, life-size: all of it LIFE times bigger, height too, so it frames the scene as it did the model. */
+const lifeV = ([x, y, z]: [number, number, number]) => { const l = toLife({ x, y: 0, z }); return new THREE.Vector3(l.x, y * LIFE, l.z) }
 
 /**
  * A story (⚑ Mission ▸ a story): its scenery and characters, and a card with the story, its goals (ticked as they pass),
@@ -30,7 +35,8 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   let story = def.make()
   const world = new THREE.Group()
   world.visible = false
-  world.add(def.scenery())
+  const scenery = def.scenery()
+  world.add(scenery)
   let paths = drawPaths(story.cast)
   const figures = story.cast.map((c) => makeCharacter(c.kind))
   world.add(paths, ...figures)
@@ -61,8 +67,8 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
       saved = { fog: [fog.near, fog.far], maxDistance: controls.maxDistance }
       ;[fog.near, fog.far] = WIDE.fog
       controls.maxDistance = WIDE.maxDistance
-      deps.camera.position.set(...def.view.position)
-      controls.target.set(...def.view.target)
+      deps.camera.position.copy(BUILD_VIEW.position)
+      controls.target.copy(BUILD_VIEW.target)
     } else if (saved) {
       ;[fog.near, fog.far] = saved.fog
       controls.maxDistance = saved.maxDistance
@@ -87,6 +93,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
       if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos })
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
+    scenery.userData.open?.(story.opening?.() ?? 0) // a life-size barrier or door, turned by the build's servo
     const status = story.status(), done = story.done()
     status.forEach((ok, i) => { goals[i].classList.toggle('ok', ok === true); goals[i].classList.toggle('bad', ok === false) })
     caption.textContent = run.playing && !run.going ? 'Waiting for your program to start…' : story.caption(t)
@@ -102,17 +109,23 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   return {
     on: () => on,
     set,
-    walls: def.walls,
+    /** The walls, life-size. */
+    walls: def.walls.map((w) => new THREE.Plane().setFromNormalAndCoplanarPoint(w.normal, v3(toLife(w.coplanarPoint(new THREE.Vector3()))))),
+    /** Play: the camera pulls back to see the whole scene (Stop puts it back where it was). */
+    showScene(): void { if (on) { deps.camera.position.copy(lifeV(def.view.position)); controls.target.copy(lifeV(def.view.target)) } },
     update,
     /** The characters, as Motion Sensors see them: spots on their bodies, and how fast they move. */
     movers: (): Mover[] => (on ? story.cast.flatMap((c) => {
       const p = c.walk.at(t)
-      return p ? [{ name: c.name, speed: p.speed, points: [0.1, 0.5, 0.9].map((k) => new THREE.Vector3(p.x, c.height * k, p.z)) }] : []
+      return p ? [{ name: c.name, speed: p.speed, points: [0.1, 0.5, 0.9].map((k) => v3(toLife({ x: p.x, y: c.height * k, z: p.z }))) }] : []
     }) : []),
     /** The story's light now (its sky or room lights, and lasers), or null if it leaves that to the ☀ Light panel. */
-    light: () => (on ? story.light?.(t) ?? null : null),
+    light: () => { const l = on ? story.light?.(t) : null; return l ? { ...l, lamps: l.lamps.map(toLife) } : null },
     /** The characters, as upright cylinders that cast shadows on Light Sensors. */
-    bodies: (): Body[] => (on ? story.cast.flatMap((c) => { const p = c.walk.at(t); return p ? [{ x: p.x, z: p.z, r: bodyRadius(c.kind), height: c.height }] : [] }) : []),
+    bodies: (): Body[] => (on ? story.cast.flatMap((c) => {
+      const p = c.walk.at(t), at = p && toLife({ x: p.x, y: c.height, z: p.z })
+      return at ? [{ x: at.x, z: at.z, r: bodyRadius(c.kind) * LIFE, height: at.y }] : []
+    }) : []),
     /** Where the solution's parts go, while 💡 Solution is open. */
     holograms: (): HoloPart[] => (on && solution?.isOpen() ? story.solution!(deps.partOf).parts : []),
     /** Whether the story presses the build's Push Buttons now. */

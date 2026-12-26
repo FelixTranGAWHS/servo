@@ -5,7 +5,7 @@ import { ADD, STORY_SCALE as S, Walk, servoMoved, type Character, type Frame, ty
 // shut. Then they type the right code, 3-1-4-2: the door must open within 2 s of the last button.
 
 /** The room (m): its back and left walls, and where the player stands to type. */
-export const ESCAPE = { left: -0.8, right: 1.0, back: -0.45, front: 1.0, spot: { x: 0.62, z: 0.25 } } // beside the build, so the camera sees the keypad past them
+export const ESCAPE = { left: -0.8, right: 1.0, back: -0.45, front: 1.0, spot: { x: 0.37, z: 0.25 } } // beside the build (life-size: just off its mat), so the camera sees the keypad past them
 /** The code, as buttons from the left counting from 1, and the wrong one the player tries first. */
 export const CODE = [3, 1, 4, 2], WRONG = [1, 2, 3, 4]
 /** How soon the door must open after the last button of the right code (s). */
@@ -22,15 +22,17 @@ export function escapeRoom(rand = Math.random): Story {
   const walk = new Walk({ x: 0.95, z: 0.85 }, [{ x: spot.x + 0.02, z: spot.z }, { x: spot.x, z: spot.z }], 1 * S, start)
   const player: Character = { name: 'player', kind: 'visitor', height: 1.7 * S, walk }
 
-  let now = 0, base: number[] | null = null, early = false, opened: number | null = null, everMoved = false
+  let turned: number[] = [], now = 0, base: number[] | null = null, early = false, opened: number | null = null, everMoved = false
   return {
     title: 'Escape room lock',
     brief: 'Open the door only for 3-1-4-2. Buttons count 1–4 from the left.',
     goals: ['Shut for a wrong code', `Opens within ${OPEN_WITHIN} s of 3-1-4-2`],
     cast: [player],
+    opening: () => (base ? Math.min(1, Math.max(0, ...turned.map((a, i) => Math.abs(a - (base![i] ?? a)))) / 90) : 0),
     step(f: Frame) {
       now = f.t
       const angles = f.servos ?? []
+      turned = angles
       if (!base && f.t >= BASE_T) base = angles.slice()
       const open = servoMoved(angles, base)
       if (open) everMoved = true

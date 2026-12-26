@@ -5,39 +5,65 @@ import { MUSEUM } from '../missions/museum'
 import { CROSSWALK } from '../missions/crosswalk'
 import { GARAGE } from '../missions/garage'
 import { ESCAPE } from '../missions/escape-room'
-import { BUILD_AREA, STORY_SCALE as S, type Character } from '../missions/story'
+import { BUILD_AREA, LIFE, STORY_SCALE as S, toLife, type Character } from '../missions/story'
 
-// The stories' scenery, a 1:4 model (meters): a living room for Stop the burglar, a front porch for Smart doorbell, a roadside for
-// Street lights and a museum hall for Museum tripwire. It's
-// only for looking at: clicks and sensor beams pass through it.
+// The stories' scenery: a living room for Stop the burglar, a front porch for Smart doorbell, a roadside for Street lights, and so on.
+// Written in the story's 1:4 model meters, like its layout, and shown life-size (toLife): boxes and floor patches by their
+// corners, anything else moved to its life-size spot and made LIFE times bigger (unless marked `life`: already life-size).
+// It's only for looking at: clicks and sensor beams pass through it.
 
 /** Heights above the floor (m) for flat things, each above the floor's grid lines (0.5 mm) so they never flicker through. */
 const FLAT = { floor: 0.0008, path: 0.001, mat: 0.0012, line: 0.0016 }
 
 const mat = (color: number, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness })
-function block(g: THREE.Group, color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): THREE.Mesh {
+function block(g: THREE.Group, color: number, ...model: [number, number, number, number, number, number]): THREE.Mesh {
+  const a = toLife({ x: model[0], y: model[2], z: model[4] }), b = toLife({ x: model[1], y: model[3], z: model[5] })
+  return lifeBlock(g, color, a.x, b.x, a.y, b.y, a.z, b.z)
+}
+/** A box already in life-size meters. */
+function lifeBlock(g: THREE.Object3D, color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat(color))
   m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
   m.castShadow = m.receiveShadow = true
+  m.userData.life = true
   g.add(m)
   return m
 }
-function floorPatch(g: THREE.Group, color: number, x0: number, x1: number, z0: number, z1: number, y = FLAT.floor): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat(color))
+function floorPatch(g: THREE.Group, color: number, mx0: number, mx1: number, mz0: number, mz1: number, y = FLAT.floor): THREE.Mesh {
+  const a = toLife({ x: mx0, y, z: mz0 }), b = toLife({ x: mx1, y, z: mz1 })
+  return lifePatch(g, color, a.x, b.x, a.z, b.z, y)
+}
+/** A floor patch already in life-size meters. */
+function lifePatch(g: THREE.Group, color: number, x0: number, x1: number, z0: number, z1: number, y = FLAT.floor): THREE.Mesh {
+  // Pulled toward the camera a little more for each layer up: life-size, the floor is far enough away that heights of a
+  // millimeter alone flicker (the white floor shows through).
+  const layer = Math.max(1, [FLAT.floor, FLAT.path, FLAT.mat, FLAT.line].indexOf(y) + 1)
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), Object.assign(mat(color), { polygonOffset: true, polygonOffsetFactor: -layer, polygonOffsetUnits: -4 * layer }))
   m.rotation.x = -Math.PI / 2
   m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2)
   m.receiveShadow = true
+  m.userData.life = true
   g.add(m)
   return m
 }
-const passThrough = (g: THREE.Group) => { g.traverse((o) => { o.raycast = () => {} }); return g }
+/** Makes the rest of it life-size (see the top), and lets clicks and sensor beams through. */
+const passThrough = (g: THREE.Group) => {
+  for (const o of g.children) {
+    if (o.userData.life) continue
+    o.position.copy(toLife(o.position))
+    if (!o.userData.small) o.scale.multiplyScalar(LIFE)
+  }
+  g.traverse((o) => { o.raycast = () => {} })
+  return g
+}
 
 /** The blue mat the build goes on, with a fine grid of its own (it covers the floor's): no one walks across it. */
 function buildMat(g: THREE.Group): void {
   const a = BUILD_AREA
-  floorPatch(g, 0x8fb4e8, a.x0, a.x1, a.z0, a.z1, FLAT.mat)
+  lifePatch(g, 0x8fb4e8, a.x0, a.x1, a.z0, a.z1, FLAT.mat) // real size: it's the build's
   const grid = new THREE.GridHelper(a.x1 - a.x0, Math.round((a.x1 - a.x0) / 0.04), 0x7299d6, 0x7299d6) // a stud (4 cm) apart, on the floor's lines
   grid.position.set((a.x0 + a.x1) / 2, FLAT.mat + 0.0002, (a.z0 + a.z1) / 2)
+  grid.userData.life = true // the mat is the build's own space: real size
   g.add(grid)
 }
 
@@ -46,9 +72,10 @@ export function drawPaths(cast: Character[]): THREE.Group {
   const g = new THREE.Group()
   const colors = { robber: 0x3b3f4a, cat: 0xe08a3c, visitor: 0x2f6fd6, car: 0xd64535 }
   for (const c of cast) {
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(c.walk.points().map((p) => new THREE.Vector3(p.x, FLAT.line, p.z))),
-      new THREE.LineDashedMaterial({ color: colors[c.kind], dashSize: 0.03, gapSize: 0.02 }))
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(c.walk.points().map((p) => { const l = toLife({ x: p.x, y: FLAT.line, z: p.z }); return new THREE.Vector3(l.x, l.y, l.z) })),
+      new THREE.LineDashedMaterial({ color: colors[c.kind], dashSize: 0.12, gapSize: 0.08 }))
     line.computeLineDistances()
+    line.userData.life = true
     g.add(line)
   }
   return passThrough(g)
@@ -71,7 +98,7 @@ export function livingRoom(): THREE.Group {
   const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 20).rotateX(Math.PI / 2), mat(0xc9ccd1, 0.3))
   dial.position.set(x, 0.1, z + 0.069)
   g.add(dial)
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), mat(0x6b8fbf)) // the cat's rug
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(0.09, 32), Object.assign(mat(0x6b8fbf), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })) // the cat's rug, a path's layer up
   rug.rotation.x = -Math.PI / 2
   rug.position.set(ROOM.rug.x, FLAT.path, ROOM.rug.z)
   rug.receiveShadow = true
@@ -99,6 +126,12 @@ export function frontPorch(): THREE.Group {
   return passThrough(g)
 }
 
+/** A road's dashed middle line, from x0 to x1 at z (model m): dashes the same life-size length all along. */
+function centerLine(g: THREE.Group, x0: number, x1: number, z: number): void {
+  const a = toLife({ x: x0, y: 0, z }), b = toLife({ x: x1, y: 0, z })
+  for (let x = a.x + 0.2; x < b.x; x += 0.8) lifePatch(g, 0xf2f2f2, x, x + 0.4, a.z - 0.024, a.z + 0.024, FLAT.path)
+}
+
 /** Street lights: a road in front of the build, a sidewalk, lawns and two little houses behind. */
 export function roadside(): THREE.Group {
   const g = new THREE.Group()
@@ -106,7 +139,7 @@ export function roadside(): THREE.Group {
   floorPatch(g, 0x9cc77f, x0, x1, -0.6, road.z0 - 0.08) // lawn
   floorPatch(g, 0xc4c2bd, x0, x1, road.z0 - 0.08, road.z0, FLAT.path) // sidewalk
   floorPatch(g, 0x4a4d52, x0, x1, road.z0, road.z1) // road
-  for (let x = x0 + 0.05; x < x1; x += 0.2) floorPatch(g, 0xf2f2f2, x, x + 0.1, (road.z0 + road.z1) / 2 - 0.006, (road.z0 + road.z1) / 2 + 0.006, FLAT.path)
+  centerLine(g, x0, x1, (road.z0 + road.z1) / 2)
   for (const [x, color] of [[-0.75, 0xd8c3a5], [0.85, 0xb9cbd8]] as const) { // houses, with a door and a roof
     block(g, color, x - 0.2, x + 0.2, 0, 0.5 * S * 2, -0.55, -0.3)
     block(g, 0x8a4b3b, x - 0.22, x + 0.22, 0.5 * S * 2, 0.5 * S * 2 + 0.03, -0.57, -0.28)
@@ -134,6 +167,7 @@ export function museumHall(): THREE.Group {
   block(g, 0x2b2e33, left, laserX + 0.02, beamY - 0.015, beamY + 0.015, beamZ - 0.02, beamZ + 0.02) // the laser, on the wall
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.007, 16).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3030 }))
   lens.position.set(laserX + 0.021, beamY, beamZ)
+  lens.userData.small = true // the laser's box is at the build's height, real size
   g.add(lens)
   buildMat(g)
   return passThrough(g)
@@ -168,6 +202,15 @@ export function garageEntrance(): THREE.Group {
   block(g, 0x8d939c, lane.x0 - 0.05, lane.x1 + 0.05, H * 0.75, H, wall - 0.3, wall) // over the entrance
   block(g, 0x1d2025, lane.x0 - 0.05, lane.x1 + 0.05, 0, H * 0.75, wall - 0.3, wall - 0.29) // the dark inside
   block(g, 0x2f6fd6, lane.x0 + 0.05, lane.x1 - 0.05, H * 0.78, H * 0.95, wall + 0.001, wall + 0.006) // a blue P sign
+  // The barrier, life-size, just in front of the waiting car: its boom lifts as the build's servo turns (opening 0 to 1).
+  const post = toLife({ x: lane.x0 - 0.035, y: 0, z: GARAGE.stop - 0.6 }), lx1 = toLife({ x: lane.x1, y: 0, z: 0 }).x
+  lifeBlock(g, 0xd8dbe0, post.x - 0.12, post.x + 0.12, 0, 1.05, post.z - 0.12, post.z + 0.12)
+  const boom = new THREE.Group()
+  boom.position.set(post.x, 0.95, post.z)
+  boom.userData.life = true
+  for (let x = 0.1, i = 0; x < lx1 - post.x; x += 0.4, i++) lifeBlock(boom, i % 2 ? 0xd63a3a : 0xf4f4f4, x, Math.min(x + 0.4, lx1 - post.x), -0.04, 0.04, -0.03, 0.03) // red and white
+  g.add(boom)
+  g.userData.open = (k: number) => { boom.rotation.z = k * (Math.PI / 2) * 0.95 }
   buildMat(g)
   return passThrough(g)
 }
@@ -179,8 +222,17 @@ export function escapeRoomScene(): THREE.Group {
   floorPatch(g, 0x6b5a48, left, right, back, front) // dark wooden floor
   block(g, wall, left - T, right, 0, H, back - T, back)
   block(g, wall, left - T, left, 0, H, back, front)
-  block(g, 0x3f2f22, 0.02, 0.34, 0, 0.53, back, back + 0.012) // the locked door, behind the build
-  block(g, 0x2fbf5a, 0.1, 0.26, 0.56, 0.6, back, back + 0.008) // EXIT
+  // The locked door, life-size, behind the build: it swings open as the build's servo turns (opening 0 to 1).
+  const hinge = toLife({ x: 0.06, y: 0, z: back }), width = 0.9
+  const door = new THREE.Group()
+  door.position.set(hinge.x, 0, hinge.z + 0.03)
+  door.userData.life = true
+  lifeBlock(door, 0x3f2f22, 0, width, 0, 2.0, 0, 0.05)
+  lifeBlock(door, 0xc9a646, width - 0.12, width - 0.06, 0.95, 1.05, 0.05, 0.08) // the handle
+  g.add(door)
+  g.userData.open = (k: number) => { door.rotation.y = -k * (Math.PI / 2) * 0.9 }
+  lifeBlock(g, 0x1d1820, hinge.x, hinge.x + width, 0, 2.0, hinge.z, hinge.z + 0.02) // the dark doorway behind it
+  lifeBlock(g, 0x2fbf5a, hinge.x + width / 2 - 0.25, hinge.x + width / 2 + 0.25, 2.1, 2.25, hinge.z, hinge.z + 0.03) // EXIT
   block(g, 0x7a5232, -0.7, -0.4, 0, 0.42, back, back + 0.08) // bookshelf
   for (const y of [0.12, 0.24, 0.36]) block(g, 0x3f2f22, -0.69, -0.41, y, y + 0.008, back + 0.002, back + 0.078)
   const clock = new THREE.Mesh(new THREE.CircleGeometry(0.05, 24), mat(0xf4f1ea))

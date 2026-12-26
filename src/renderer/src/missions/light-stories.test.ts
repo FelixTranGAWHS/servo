@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LIGHT, blocks, daylight, lampLight, lightLevel, skyLight, type Vec } from '../physics/light.ts'
-import { bodyRadius, type Has, type Story } from './story.ts'
+import { LIFE, bodyRadius, toLife, type Has, type Story } from './story.ts'
 import { streetLights } from './street-lights.ts'
 import { MUSEUM, museumTripwire } from './museum.ts'
 
@@ -37,8 +37,8 @@ test('someone standing between a lamp and the sensor shades it', () => {
 /** Plays a story at 20 frames a second, with one Light Sensor at `eye` facing `facing`, and a program that reads it. */
 function play(story: Story, eye: Vec, facing: Vec, program: (value: number) => { buzzer: boolean; light: boolean }) {
   for (let t = 0; t < 80 && !story.done(); t += 0.05) {
-    const { ambient, lamps } = story.light!(t)
-    const bodies = story.cast.flatMap((c) => { const p = c.walk.at(t); return p ? [{ x: p.x, z: p.z, r: bodyRadius(c.kind), height: c.height }] : [] })
+    const { ambient, lamps: model } = story.light!(t), lamps = model.map(toLife) // life-size, as the app senses it
+    const bodies = story.cast.flatMap((c) => { const p = c.walk.at(t), l = p && toLife({ x: p.x, y: c.height, z: p.z }); return l ? [{ x: l.x, z: l.z, r: bodyRadius(c.kind) * LIFE, height: l.y }] : [] })
     const { value, lit } = lightLevel(ambient, eye, facing, lamps, bodies, () => false)
     story.step({ t, sees: new Set(), beam: lit.some((l) => l.beam), ...program(value) })
   }

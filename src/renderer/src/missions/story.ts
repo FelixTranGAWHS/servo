@@ -5,12 +5,25 @@ import type { Lamp } from '../physics/light.ts'
 // story out, checks each goal, and explains a failure. Positions are on the floor (x, z), in meters.
 
 /**
- * Stories are small models (like a dollhouse), so the build looks its real size next to them: a person is 1.75 m × this.
- * Everything in a story's layout is in the model's meters.
+ * A story's layout is written as a 1:4 model (a person is 1.75 m × this), in the model's meters: its timing and checks work
+ * in those. It's shown life-size with toLife.
  */
 export const STORY_SCALE = 0.25
 /** Where the student builds (m): every story leaves it clear, so no one walks through the build. */
 export const BUILD_AREA = { x0: -0.12, x1: 0.48, z0: -0.12, z1: 0.48 } // on the stud grid: 15 × 15 studs
+
+/** How much bigger life-size is than the model. */
+export const LIFE = 1 / STORY_SCALE
+/** The middle of the build's mat: the life-size scene grows out from here. And up to what height a build reaches (m). */
+const MID = { x: (BUILD_AREA.x0 + BUILD_AREA.x1) / 2, z: (BUILD_AREA.z0 + BUILD_AREA.z1) / 2 }, REACH = 0.06
+/**
+ * A model point, life-size. Across the floor everything is LIFE times further from the build's middle. Up, the first REACH
+ * stays real (a laser at the build's height must still hit it) and the rest is LIFE times taller. The build itself is real
+ * size (it's what the student made), so its mat now sits in a clear space of floor.
+ */
+export function toLife<T extends { x: number; y: number; z: number }>(p: T): T {
+  return { ...p, x: MID.x + (p.x - MID.x) * LIFE, y: p.y < REACH ? p.y : REACH + (p.y - REACH) * LIFE, z: MID.z + (p.z - MID.z) * LIFE }
+}
 
 export interface Point { x: number; z: number }
 /** A point to walk to, and how long to stand there after (s). */
@@ -95,6 +108,8 @@ export interface Story {
   caption(t: number): string
   /** Why goals failed, in a student's words (once done), or what the build is missing (before Play). */
   notes(has: Has): string[]
+  /** How open its servo-driven barrier or door is now (0 shut, 1 open), for the life-size scenery to show. */
+  opening?(): number
   /**
    * Whether the story presses the build's Push Buttons now: true for every one (a visitor ringing the doorbell), or a number for
    * one, counting from the left from 0 (someone typing a code), or false.

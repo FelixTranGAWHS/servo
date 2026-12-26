@@ -98,12 +98,39 @@ export function createScene(container: HTMLElement) {
 
   const resetView = () => { camera.position.copy(HOME.position); controls.target.copy(HOME.target) }
 
+  // A small second view in a corner (during a story's Play: the build up close), drawn where the #build-inset box is.
+  const insetBox = document.getElementById('build-inset')!
+  const insetCamera = new THREE.PerspectiveCamera(35, 1, 0.005, 50)
+  let insetOn = false
+  /** Shows the inset looking at this sphere (the build), or hides it (null). */
+  function inset(sphere: THREE.Sphere | null): void {
+    insetBox.hidden = !sphere
+    insetOn = !!sphere
+    if (!sphere) return
+    const d = sphere.radius / Math.sin((insetCamera.fov * Math.PI) / 360) * 1.1
+    insetCamera.position.copy(HOME.position).sub(HOME.target).normalize().multiplyScalar(d).add(sphere.center)
+    insetCamera.lookAt(sphere.center)
+  }
+  function drawInset(): void {
+    const view = renderer.domElement.getBoundingClientRect(), r = insetBox.getBoundingClientRect()
+    insetCamera.aspect = r.width / r.height
+    insetCamera.updateProjectionMatrix()
+    const x = r.left - view.left, y = view.bottom - r.bottom
+    renderer.setScissorTest(true)
+    renderer.setScissor(x, y, r.width, r.height)
+    renderer.setViewport(x, y, r.width, r.height)
+    renderer.render(scene, insetCamera)
+    renderer.setScissorTest(false)
+    renderer.setViewport(0, 0, view.width, view.height)
+  }
+
   /** Call once per frame. */
   const render = () => {
     controls.update()
     sun.target.position.copy(controls.target)
     sun.position.copy(controls.target).add(sunOffset)
     draw()
+    if (insetOn) drawInset()
   }
   /**
    * A small JPEG picture of `objects`, seen from the usual front corner: for the previews in Open and Starters. It's drawn
@@ -133,7 +160,7 @@ export function createScene(container: HTMLElement) {
     return out.toDataURL('image/jpeg', 0.85)
   }
 
-  return { renderer, scene, camera, controls, floor, render, resetView, photo, setDaylight }
+  return { renderer, scene, camera, controls, floor, render, resetView, photo, setDaylight, inset }
 }
 
 /** Parts cast soft shadows on the floor and on each other. */

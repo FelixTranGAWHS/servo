@@ -6,8 +6,8 @@ import { ADD, STORY_SCALE as S, Walk, bodyRadius, type Character, type Frame, ty
 // its lights go out. Later a thief sneaks in toward the gem, through the beam: sound the alarm within 1 s of the beam
 // breaking. A Light Sensor in the beam reads bright; when someone steps in it, it reads only the room's light.
 
-/** The hall (m, model size), the laser (its beam runs along +x at height beamY, at z = beamZ) and the gem. */
-export const MUSEUM = { left: -0.8, right: 0.95, back: -0.45, front: 0.95, laserX: -0.78, beamY: 0.033, beamZ: 0.2, gem: { x: -0.32, z: -0.3 } }
+/** The hall (m, model size), the laser (its beam runs along +x at height beamY, at z = beamZ: the mat's middle, which stays put life-size) and the gem. */
+export const MUSEUM = { left: -0.8, right: 0.95, back: -0.45, front: 0.95, laserX: -0.78, beamY: 0.033, beamZ: 0.18, gem: { x: -0.32, z: -0.3 } }
 /** How soon after the beam breaks the alarm must sound (s). */
 export const TRIP_WINDOW = 1
 /** What a Light Sensor reads from the hall's lights while the museum is open, and from the laser's beam. */
@@ -69,7 +69,7 @@ export function museumTripwire(rand = Math.random): Story {
     },
     solution: (part: PartOf) => {
       const ids = needs(part, ...([['lightSensor'], ['buzzer']] as [string, number?][]))
-      return { build: 'Light Sensor on the red beam, facing the laser (R turns it), and a Buzzer.', blocks: ids && (([beam, alarm]) => [B.untilLight(beam, 'dark'), B.buzzer(alarm, 'on')])(ids), parts: [...BASE_PARTS, onPlate('lightSensor', 5, 22, 3), onPlate('buzzer', 20, 32)] }
+      return { build: 'Light Sensor on the red beam, facing the laser (R turns it), and a Buzzer.', blocks: ids && (([beam, alarm]) => [B.untilLight(beam, 'dark'), B.buzzer(alarm, 'on')])(ids), parts: [...BASE_PARTS, onPlate('lightSensor', 5, 20, 3), onPlate('buzzer', 20, 32)] }
     },
     pressing: () => false,
     light: (t) => ({ ambient: ambient(t), lamps: [LASER] }),

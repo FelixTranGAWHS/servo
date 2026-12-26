@@ -35,6 +35,7 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'lightSensor', name: 'Light Sensor', desc: 'measures how bright it is' },
     { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
     { tool: 'color', name: 'Color Sensor', desc: 'sees the color below it' },
+    { tool: 'line', name: 'Line Sensor', desc: 'sees a dark line on the floor' },
   ] },
   { title: 'Mission', items: [
     { tool: 'cargo', name: 'Cargo Box', desc: 'carry or push it from A to B (Delivery Bot mission)' },

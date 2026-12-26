@@ -1,5 +1,5 @@
 # Servo's Python library, loaded before the student's program (see worker.ts). It looks like the real Raspberry Pi's:
-#   from gpiozero import Motor, LED, Button, Buzzer, MotionSensor, LightSensor, DistanceSensor, AngularServo
+#   from gpiozero import Motor, LED, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, AngularServo
 #   from servo import ColorSensor        # gpiozero has no color sensor: this one is Servo's
 #   from time import sleep
 # The classes set the Servo Pi's GPIO pins and read its sensors through _servo, the worker's JavaScript side.
@@ -111,6 +111,42 @@ class Button:
         return self._wait_until(True, timeout)
 
     def wait_for_release(self, timeout=None):
+        return self._wait_until(False, timeout)
+
+
+class LineSensor:
+    """An infrared Line Sensor on a GPIO pin, looking down: LineSensor(17). .line_detected is True while it's over a dark line."""
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "LineSensor pin")
+        if not _servo.has_line(self._pin):
+            raise ValueError(
+                f"No Line Sensor is wired to GPIO {self._pin}. Right-click your sensor and choose Properties to see its pin."
+            )
+
+    @property
+    def line_detected(self):
+        _fresh()
+        return _servo.line(self._pin)
+
+    @property
+    def value(self):
+        return 1 if self.line_detected else 0
+
+    def _wait_until(self, line, timeout):
+        end = None if timeout is None else time.monotonic() + timeout
+        while self.line_detected != line:
+            if end is not None and time.monotonic() >= end:
+                return False
+            _wait(0.01)
+        return True
+
+    def wait_for_line(self, timeout=None):
+        """Waits until it's over a line (or timeout seconds pass). True if it is."""
+        return self._wait_until(True, timeout)
+
+    def wait_for_no_line(self, timeout=None):
+        """Waits until it's off the line (or timeout seconds pass). True if it is."""
         return self._wait_until(False, timeout)
 
 
@@ -309,6 +345,7 @@ servo.Motor, servo.LED, servo.Button, servo.Buzzer, servo.DistanceSensor = Motor
 servo.ColorSensor, servo.sleep = ColorSensor, sleep
 gpiozero.MotionSensor = servo.MotionSensor = MotionSensor
 gpiozero.LightSensor = servo.LightSensor = LightSensor
+gpiozero.LineSensor = servo.LineSensor = LineSensor
 gpiozero.AngularServo = servo.AngularServo = AngularServo
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

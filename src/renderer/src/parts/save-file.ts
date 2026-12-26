@@ -15,6 +15,8 @@ export interface SaveFile {
   unlimitedPower: boolean
   /** The mission it's set up for, if any: it shows its course and checks the run. */
   mission?: MissionId
+  /** Black line tape on the floor: each piece's points (x, z in m). */
+  tape?: [number, number][][]
 }
 
 export const FILE_VERSION = 1
@@ -64,5 +66,8 @@ export function parseSave(text: string, sizeOf: (type: string) => { w: number; h
     javascript: typeof c?.javascript === 'string' ? c.javascript : '',
     python: typeof c?.python === 'string' ? c.python : '', // files from before Python have none
   }
-  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true, ...(MISSIONS.includes(f.mission!) ? { mission: f.mission } : {}) }
+  // Tape: pieces of [x, z] points on the floor; anything else in it (a damaged file) is left out.
+  const point = (p: unknown) => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]) && Math.abs(p[0]) < 50 && Math.abs(p[1]) < 50
+  const tape = Array.isArray(f.tape) ? f.tape.filter((s) => Array.isArray(s) && s.length > 1 && s.length < 5000 && s.every(point)).slice(0, 500) : []
+  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true, ...(MISSIONS.includes(f.mission!) ? { mission: f.mission } : {}), ...(tape.length ? { tape } : {}) }
 }

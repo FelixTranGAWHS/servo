@@ -50,6 +50,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   lightSensor: { name: 'Light Sensor', w: 1, h: 2, d: 1, color: 0x2a3f8f }, // an LDR: its little window (facing +z) sees how bright it is
   servo: { name: 'Servo Motor', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // turns its white horn (on top) to an angle and holds it
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
+  line: { name: 'Line Sensor', w: 1, h: 1, d: 1, color: 0x1e4d3a }, // infrared, looks down from an arm like the Color Sensor's: line or no line
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
   cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
 }
@@ -145,7 +146,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -454,6 +455,29 @@ function distanceModel(ghost?: THREE.Material): THREE.Group {
   for (const at of Object.values(pins)) put(g, alongZ(new THREE.BoxGeometry(0.0007, 0.0055, 0.0007)), mat(metal), at.x, at.y, at.z + 0.0026)
   g.userData.eye = new THREE.Vector3(0, eyeY, 0.0145)
   g.userData.facing = new THREE.Vector3(0, 0, 1)
+  g.userData.pins = pins
+  return g
+}
+/**
+ * Line Sensor: like the Color Sensor, a 1×1 stud mount with an arm reaching forward (+z) over the edge, and a small green
+ * board on its end looking straight down with its infrared pair (a clear LED and a dark receiver). One signal pin and ground.
+ */
+function lineSensorModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const bottom = -LAYER / 2
+  const mountTop = bottom + STUD * 0.2 + 0.0005
+  put(g, new THREE.BoxGeometry(STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
+  const armY = mountTop + 0.002, reach = 0.032
+  put(g, new THREE.BoxGeometry(0.008, 0.003, reach + 0.004), mat(darkMetal), 0, armY, reach / 2 - 0.002) // the arm
+  put(g, new THREE.BoxGeometry(0.012, 0.0016, 0.02), mat(partMaterial('line')), 0, armY - 0.0023, reach, true) // the head's board
+  put(g, new THREE.CylinderGeometry(0.0022, 0.0022, 0.003, 12), mat(whiteLight), 0, armY - 0.0045, reach - 0.003) // the infrared LED
+  put(g, new THREE.CylinderGeometry(0.0022, 0.0022, 0.003, 12), mat(sensorChip), 0, armY - 0.0045, reach + 0.003) // its receiver
+  const pins = { signal: new THREE.Vector3(-0.00127, mountTop + 0.005, -0.012), ground: new THREE.Vector3(0.00127, mountTop + 0.005, -0.012) }
+  const pinGeo = new THREE.BoxGeometry(0.0007, 0.005, 0.0007)
+  for (const at of Object.values(pins)) put(g, pinGeo, mat(metal), at.x, at.y - 0.0025, at.z)
+  g.userData.eye = new THREE.Vector3(0, armY - 0.006, reach)
+  g.userData.facing = new THREE.Vector3(0, -1, 0)
   g.userData.pins = pins
   return g
 }

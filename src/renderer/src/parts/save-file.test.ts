@@ -50,3 +50,10 @@ test('missing code settings fall back to an empty Blocks program', () => {
   assert.deepEqual(back.code, { language: 'blocks', blocks: null, javascript: '', python: '' })
   assert.equal(back.unlimitedPower, true)
 })
+
+test('line tape reads back; broken pieces of it are left out', () => {
+  const tape: [number, number][][] = [[[0, 0], [0.1, 0.05], [0.2, 0]]]
+  const back = parseSave(JSON.stringify({ ...saved(), tape: [...tape, [[0, 0]], [[0, 'x'], [1, 1]], 'junk'] }), sizeOf) as SaveFile
+  assert.deepEqual(back.tape, tape)
+  assert.equal((parseSave(JSON.stringify(saved()), sizeOf) as SaveFile).tape, undefined)
+})

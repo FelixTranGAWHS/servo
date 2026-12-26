@@ -135,6 +135,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
               ? 'Reads light at its orange window: 0 dark, 1 bright.'
             : item.type === 'motion'
               ? 'Its dome sees people and animals move.'
+            : item.type === 'line'
+              ? 'Sees a dark line under its head. Keep it within 3 cm of the floor.'
             : 'Lights up when its pin is on.'])
       }
       if (item.type === 'distance' && item.echo !== undefined) {

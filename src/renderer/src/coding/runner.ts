@@ -12,6 +12,8 @@ export interface SensorReadings {
   buttons: Record<number, boolean>
   motion: Record<number, boolean>
   light: Record<number, number>
+  /** Each Line Sensor's pin: whether it sees a dark line under it. */
+  line: Record<number, boolean>
 }
 
 export interface RunnerEvents {
@@ -25,7 +27,7 @@ export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {} })
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {} })
   /** The program has started (Python takes a few seconds to load): a story waits for it. Stays true after it ends, until Stop. */
   ready = false
 

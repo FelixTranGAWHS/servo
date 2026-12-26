@@ -28,6 +28,7 @@ export function setupFileMenu(deps: {
   assembly: Assembly; tool: BuildTool; history: History; code: CodeStore
   power: { unlimited(): boolean; setUnlimited(on: boolean): void }
   mission: { current(): MissionId | null; set(id: MissionId | null): void }
+  tape: { get(): [number, number][][]; set(t: [number, number][][] | undefined): void }
   /** Stops Play, if it's on: a build is only opened or changed while building. */
   stopPlay(): void
   /** After a build is opened: redraw what shows it (menus, tree). */
@@ -37,7 +38,7 @@ export function setupFileMenu(deps: {
 }) {
   const { assembly, tool, history, code, power } = deps
   let file: OpenedFile | null = null
-  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.current() ? { mission: deps.mission.current()! } : {}) })
+  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.current() ? { mission: deps.mission.current()! } : {}), ...(deps.tape.get().length ? { tape: deps.tape.get() } : {}) })
   const key = () => JSON.stringify(current())
   let saved = key()
   const dirty = () => key() !== saved
@@ -81,6 +82,7 @@ export function setupFileMenu(deps: {
     history.reset() // undo mustn't bring the old build back
     power.setUnlimited(f.unlimitedPower)
     deps.mission.set(f.mission ?? null)
+    deps.tape.set(f.tape)
     const problem = code.set(f.code)
     file = from
     saved = key()

@@ -25,10 +25,11 @@ import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
 import { createMission } from './ui/mission-panel'
-import { MotionSensors, readColors, readDistances, readLights, type ColorReading, type DistanceReading, type LightReading, type MotionReading } from './physics/sensors'
+import { MotionSensors, readColors, readDistances, readLights, readLines, type ColorReading, type DistanceReading, type LightReading, type LineReading, type MotionReading } from './physics/sensors'
 import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
 import { createHolograms } from './ui/holograms'
+import { createFloorTape } from './ui/floor-tape'
 import { askToReplace, toBlockly } from './ui/solution-box'
 import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
@@ -72,6 +73,11 @@ const changed = () => {
   history.record()
 }
 const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
+// ✏ Line tape on the floor. A part under the mouse wins (it's clicked, not the floor below it).
+const tape = createFloorTape(view.scene, view.camera, view.renderer.domElement, view.controls, () => tool.tool, () => !sim,
+  (ray: THREE.Raycaster) => ray.intersectObjects([...meshes.values()].filter((m) => m.visible), false).length > 0)
+/** The floor's color where something is painted on it: tape, or a mission's course. */
+const floorPaint = (x: number, z: number) => tape.paint(x, z) ?? mission.paint?.(x, z) ?? null
 const edit = createEditActions(tool, assembly, history, (t, clicked) => pickTool(t, clicked))
 tool.confirmDelete = (ids) => confirmDelete(assembly, ids)
 /** A wire moved: it can change where a motor sits in the tree (wired motors sit under the Servo Pi). */
@@ -87,7 +93,7 @@ function pickTool(next: Tool, clicked = true): void {
   document.querySelectorAll<HTMLElement>('[data-part]').forEach((el) => el.classList.toggle('active', el.dataset.part === next))
 }
 buildLibrary(document.getElementById('library')!, pickTool)
-for (const t of ['delete', 'select'] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
+for (const t of ['delete', 'select', 'tape'] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
 pickTool('select', false)
 tool.onSelect = menu.showProperties
 tool.onAimed = connectors.show
@@ -245,7 +251,7 @@ const missions = setupMissionMenu([
 ])
 
 const file = setupFileMenu({
-  assembly, tool, history, code: codeUI.code, power: meter, mission: missions,
+  assembly, tool, history, code: codeUI.code, power: meter, mission: missions, tape,
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
   opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
   photo: () => view.photo([...meshes.values()]),
@@ -332,6 +338,7 @@ let motions = new Map<number, MotionReading>()
 // Light Sensors read the sky (☀ Light's clock), the desk lamp and a story's lasers; people and parts in the way shade them.
 const lightPanel = createLightPanel({ scene: view.scene, dom: view.renderer.domElement, camera: view.camera, meshes, setDaylight: view.setDaylight })
 let lights = new Map<number, LightReading>()
+let lineReads = new Map<number, LineReading>()
 let elapsed = 0
 let sinceSensed = Infinity
 runner.sensors = () => ({
@@ -341,6 +348,7 @@ runner.sensors = () => ({
   color: [...colors.values()].map(({ rgb, name }) => ({ rgb, name }))[0] ?? null,
   buttons: pushButtons.pins(),
   motion: Object.fromEntries(assembly.parts.filter((p) => p.type === 'motion' && p.gpio !== undefined).map((p) => [p.gpio!, motions.get(p.id)?.motion ?? false])),
+  line: Object.fromEntries(assembly.parts.filter((p) => p.type === 'line' && p.gpio !== undefined).map((p) => [p.gpio!, lineReads.get(p.id)?.line ?? true])),
   light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
 })
 
@@ -375,15 +383,16 @@ view.renderer.setAnimationLoop(() => {
   burnouts.update(dt)
   lightPanel.update(dt, story?.light() ?? null, story?.bodies() ?? [])
   sinceSensed += dt
-  if (sinceSensed > 1 / 15) {
+  if (sinceSensed > 1 / 30) { // 30 times a second: quick enough for a Line Sensor at driving speed
     sinceSensed = 0
     distances = readDistances(assembly, meshes)
-    colors = readColors(assembly, meshes, mission.paint)
+    colors = readColors(assembly, meshes, floorPaint)
     motions = motionSensors.read(assembly, meshes, story?.movers() ?? [], elapsed)
     cones.update(motions, !!story, story?.walls ?? [])
     const { ambient, lamps } = lightPanel.light()
     lights = readLights(assembly, meshes, ambient, lamps, story?.bodies() ?? [])
-    readout.update(distances, colors, lights)
+    lineReads = readLines(assembly, meshes, floorPaint)
+    readout.update(distances, colors, lights, lineReads)
     runner.feed()
   }
   const powered = live

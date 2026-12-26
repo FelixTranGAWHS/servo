@@ -14,7 +14,7 @@ export {} // a module, so names like `print` don't clash with the browser's glob
 
 const post = (message: unknown) => (self as unknown as Worker).postMessage(message)
 const pins = new Map<number, number>()
-let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {} }
+let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {} }
 
 /** Pin value 0 (off) to 1 (fully on); in between is PWM, like a real Pi uses to run a motor at part speed. */
 function setPin(pin: number, value: number): void {
@@ -107,6 +107,19 @@ class MotionSensor {
   /** Waits until it sees movement (or `timeout` seconds pass): `await pir.wait_for_motion()`. True if it did. */
   async wait_for_motion(timeout?: number): Promise<boolean> { return waitFor(() => this.motion_detected, timeout) }
   async wait_for_no_motion(timeout?: number): Promise<boolean> { return waitFor(() => !this.motion_detected, timeout) }
+}
+
+/** A Line Sensor (an infrared one, looking down): `line_detected` is true while it's over a dark line. */
+class LineSensor {
+  private pin: number
+  constructor(pin: number) {
+    this.pin = checkPin(pin, 'LineSensor pin')
+    if (!(this.pin in sensors.line)) throw new Error(`No Line Sensor is wired to GPIO ${this.pin}. Right-click your sensor and choose Properties to see its pin.`)
+  }
+  get line_detected(): boolean { return !!sensors.line[this.pin] }
+  get value(): number { return this.line_detected ? 1 : 0 }
+  async wait_for_line(timeout?: number): Promise<boolean> { return waitFor(() => this.line_detected, timeout) }
+  async wait_for_no_line(timeout?: number): Promise<boolean> { return waitFor(() => !this.line_detected, timeout) }
 }
 
 function checkLight(pin: unknown): number {
@@ -235,6 +248,8 @@ async function runPython(code: string): Promise<void> {
     motion: (pin: number) => !!sensors.motion[pin],
     has_light: (pin: number) => pin in sensors.light,
     light: (pin: number) => sensors.light[pin] ?? 0,
+    has_line: (pin: number) => pin in sensors.line,
+    line: (pin: number) => !!sensors.line[pin],
     beep: (pin: number, onTime: number, offTime: number, n: number | null) => beep(pin, onTime, offTime, n ?? null),
     stop_beep: stopBeep,
     has_color: () => !!sensors.color,
@@ -255,9 +270,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, Button, Buzzer, MotionSensor, LightSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
+      await program(Motor, LED, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

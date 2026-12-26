@@ -298,6 +298,13 @@ body.mission-on #properties { left: 300px; } /* beside the mission's card, not o
 .mp-goal.bad .mp-tick::after { content: '✕'; }
 .mp-notes:empty { display: none; }
 .mp-notes { padding: 7px 9px; border-radius: 10px; border: 1px solid var(--yellow); background: #fff8e1; color: #4a3b12; line-height: 1.35; }
+.mission-panel { max-height: calc(100% - 28px); overflow-y: auto; } /* an open 💡 Solution can make a card tall */
+.mp-solution { border-top: 1px solid var(--line); padding-top: 7px; display: flex; flex-direction: column; gap: 6px; }
+.mp-solution summary { cursor: pointer; font-weight: 700; color: var(--ink-soft); }
+.mp-solution[open] { gap: 6px; }
+.mp-solution .mp-brief { margin-top: 6px; }
+.sol-code { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); font-size: 11.5px; line-height: 1.4; white-space: pre-wrap; max-height: 240px; overflow: auto; user-select: text; }
+.mp-solution .pill { align-self: flex-start; margin-top: 6px; }
 .lp-step .lp-hint { display: none; margin: 4px 0 0 24px; }
 .lp-step.now .lp-hint { display: block; }
 .lp-step.now .mp-goal { font-weight: 700; }

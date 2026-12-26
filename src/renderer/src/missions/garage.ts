@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, servoMoved, servosBack, type Character, type Frame, type Has, type Story } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, servoMoved, servosBack, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
 
 // Parking garage: the build is the barrier at the garage's entrance, beside the lane. Two cars drive up one after the other;
 // each driver presses the ticket button (the build's Push Button). A Servo Motor's arm must lift within 2 s, stay up while
@@ -74,6 +74,11 @@ export function parkingGarage(rand = Math.random): Story {
       if (closed.some((c) => !c) && hit < 0) out.push(`Your barrier stayed up after a car went in: put it back down (to the angle it started at) within ${CLOSE_WITHIN} s of the car passing.`)
       return out
     },
+    solution: (pin: PinOf) => ({
+      build: buildText('Stand a Servo Motor on its side at the plate’s right edge (T stands it up), with a 1×12 Bar on its horn as the barrier arm, and add a Push Button for the ticket.'),
+      python: `from gpiozero import AngularServo, Button\nfrom time import sleep\n\nbarrier = AngularServo(${pin('servo')}, min_angle=0, max_angle=180)  # 90 = down, 0 = up\nticket = Button(${pin('button')})\n\nbarrier.angle = 90\nwhile True:\n    ticket.wait_for_press()\n    barrier.angle = 0\n    sleep(7)  # a car takes about 6 s to drive under\n    barrier.angle = 90\n`,
+      parts: [...BASE_PARTS, { type: 'servo', box: [26, 2, 20, 4, 5, 5], up: 'x+' }, { type: 'bar1x12', box: [30, 2, 20, 2, 5, 60], up: 'x+' }, onPlate('button', 10, 35)],
+    }),
     pressing: (t) => cars.some((c) => t >= c.press && t <= c.press + PRESS_FOR),
   }
 }

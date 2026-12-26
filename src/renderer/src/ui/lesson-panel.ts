@@ -1,10 +1,12 @@
 import { currentStep, type Lesson, type Look } from '../lessons/lessons'
+import type { HoloPart, PinOf } from '../missions/story'
+import { solutionBox } from './solution-box'
 
 /**
  * A guided lesson's card (⚑ Mission ▸ Lesson, top left of the 3D view): its steps with a tick each, the step to do now
  * opened up with how to do it. Steps tick by themselves when Servo sees them done; nothing to click.
  */
-export function createLessonPanel(lesson: Lesson) {
+export function createLessonPanel(lesson: Lesson, pinOf: () => PinOf, useCode: (python: string) => void) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
   const panel = el('div', 'mission-panel lesson-panel')
   panel.hidden = true
@@ -19,10 +21,11 @@ export function createLessonPanel(lesson: Lesson) {
   })
   const result = el('div', 'lp-done')
   result.append(el('div', 'mp-result ok', 'Lesson done! Nice work.'), el('p', 'mp-brief', `Try this next: ${lesson.challenge}`))
-  panel.append(head, ...rows, result)
+  const solution = solutionBox(() => lesson.solution(pinOf()), useCode)
+  panel.append(head, ...rows, result, solution.el)
   document.getElementById('viewport')!.append(panel)
 
-  let on = false, check = lesson.checker(), finished = false, shown = ''
+  let on = false, check = lesson.checker(), finished = false, shown = '', step = 0
   function set(v: boolean): void {
     on = v
     panel.hidden = !on
@@ -33,6 +36,8 @@ export function createLessonPanel(lesson: Lesson) {
     const done = check(look)
     finished ||= done.every(Boolean) // once done it stays done, even if the build changes after
     const now = finished ? done.length : currentStep(done)
+    step = now
+    solution.refresh()
     const key = `${now}${done.join()}`
     if (key === shown) return // only touch the page when something changed
     shown = key
@@ -44,5 +49,9 @@ export function createLessonPanel(lesson: Lesson) {
     progress.textContent = finished ? 'all done' : `step ${now + 1} of ${done.length}`
     result.hidden = !finished
   }
-  return { set, update }
+  return {
+    set, update,
+    /** The step's parts as holograms, where they go (and the whole build while 💡 Solution is open). */
+    holograms: (): HoloPart[] => (on ? [...(lesson.steps[step]?.holo ?? []), ...(solution.isOpen() ? lesson.solution(pinOf()).parts : [])] : []),
+  }
 }

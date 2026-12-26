@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
 
 // Stop the burglar: a model living room at night. The cat strolls in first and curls up on its rug, in front of the
 // build; later a robber sneaks in through the door on the left and heads for the safe. Sound the alarm within 2 s of the
@@ -59,6 +59,11 @@ export function stopTheBurglar(rand = Math.random): Story {
       }
       return out
     },
+    solution: (pin: PinOf) => ({
+      build: buildText('Add a Motion Sensor turned to face the door on the left (press R to turn it), so the cat’s path is outside its view, and a Buzzer.'),
+      python: `from gpiozero import MotionSensor, Buzzer\n\npir = MotionSensor(${pin('motion')})\nalarm = Buzzer(${pin('buzzer')})\n\npir.wait_for_motion()  # only the robber walks past the door\nalarm.on()\n`,
+      parts: [...BASE_PARTS, onPlate('motion', 5, 25, 3), onPlate('buzzer', 20, 25)],
+    }),
     pressing: () => false,
   }
 }

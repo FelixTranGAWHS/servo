@@ -105,7 +105,24 @@ export interface Story {
    * from it, 0–1), the time on its clock (hours, to show), and its lamps and lasers (physics/light.ts).
    */
   light?(t: number): { ambient: number; hour?: number; lamps: Lamp[] }
+  /** A way to solve it: what to build, and a Python program for the build's own pins. */
+  solution?(pin: PinOf): Solution
 }
+
+/** The GPIO pin of the build's nth part of a type, counting from the left (0 first); a likely pin if there isn't one yet. */
+export type PinOf = (type: string, n?: number) => number
+export interface Solution { build: string; python: string; parts: HoloPart[] }
+/** A part to show as a hologram, where it should go: its grid box [x, y, z, w, h, d] (steps of 8 mm), turn and which way is up. */
+export interface HoloPart { type: string; box: [number, number, number, number, number, number]; rot?: number; up?: string }
+/** The start of most builds: a 6×8 Plate with the Servo Pi and a Battery Pack on it. Layouts are laid out from the plate's corner. */
+export const BASE_PARTS: HoloPart[] = [
+  { type: 'plate6x8', box: [0, 0, 0, 30, 2, 40] }, { type: 'pi', box: [0, 2, 0, 15, 4, 10] }, { type: 'battery', box: [15, 2, 0, 10, 4, 10] },
+]
+/** A one-pin part (LED, button, sensor…) on the plate, at grid x, z. */
+export const onPlate = (type: string, x: number, z: number, rot = 0): HoloPart => ({ type, box: [x, 2, z, 5, 4, 5], rot })
+const BASE = 'Start with a 6×8 Plate, a Servo Pi and a Battery Pack (the blue holograms show where).'
+/** The build text every solution starts with. */
+export const buildText = (rest: string) => `${BASE} ${rest}`
 
 /** What a missing part needs, for setup notes. */
 export const ADD = {

@@ -1,5 +1,5 @@
 import { LIGHT, type Lamp } from '../physics/light.ts'
-import { ADD, STORY_SCALE as S, Walk, bodyRadius, type Character, type Frame, type Has, type Story } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, bodyRadius, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
 
 // Museum tripwire: a model museum hall with a famous gem at the back. A laser on the left wall shines a beam across the
 // hall, over the build's mat. A guard does a last round (through the beam, with the lights on), then the museum closes and
@@ -67,6 +67,11 @@ export function museumTripwire(rand = Math.random): Story {
       }
       return out
     },
+    solution: (pin: PinOf) => ({
+      build: buildText('Put a Light Sensor on the red laser beam, its orange window facing left toward the laser (press R to turn it), and add a Buzzer.'),
+      python: `from gpiozero import LightSensor, Buzzer\n\nbeam = LightSensor(${pin('lightSensor')})  # bright in the beam, dark when someone blocks it\nalarm = Buzzer(${pin('buzzer')})\n\nbeam.wait_for_dark()  # the guard only dims it to about 0.5; the thief, at night, makes it dark\nalarm.on()\n`,
+      parts: [...BASE_PARTS, onPlate('lightSensor', 5, 22, 3), onPlate('buzzer', 20, 32)],
+    }),
     pressing: () => false,
     light: (t) => ({ ambient: ambient(t), lamps: [LASER] }),
   }

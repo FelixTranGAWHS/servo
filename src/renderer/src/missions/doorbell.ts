@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
 
 // Smart doorbell: the build is by a front door. A visitor walks along the street and up the path, presses the doorbell
 // (the build's Push Button), waits, then leaves. The porch light (an LED) must come on as they walk up, but not before;
@@ -58,6 +58,11 @@ export function smartDoorbell(rand = Math.random): Story {
       else if (rang === null && has.button && has.buzzer) out.push(`The visitor pressed your doorbell, but the Buzzer didn’t ring within ${RING_WINDOW} s: ring it while button.is_pressed is true.`)
       return out
     },
+    solution: (pin: PinOf) => ({
+      build: buildText('Add a Motion Sensor facing the street, an LED for the porch light, a Push Button for the doorbell and a Buzzer.'),
+      python: `from gpiozero import MotionSensor, LED, Button, Buzzer\nfrom time import sleep\n\npir = MotionSensor(${pin('motion')})\nporch = LED(${pin('led')})\nbell = Button(${pin('button')})\nbuzzer = Buzzer(${pin('buzzer')})\n\nwhile True:\n    if pir.motion_detected:\n        porch.on()\n    if bell.is_pressed:\n        buzzer.on()\n    else:\n        buzzer.off()\n    sleep(0.05)\n`,
+      parts: [...BASE_PARTS, onPlate('motion', 5, 30), onPlate('led', 15, 30), onPlate('button', 20, 30), onPlate('buzzer', 25, 30)],
+    }),
     pressing: (t) => t >= press && t <= press + PRESS_FOR,
   }
 }

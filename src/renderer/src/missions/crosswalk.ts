@@ -1,4 +1,4 @@
-import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story } from './story.ts'
+import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
 
 // Crosswalk: the build is the crossing's light, by the curb. A car drives by, then someone walks up and presses the crossing
 // button (the build's Push Button). The red LED must be on while they wait, the green LED must come on within 3 s of the
@@ -62,6 +62,11 @@ export function crosswalk(rand = Math.random): Story {
       } else if (offWhileCrossing) out.push('Your green light went off while they were still on the road: keep it on longer (try sleep(5) before you switch back to red).')
       return out
     },
+    solution: (pin: PinOf) => ({
+      build: buildText('Add a Push Button for the crossing button, a Red LED (wait) and a Green LED (walk).'),
+      python: `from gpiozero import LED, Button\nfrom time import sleep\n\nred = LED(${pin('led')})\ngreen = LED(${pin('ledGreen')})\nbutton = Button(${pin('button')})\n\nred.on()\nwhile True:\n    button.wait_for_press()\n    sleep(1)\n    red.off()\n    green.on()\n    sleep(5)  # long enough to cross\n    green.off()\n    red.on()\n`,
+      parts: [...BASE_PARTS, onPlate('button', 0, 30), onPlate('led', 10, 30), onPlate('ledGreen', 20, 30)],
+    }),
     pressing: (t) => t >= press && t <= press + PRESS_FOR,
   }
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { bodyRadius, type Has, type Story } from '../missions/story'
+import { bodyRadius, type Has, type HoloPart, type PinOf, type Story } from '../missions/story'
+import { solutionBox } from './solution-box'
 import type { Body } from '../physics/light'
 import type { Mover } from '../physics/motion'
 import { makeCharacter, poseCharacter } from './characters'
@@ -24,7 +25,7 @@ const WIDE = { fog: [2.5, 8] as const, maxDistance: 5 }
  * A story (⚑ Mission ▸ a story): its scenery and characters, and a card with the story, its goals (ticked as they pass),
  * what's happening, and why a goal failed. Each Play starts the story again, with slightly different times.
  */
-export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; controls: OrbitControls; def: StoryDef }) {
+export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; controls: OrbitControls; def: StoryDef; pinOf: () => PinOf; useCode: (python: string) => void }) {
   const { scene, controls, def } = deps
   let story = def.make()
   const world = new THREE.Group()
@@ -41,7 +42,8 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   const goal = (text: string) => { const row = el('div', 'mp-goal'); row.append(el('span', 'mp-tick'), el('span', '', text)); return row }
   const goals = story.goals.map(goal)
   const caption = el('div', 'mp-story'), notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
-  panel.append(el('div', 'pm-title', `⚑ ${story.title}`), el('p', 'mp-brief', story.brief), caption, ...goals, notes, result)
+  const solution = story.solution ? solutionBox(() => story.solution!(deps.pinOf()), deps.useCode) : null
+  panel.append(el('div', 'pm-title', `⚑ ${story.title}`), el('p', 'mp-brief', story.brief), caption, ...goals, notes, result, ...(solution ? [solution.el] : []))
   document.getElementById('viewport')!.append(panel)
 
   let on = false, t = 0
@@ -86,6 +88,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     status.forEach((ok, i) => { goals[i].classList.toggle('ok', ok === true); goals[i].classList.toggle('bad', ok === false) })
     caption.textContent = run.playing && !run.going ? 'Waiting for your program to start…' : story.caption(t)
     notes.textContent = (!run.playing || done ? story.notes(run.has) : []).join(' ')
+    solution?.refresh()
     if (!done) { result.textContent = run.playing ? '' : 'Press Play to start the story.'; result.className = 'mp-result'; return }
     const won = status.every((ok) => ok)
     result.textContent = won ? 'You did it! Every goal passed.' : 'Not this time: fix what isn’t ticked and press Play again.'
@@ -106,6 +109,8 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     light: () => (on ? story.light?.(t) ?? null : null),
     /** The characters, as upright cylinders that cast shadows on Light Sensors. */
     bodies: (): Body[] => (on ? story.cast.flatMap((c) => { const p = c.walk.at(t); return p ? [{ x: p.x, z: p.z, r: bodyRadius(c.kind), height: c.height }] : [] }) : []),
+    /** Where the solution's parts go, while 💡 Solution is open. */
+    holograms: (): HoloPart[] => (on && solution?.isOpen() ? story.solution!(deps.pinOf()).parts : []),
     /** Whether the story presses the build's Push Buttons now. */
     pressing: (): boolean | number => (on && t > 0 ? story.pressing(t) : false),
   }

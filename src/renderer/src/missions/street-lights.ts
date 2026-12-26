@@ -1,5 +1,5 @@
 import { skyLight } from '../physics/light.ts'
-import { ADD, type Frame, type Has, type Story } from './story.ts'
+import { ADD, type Frame, type Has, type Story, BASE_PARTS, buildText, onPlate, type PinOf } from './story.ts'
 
 // Street lights: the build stands by a road on a sped-up clock, from a sunny afternoon through the night to the next
 // morning. Its LED is the street light: on all night, off in the day, switched by a Light Sensor. The start time changes
@@ -54,6 +54,11 @@ export function streetLights(rand = Math.random): Story {
       }
       return out
     },
+    solution: (pin: PinOf) => ({
+      build: buildText('Add a Light Sensor with its orange window facing the sky (nothing in front of it) and an LED for the street light.'),
+      python: `from gpiozero import LightSensor, LED\n\nsensor = LightSensor(${pin('lightSensor')})\nlamp = LED(${pin('led')})\n\nwhile True:\n    sensor.wait_for_dark()\n    lamp.on()\n    sensor.wait_for_light()\n    lamp.off()\n`,
+      parts: [...BASE_PARTS, onPlate('lightSensor', 5, 30), onPlate('led', 15, 30)],
+    }),
     pressing: () => false,
     light: (t) => ({ ambient: ambient(t), hour: hourAt(t) % 24, lamps: [] }),
   }

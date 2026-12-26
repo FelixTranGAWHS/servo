@@ -27,6 +27,9 @@ import { createMission } from './ui/mission-panel'
 import { MotionSensors, readColors, readDistances, readLights, type ColorReading, type DistanceReading, type LightReading, type MotionReading } from './physics/sensors'
 import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
+import { createHolograms } from './ui/holograms'
+import { askToReplace } from './ui/solution-box'
+import type { PinOf } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
@@ -188,7 +191,25 @@ const codeUI = setupSecondWindow({
 // ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
-const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def })
+/** For solutions: the GPIO pin of the build's nth part of a type from the left, or a free pin for one not added yet. */
+const pinOf = (): PinOf => {
+  const taken: number[] = []
+  return (type, n = 0) => {
+    const p = assembly.parts.filter((q) => q.type === type).sort((a, b) => a.x - b.x || a.z - b.z)[n]
+    if (p?.gpio !== undefined) return p.gpio
+    const free = assembly.freePin(taken)
+    taken.push(free)
+    return free
+  }
+}
+/** 💡 Solution ▸ Use this code: the solution goes in the Python tab (asking first if there's code there) and the code panel opens. */
+async function useCode(python: string): Promise<void> {
+  const c = codeUI.code.get()
+  if (c.python.trim() && c.python !== python && !(await askToReplace())) return
+  codeUI.code.set({ ...c, language: 'python', python })
+  if (codePanel.hidden) document.getElementById('toggle-code')!.click()
+}
+const storyOf = (def: Parameters<typeof createStory>[0]['def']) => createStory({ scene: view.scene, camera: view.camera, controls: view.controls, def, pinOf, useCode })
 const stories = [
   storyOf({ make: () => stopTheBurglar(), scenery: livingRoom, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ROOM.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ROOM.back)], view: { position: [0.75, 0.75, 1.3], target: [-0.05, 0.05, 0.12] } }),
   storyOf({ make: () => smartDoorbell(), scenery: frontPorch, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -PORCH.wall)], view: { position: [0.75, 0.6, 1.45], target: [0, 0.08, 0.35] } }),
@@ -198,17 +219,18 @@ const stories = [
   storyOf({ make: () => parkingGarage(), scenery: garageEntrance, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -GARAGE.wall)], view: { position: [-1.0, 1.25, 2.0], target: [0.45, 0.02, 0.35] } }),
   storyOf({ make: () => escapeRoom(), scenery: escapeRoomScene, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ESCAPE.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ESCAPE.back)], view: { position: [0.1, 0.75, 1.45], target: [0.25, 0.03, 0.12] } }),
 ]
-const lesson = createLessonPanel(blinkLesson)
+const lesson = createLessonPanel(blinkLesson, pinOf, useCode)
+const holograms = createHolograms(view.scene, assembly)
 const missions = setupMissionMenu([
   { id: 'blink', title: `Lesson: ${blinkLesson.title}`, about: blinkLesson.about, set: lesson.set },
   { id: 'delivery', title: 'Delivery Bot', about: 'A mission: carry a Cargo Box from A to B and stop at the red line, with few parts and little power', set: mission.set },
-  { id: 'burglar', title: 'Story: Stop the burglar', about: 'Sound an alarm when a robber sneaks in, but not for the cat (Motion Sensor + Buzzer)', set: stories[0].set },
-  { id: 'doorbell', title: 'Story: Smart doorbell', about: 'Light the porch when a visitor walks up, and ring when they press the button (Motion Sensor, LED, Push Button, Buzzer)', set: stories[1].set },
-  { id: 'streetLights', title: 'Story: Street lights', about: 'Turn a street light on when night falls, and off in the morning (Light Sensor + LED)', set: stories[2].set },
-  { id: 'museum', title: 'Story: Museum tripwire', about: 'Sound an alarm when a thief breaks a laser beam, but not for the guard or the lights going out (Light Sensor + Buzzer)', set: stories[3].set },
-  { id: 'crosswalk', title: 'Story: Crosswalk', about: 'Red light while people wait; green after they press the crossing button, long enough to cross (Push Button + red and green LEDs)', set: stories[4].set },
-  { id: 'garage', title: 'Story: Parking garage', about: 'Lift the barrier when a driver presses the ticket button, then put it down after the car (Push Button + Servo Motor)', set: stories[5].set },
-  { id: 'escape', title: 'Story: Escape room lock', about: 'Open the door only for the code 3-1-4-2 on four buttons (4 Push Buttons + Servo Motor)', set: stories[6].set },
+  { id: 'burglar', title: 'Stop the burglar', about: 'Sound an alarm when a robber sneaks in, but not for the cat (Motion Sensor + Buzzer)', set: stories[0].set },
+  { id: 'doorbell', title: 'Smart doorbell', about: 'Light the porch when a visitor walks up, and ring when they press the button (Motion Sensor, LED, Push Button, Buzzer)', set: stories[1].set },
+  { id: 'streetLights', title: 'Street lights', about: 'Turn a street light on when night falls, and off in the morning (Light Sensor + LED)', set: stories[2].set },
+  { id: 'museum', title: 'Museum tripwire', about: 'Sound an alarm when a thief breaks a laser beam, but not for the guard or the lights going out (Light Sensor + Buzzer)', set: stories[3].set },
+  { id: 'crosswalk', title: 'Crosswalk', about: 'Red light while people wait; green after they press the crossing button, long enough to cross (Push Button + red and green LEDs)', set: stories[4].set },
+  { id: 'garage', title: 'Parking garage', about: 'Lift the barrier when a driver presses the ticket button, then put it down after the car (Push Button + Servo Motor)', set: stories[5].set },
+  { id: 'escape', title: 'Escape room lock', about: 'Open the door only for the code 3-1-4-2 on four buttons (4 Push Buttons + Servo Motor)', set: stories[6].set },
 ])
 
 const file = setupFileMenu({
@@ -367,6 +389,8 @@ view.renderer.setAnimationLoop(() => {
     servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
     has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length },
   }, dt)
+  holograms.show(sim ? [] : [...lesson.holograms(), ...(story?.holograms() ?? [])]) // not while it runs: they'd sit in the way
+  holograms.update(elapsed)
   lesson.update({ parts: assembly.parts, powered: powerProblem() === null, playing: !!sim, pinOn: (gpio) => powered && runner.pin(gpio) > 0 })
   meter.update(reading)
   view.render()

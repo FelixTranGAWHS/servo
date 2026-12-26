@@ -204,7 +204,8 @@ function makeResizable(panel: HTMLElement): void {
       localStorage.setItem(WIDTH_KEY, String(panel.offsetWidth))
     }
     handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', up, { once: true })
+    // fires on release, and also when the drag is cut short (panel closed, window lost focus), so the cursor never stays stuck
+    handle.addEventListener('lostpointercapture', up, { once: true })
   })
   handle.addEventListener('dblclick', () => { panel.style.width = ''; localStorage.removeItem(WIDTH_KEY) })
 }

@@ -212,7 +212,7 @@ const stories = [
   storyOf({ make: () => escapeRoom(), scenery: escapeRoomScene, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ESCAPE.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ESCAPE.back)], view: { position: [0.1, 0.75, 1.45], target: [0.25, 0.03, 0.12] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useBlocks)
-const holograms = createHolograms(view.scene, assembly)
+const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
 const missions = setupMissionMenu([
   { id: 'blink', title: `Lesson: ${blinkLesson.title}`, about: blinkLesson.about, set: lesson.set },
   { id: 'delivery', title: 'Delivery Bot', about: 'Carry a box from A to B. Fewest parts wins.', set: mission.set },

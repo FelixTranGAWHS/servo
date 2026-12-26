@@ -1,20 +1,35 @@
 import * as THREE from 'three'
 import type { Assembly, PartType } from '../parts/assembly'
-import { makePartMesh } from '../parts/catalog'
+import { CATALOG, makePartMesh } from '../parts/catalog'
+import { hideHoverLabel, showHoverLabel } from './hover-label'
 import type { HoloPart } from '../missions/story'
 import type { Dir } from '../parts/orientation'
 
 /**
  * Holograms: see-through, softly pulsing blue copies of parts, where a lesson step or a solution says they go. They line up
  * with the student's own plate if there is one, and a part's hologram goes away once the build has enough of that part.
- * Clicks and sensors pass through them.
+ * Clicks and sensors pass through them; hovering one shows its part's name.
  */
-export function createHolograms(scene: THREE.Scene, assembly: Assembly) {
+export function createHolograms(scene: THREE.Scene, assembly: Assembly, camera: THREE.Camera, dom: HTMLElement) {
   const mat = new THREE.MeshBasicMaterial({ color: 0x38c8ff, transparent: true, opacity: 0.35, depthWrite: false })
   const edges = new THREE.LineBasicMaterial({ color: 0x9fefff, transparent: true, opacity: 0.9, depthWrite: false }) // a glowing outline, so it reads on any floor
   const group = new THREE.Group()
   scene.add(group)
   let shown = ''
+  let boxes: { box: THREE.Box3; name: string }[] = []
+
+  // Hover: the mouse ray against each hologram's box (their meshes ignore raycasts, so clicks reach the parts below).
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), label = document.getElementById('hover-label')!
+  let mine = '' // the name this put on the label, so it never hides another tool's label
+  dom.addEventListener('pointermove', (e) => {
+    const rect = dom.getBoundingClientRect()
+    mouse.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
+    ray.setFromCamera(mouse, camera)
+    const hit = e.buttons ? undefined : boxes.find((b) => ray.ray.intersectsBox(b.box))
+    const ours = !label.hidden && label.querySelector('b')?.textContent === mine
+    if (hit && (label.hidden || ours)) { showHoverLabel(e, dom, hit.name, 'Put one here'); mine = hit.name }
+    else if (!hit && ours) { hideHoverLabel(); mine = '' }
+  })
 
   /** Which of these still need placing, moved onto the student's plate. */
   function missing(parts: HoloPart[]): HoloPart[] {
@@ -40,6 +55,7 @@ export function createHolograms(scene: THREE.Scene, assembly: Assembly) {
     shown = key
     for (const c of group.children) c.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose() })
     group.clear()
+    boxes = []
     for (const h of want) {
       const [x, y, z, w, hh, d] = h.box
       const mesh = makePartMesh(h.type as PartType, { x, y, z, w, h: hh, d, rot: h.rot ?? 0, up: (h.up ?? 'y+') as Dir }, mat)
@@ -48,6 +64,7 @@ export function createHolograms(scene: THREE.Scene, assembly: Assembly) {
       for (const o of shells) o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 40), edges))
       mesh.traverse((o) => { o.raycast = () => {} })
       group.add(mesh)
+      boxes.push({ box: new THREE.Box3().setFromObject(mesh), name: CATALOG[h.type as PartType].name })
     }
   }
 

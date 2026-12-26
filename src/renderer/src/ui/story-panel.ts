@@ -90,7 +90,8 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     const status = story.status(), done = story.done()
     status.forEach((ok, i) => { goals[i].classList.toggle('ok', ok === true); goals[i].classList.toggle('bad', ok === false) })
     caption.textContent = run.playing && !run.going ? 'Waiting for your program to start…' : story.caption(t)
-    notes.textContent = (!run.playing || done ? story.notes(run.has) : []).join(' ')
+    // Which parts to add is a hint (💡 Hint); why a finished run failed is always shown.
+    notes.textContent = (done || (!run.playing && solution?.hinting()) ? story.notes(run.has) : []).join(' ')
     solution?.refresh()
     if (!done) { result.textContent = run.playing ? '' : 'Press Play to start the story.'; result.className = 'mp-result'; return }
     const won = status.every((ok) => ok)

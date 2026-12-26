@@ -129,6 +129,10 @@ export function createScene(container: HTMLElement) {
     controls.update()
     sun.target.position.copy(controls.target)
     sun.position.copy(controls.target).add(sunOffset)
+    // With the inset on, the view's middle moves left by half its width: what the camera looks at isn't under it.
+    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight
+    if (insetOn) camera.setViewOffset(w, h, (insetBox.offsetWidth + 16) / 2, 0, w, h)
+    else if (camera.view?.enabled) camera.clearViewOffset()
     draw()
     if (insetOn) drawInset()
   }

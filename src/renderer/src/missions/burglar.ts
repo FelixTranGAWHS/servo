@@ -6,16 +6,16 @@ import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type
 // door it sees only the robber. The times change a little every run, so a program that just waits can't win.
 
 /** The room (m, model size): left wall with the door, back wall with the safe, the cat's rug. It's open at the front and right. */
-export const ROOM = { left: -0.75, right: 0.95, back: -0.5, front: 0.95, door: { z0: 0.02, z1: 0.25 }, safe: { x: -0.42, z: -0.4 }, rug: { x: 0.18, z: 0.7 } }
-const IN_DOOR = { x: -0.78, z: 0.135 }
-const OUTSIDE = { x: -1.05, z: 0.135 }
+export const ROOM = { left: -0.42, right: 0.8, back: -0.3, front: 0.8, door: { z0: 0.06, z1: 0.3 }, safe: { x: -0.2, z: -0.22 }, rug: { x: 0.18, z: 0.48 } }
+const IN_DOOR = { x: -0.45, z: 0.18 }
+const OUTSIDE = { x: -0.72, z: 0.18 }
 /** How soon after the robber comes in the alarm must sound (s). */
 export const ALARM_WINDOW = 2
 
 export function stopTheBurglar(rand = Math.random): Story {
   const robberAt = 9 + rand() * 4
-  const cat: Character = { name: 'cat', kind: 'cat', height: 0.28 * S, walk: new Walk({ x: 1.05, z: 0.62 }, [{ x: 0.3, z: 0.66 }, ROOM.rug], 0.55 * S, 1 + rand() * 1.5) }
-  const robber: Character = { name: 'robber', kind: 'robber', height: 1.75 * S, walk: new Walk(IN_DOOR, [{ x: -0.45, z: 0.06 }, { x: ROOM.safe.x, z: ROOM.safe.z + 0.13, wait: 600 }], 1 * S, robberAt) }
+  const cat: Character = { name: 'cat', kind: 'cat', height: 0.28 * S, walk: new Walk({ x: 0.9, z: 0.46 }, [{ x: 0.3, z: 0.48 }, ROOM.rug], 0.55 * S, 1 + rand() * 1.5) }
+  const robber: Character = { name: 'robber', kind: 'robber', height: 1.75 * S, walk: new Walk(IN_DOOR, [{ x: -0.25, z: 0.1 }, { x: ROOM.safe.x, z: ROOM.safe.z + 0.13, wait: 600 }], 1 * S, robberAt) }
   let falseAlarm: 'cat' | 'nothing' | null = null
   let caught: number | null = null, fled = false, robberSeen = false, catSeenAt = -Infinity, now = 0
 

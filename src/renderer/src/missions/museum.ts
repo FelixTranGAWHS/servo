@@ -7,7 +7,7 @@ import { ADD, STORY_SCALE as S, Walk, bodyRadius, type Character, type Frame, ty
 // breaking. A Light Sensor in the beam reads bright; when someone steps in it, it reads only the room's light.
 
 /** The hall (m, model size), the laser (its beam runs along +x at height beamY, at z = beamZ: the mat's middle, which stays put life-size) and the gem. */
-export const MUSEUM = { left: -0.8, right: 0.95, back: -0.45, front: 0.95, laserX: -0.78, beamY: 0.033, beamZ: 0.18, gem: { x: -0.32, z: -0.3 } }
+export const MUSEUM = { left: -0.5, right: 0.85, back: -0.32, front: 0.85, laserX: -0.48, beamY: 0.033, beamZ: 0.18, gem: { x: -0.12, z: -0.2 } }
 /** How soon after the beam breaks the alarm must sound (s). */
 export const TRIP_WINDOW = 1
 /** What a Light Sensor reads from the hall's lights while the museum is open, and from the laser's beam. */
@@ -15,8 +15,8 @@ export const ROOM_LIGHTS = 0.5, LASER_POWER = 0.8
 export const LASER: Lamp = { x: MUSEUM.laserX, y: MUSEUM.beamY, z: MUSEUM.beamZ, power: LASER_POWER, beam: { x: 1, y: 0, z: 0 } }
 
 export function museumTripwire(rand = Math.random): Story {
-  const guardX = -0.45, thiefX = -0.3, outside = 1.05
-  const guard: Character = { name: 'guard', kind: 'visitor', height: 1.8 * S, walk: new Walk({ x: guardX, z: outside }, [{ x: guardX, z: -0.25, wait: 1.5 }, { x: guardX, z: outside }], 1 * S, 1, false) }
+  const guardX = -0.25, thiefX = -0.08, outside = 0.9
+  const guard: Character = { name: 'guard', kind: 'visitor', height: 1.8 * S, walk: new Walk({ x: guardX, z: outside }, [{ x: guardX, z: -0.15, wait: 1.5 }, { x: guardX, z: outside }], 1 * S, 1, false) }
   const closing = guard.walk.end + 1
   const thiefAt = closing + 2.5 + rand() * 3
   const thief: Character = { name: 'thief', kind: 'robber', height: 1.75 * S, walk: new Walk({ x: thiefX, z: outside }, [{ x: thiefX, z: MUSEUM.gem.z + 0.1, wait: 600 }], 0.9 * S, thiefAt) }

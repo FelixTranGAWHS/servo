@@ -4,15 +4,16 @@ import { ADD, STORY_SCALE as S, Walk, servoMoved, servosBack, type Character, ty
 // each driver presses the ticket button (the build's Push Button). A Servo Motor's arm must lift within 2 s, stay up while
 // the car drives under it, and come back down after, before the next car (and never lift with no car there).
 
-/** The lane (x, m), where a car waits at the ticket button (its middle's z, m), and the garage's front wall (z, m). */
-export const GARAGE = { lane: { x0: 0.56, x1: 1.08 }, x: 0.82, stop: 1.1, wall: -0.75 }
+/** The lane (x, m), where a car waits at the ticket button (its middle's z, m: the driver beside the build), the barrier just
+ * in front of it (z, m), and the garage's front wall (z, m). */
+export const GARAGE = { lane: { x0: 0.33, x1: 0.85 }, x: 0.59, stop: 0.3, barrier: -0.27, wall: -0.75 }
 /** How soon the barrier must be up after the ticket (s): then the car drives on. And how soon it must close after (s). */
 export const LIFT_WITHIN = 2, CLOSE_WITHIN = 3
 /** The barrier's angles are read from here (s): by then the program has put it down. */
 const BASE_T = 1.5
 const SPEED = 0.5, PRESS_FOR = 0.6, HALF_CAR = 4.2 * S / 2
-/** Where the build's mat ends (z, m): a car is past the barrier once its back is beyond this. */
-const MAT_BACK = -0.12
+/** A car is in once its back is this far in, inside the garage's entrance: the barrier must stay up until then. */
+const MAT_BACK = -0.92
 
 function carAt(start: number) {
   const walk = new Walk({ x: GARAGE.x, z: 2.0 }, [{ x: GARAGE.x, z: GARAGE.stop, wait: 0.6 + LIFT_WITHIN }, { x: GARAGE.x, z: -1.6 }], SPEED, start, false)

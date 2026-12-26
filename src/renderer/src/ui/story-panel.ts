@@ -111,8 +111,16 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     set,
     /** The walls, life-size. */
     walls: def.walls.map((w) => new THREE.Plane().setFromNormalAndCoplanarPoint(w.normal, v3(toLife(w.coplanarPoint(new THREE.Vector3()))))),
-    /** Play: the camera pulls back to see the whole scene (Stop puts it back where it was). */
-    showScene(): void { if (on) { deps.camera.position.copy(lifeV(def.view.position)); controls.target.copy(lifeV(def.view.target)) } },
+    /** Play: the camera pulls back to see the build and everywhere the characters walk, from the story's side (Stop puts it back). */
+    showScene(): void {
+      if (!on) return
+      const box = new THREE.Box3(BUILD_VIEW.target.clone().setY(0), BUILD_VIEW.target.clone().setY(0))
+      for (const c of story.cast) for (const p of c.walk.points()) { const l = toLife({ x: p.x, y: 0, z: p.z }); box.expandByPoint(new THREE.Vector3(l.x, 1.7, l.z)) }
+      const sphere = box.getBoundingSphere(new THREE.Sphere()), fov = (deps.camera as THREE.PerspectiveCamera).fov
+      const from = lifeV(def.view.position).sub(lifeV(def.view.target)).normalize()
+      controls.target.copy(sphere.center).setY(0.3)
+      deps.camera.position.copy(from.multiplyScalar(Math.max(2.5, sphere.radius / Math.sin((fov * Math.PI) / 360)) * 0.85).add(controls.target))
+    },
     update,
     /** The characters, as Motion Sensors see them: spots on their bodies, and how fast they move. */
     movers: (): Mover[] => (on ? story.cast.flatMap((c) => {

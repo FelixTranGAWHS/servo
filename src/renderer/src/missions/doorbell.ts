@@ -5,15 +5,15 @@ import { ADD, STORY_SCALE as S, Walk, type Character, type Frame, type Has, type
 // the bell (a Buzzer) must ring within 1 s of the press, and not before it.
 
 /** The front of the model house (m): its wall behind the build, the door, the path up to it, and the street's sidewalk. */
-export const PORCH = { wall: -0.17, door: { x: -0.26, width: 0.24, height: 0.53 }, street: 0.87, pathHalf: 0.1 }
+export const PORCH = { wall: -0.02, door: { x: -0.06, width: 0.24, height: 0.53 }, street: 0.62, pathHalf: 0.1 }
 /** How soon after the press the bell must ring (s), and how long the visitor holds the button (s). */
 export const RING_WINDOW = 1
 const PRESS_FOR = 0.6
 
 export function smartDoorbell(rand = Math.random): Story {
   const start = 1.5 + rand() * 1.5
-  const door = { x: PORCH.door.x, z: 0 }
-  const walk = new Walk({ x: 1.25, z: PORCH.street }, [{ x: PORCH.door.x, z: PORCH.street }, { ...door, wait: 4 }, { x: PORCH.door.x, z: PORCH.street }, { x: -1.25, z: PORCH.street }], 1 * S, start, false)
+  const door = { x: PORCH.door.x, z: PORCH.wall + 0.12 } // on the doorstep, beside the build
+  const walk = new Walk({ x: 1.0, z: PORCH.street }, [{ x: PORCH.door.x, z: PORCH.street }, { ...door, wait: 4 }, { x: PORCH.door.x, z: PORCH.street }, { x: -1.0, z: PORCH.street }], 1 * S, start, false)
   const visitor: Character = { name: 'visitor', kind: 'visitor', height: 1.7 * S, walk }
   const press = walk.arrivals[1] + 1
   let litEarly = false, lit = false, rang: number | null = null, rangEarly = false, seen = false, now = 0

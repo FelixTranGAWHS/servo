@@ -203,7 +203,7 @@ export function garageEntrance(): THREE.Group {
   block(g, 0x1d2025, lane.x0 - 0.05, lane.x1 + 0.05, 0, H * 0.75, wall - 0.3, wall - 0.29) // the dark inside
   block(g, 0x2f6fd6, lane.x0 + 0.05, lane.x1 - 0.05, H * 0.78, H * 0.95, wall + 0.001, wall + 0.006) // a blue P sign
   // The barrier, life-size, just in front of the waiting car: its boom lifts as the build's servo turns (opening 0 to 1).
-  const post = toLife({ x: lane.x0 - 0.035, y: 0, z: GARAGE.stop - 0.6 }), lx1 = toLife({ x: lane.x1, y: 0, z: 0 }).x
+  const post = toLife({ x: lane.x0 - 0.035, y: 0, z: GARAGE.barrier }), lx1 = toLife({ x: lane.x1, y: 0, z: 0 }).x
   lifeBlock(g, 0xd8dbe0, post.x - 0.12, post.x + 0.12, 0, 1.05, post.z - 0.12, post.z + 0.12)
   const boom = new THREE.Group()
   boom.position.set(post.x, 0.95, post.z)

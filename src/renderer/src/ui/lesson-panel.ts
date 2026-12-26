@@ -4,15 +4,13 @@ import { solutionBox } from './solution-box'
 
 /**
  * A guided lesson's card (⚑ Mission ▸ Lesson, top left of the 3D view): its steps with a tick each, the step to do now
- * opened up with how to do it. Steps tick by themselves when Servo sees them done; nothing to click.
+ * opened up with how to do it once 💡 Hint is on. Steps tick by themselves when Servo sees them done; nothing to click.
  */
 export function createLessonPanel(lesson: Lesson, partOf: PartOf, useBlocks: (blocks: Blk[]) => void) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
   const panel = el('div', 'mission-panel lesson-panel')
   panel.hidden = true
   const progress = el('span', 'pm-battery')
-  const head = el('div', 'pm-head')
-  head.append(el('span', 'pm-title', `🎓 ${lesson.title}`), progress)
   const rows = lesson.steps.map((s) => {
     const row = el('div', 'lp-step'), goal = el('div', 'mp-goal')
     goal.append(el('span', 'mp-tick'), el('span', '', s.title))
@@ -22,6 +20,9 @@ export function createLessonPanel(lesson: Lesson, partOf: PartOf, useBlocks: (bl
   const result = el('div', 'lp-done')
   result.append(el('div', 'mp-result ok', 'Lesson done! Nice work.'), el('p', 'mp-brief', `Try this next: ${lesson.challenge}`))
   const solution = solutionBox(() => lesson.solution(partOf), useBlocks)
+  const head = el('div', 'pm-head'), name = el('span', 'pm-title', `🎓 ${lesson.title}`)
+  name.append(solution.hint)
+  head.append(name, progress)
   panel.append(head, ...rows, result, solution.el)
   document.getElementById('viewport')!.append(panel)
 
@@ -29,7 +30,7 @@ export function createLessonPanel(lesson: Lesson, partOf: PartOf, useBlocks: (bl
   function set(v: boolean): void {
     on = v
     panel.hidden = !on
-    if (on) { check = lesson.checker(); finished = false; shown = '' } // a fresh start each time it's picked
+    if (on) { check = lesson.checker(); finished = false; shown = ''; solution.showHint(false) } // a fresh start each time it's picked
   }
   function update(look: Look): void {
     if (!on) return
@@ -51,7 +52,7 @@ export function createLessonPanel(lesson: Lesson, partOf: PartOf, useBlocks: (bl
   }
   return {
     set, update,
-    /** The step's parts as holograms, where they go (and the whole build while 💡 Solution is open). */
-    holograms: (): HoloPart[] => (on ? [...(lesson.steps[step]?.holo ?? []), ...(solution.isOpen() ? lesson.solution(partOf).parts : [])] : []),
+    /** With 💡 Hint on: the step's parts as holograms, where they go (and the whole build while 💡 Solution is open). */
+    holograms: (): HoloPart[] => (on && solution.hinting() ? [...(lesson.steps[step]?.holo ?? []), ...(solution.isOpen() ? lesson.solution(partOf).parts : [])] : []),
   }
 }

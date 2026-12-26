@@ -27,7 +27,7 @@ export function createHolograms(scene: THREE.Scene, assembly: Assembly, camera: 
     ray.setFromCamera(mouse, camera)
     const hit = e.buttons ? undefined : boxes.find((b) => ray.ray.intersectsBox(b.box))
     const ours = !label.hidden && label.querySelector('b')?.textContent === mine
-    if (hit && (label.hidden || ours)) { showHoverLabel(e, dom, hit.name, 'Put one here'); mine = hit.name }
+    if (hit && (label.hidden || ours)) { showHoverLabel(e, dom, hit.name, ''); mine = hit.name }
     else if (!hit && ours) { hideHoverLabel(); mine = '' }
   })
 

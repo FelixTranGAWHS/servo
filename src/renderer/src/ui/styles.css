@@ -305,7 +305,10 @@ body.mission-on #properties { left: 300px; } /* beside the mission's card, not o
 .mp-solution .mp-brief { margin-top: 6px; }
 .mp-solution .pill { align-self: flex-start; margin-top: 6px; }
 .lp-step .lp-hint { display: none; margin: 4px 0 0 24px; }
-.lp-step.now .lp-hint { display: block; }
+.lesson-panel:has(.hint-btn.on) .lp-step.now .lp-hint { display: block; }
+.hint-btn { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; background: none; font: inherit; font-size: 11px; font-weight: 600; color: var(--ink-soft); cursor: pointer; vertical-align: 1px; }
+.hint-btn:hover { border-color: var(--ink-soft); }
+.hint-btn.on { background: #fff4c2; border-color: #e8c84a; color: var(--ink); }
 .lp-step.now .mp-goal { font-weight: 700; }
 .lp-step.later { opacity: 0.5; }
 .lp-done[hidden] { display: none; }

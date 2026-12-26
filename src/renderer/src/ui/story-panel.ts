@@ -43,7 +43,9 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   const goals = story.goals.map(goal)
   const caption = el('div', 'mp-story'), notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
   const solution = story.solution ? solutionBox(() => story.solution!(deps.partOf), deps.useBlocks) : null
-  panel.append(el('div', 'pm-title', `⚑ ${story.title}`), el('p', 'mp-brief', story.brief), caption, ...goals, notes, result, ...(solution ? [solution.el] : []))
+  const name = el('div', 'pm-title', `⚑ ${story.title}`)
+  if (solution) name.append(solution.hint)
+  panel.append(name, el('p', 'mp-brief', story.brief), caption, ...goals, notes, result, ...(solution ? [solution.el] : []))
   document.getElementById('viewport')!.append(panel)
 
   let on = false, t = 0
@@ -52,6 +54,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     if (v === on) return
     on = v
     panel.hidden = !on
+    solution?.showHint(false) // hints start off each time
     world.visible = on
     const fog = scene.fog as THREE.Fog
     if (on) {

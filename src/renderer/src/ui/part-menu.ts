@@ -157,11 +157,11 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     }
     panel.replaceChildren(
       Object.assign(document.createElement('h3'), { textContent: 'Properties' }),
+      closeButton(), // at the top, so a tall panel never hides it
       ...rows.flatMap(([label, value]) => [
         Object.assign(document.createElement('div'), { className: 'prop-label', textContent: label }),
         typeof value === 'string' ? Object.assign(document.createElement('div'), { className: 'prop-value', textContent: value }) : value,
-      ]),
-      closeButton()
+      ])
     )
     panel.hidden = false
   }
@@ -250,7 +250,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
   return { showProperties, refresh }
 
   function closeButton(): HTMLElement {
-    const b = Object.assign(document.createElement('button'), { className: 'prop-close', textContent: 'Close' })
+    const b = Object.assign(document.createElement('button'), { className: 'prop-close', textContent: '✕', title: 'Close (Esc)' })
     b.addEventListener('click', () => (panel.hidden = true))
     return b
   }

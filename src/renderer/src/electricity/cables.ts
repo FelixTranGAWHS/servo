@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { isLed, onOnePin, type Assembly, type Part, type WireEnd } from '../parts/assembly'
 import { physicalPin } from '../parts/servo-pi'
 
+const WHITE = new THREE.Color(0xffffff)
 const NEON = 3 // how bright a lit LED is: the 3D view's bloom (ui/scene.ts) makes anything past 2.5 glow
 
 // Each motor has two wires: red from its forward terminal, black from its backward terminal. Their other ends plug into
@@ -85,6 +86,7 @@ export class Cables {
       this.signalWires(piMesh, flow, seen)
       this.batteryLead(piMesh, flow, seen)
       this.ledWires(piMesh, flow, seen)
+      this.rgbWires(piMesh, flow, seen)
       this.sensorWires(piMesh, seen)
       this.colorWires(piMesh, seen)
     }
@@ -100,6 +102,19 @@ export class Cables {
         m.opacity = on > 0 ? 1 : 0.85 // lit, the white behind it mustn't show through and pale it
       }
       if (model?.userData.core) (model.userData.core as THREE.Mesh).visible = on > 0
+    }
+    // An RGB LED glows the mix of its three pins (each one's brightness), so red + blue looks purple.
+    for (const p of this.assembly.parts.filter((q) => q.type === 'rgb')) {
+      const model = this.meshes.get(p.id)?.children[0]
+      const lens = model?.userData.lens as THREE.Mesh | undefined
+      if (!lens) continue
+      const [r, g, b] = [p.red, p.green, p.blue].map((n) => (piMesh && n !== undefined ? flow.pin(n) : 0))
+      const m = lens.material as THREE.MeshStandardMaterial, on = Math.max(r, g, b)
+      if (on > 0) m.emissive.setRGB(r / on, g / on, b / on)
+      m.emissiveIntensity = on > 0 ? on * NEON / (0.2126 * m.emissive.r + 0.7152 * m.emissive.g + 0.0722 * m.emissive.b) : 0
+      m.opacity = on > 0 ? 1 : 0.85
+      const core = model!.userData.core as THREE.Mesh | undefined
+      if (core) { core.visible = on > 0; if (on > 0) (core.material as THREE.MeshBasicMaterial).color.setRGB(r / on, g / on, b / on).lerp(WHITE, 0.6) }
     }
     // A Buzzer's body shakes while it beeps, so you can see it too (school computers often have no speakers).
     for (const buzzer of this.assembly.parts.filter((p) => p.type === 'buzzer')) {
@@ -236,6 +251,26 @@ export class Cables {
         seen.add(id)
         this.strand(id, color, model.localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, glow)
       }
+    })
+  }
+
+  /** Each RGB LED's red, green and blue wires to their GPIO pins, and a black wire from its long leg to a ground pin. */
+  private rgbWires(piMesh: THREE.Object3D, flow: Flow, seen: Set<string>): void {
+    this.assembly.parts.filter((p) => p.type === 'rgb' && p.red !== undefined).forEach((led, k) => {
+      const mesh = this.meshes.get(led.id)
+      const model = mesh?.children[0]
+      const pins = model?.userData.pins as Record<'red' | 'green' | 'blue' | 'ground', THREE.Vector3> | undefined
+      if (!mesh || !model || !pins) return
+      mesh.updateWorldMatrix(true, true)
+      const wires = [['red', 0xe53935, led.red!], ['green', 0x2fbf71, led.green!], ['blue', 0x3b82f6, led.blue!]] as const
+      for (const [end, color, gpio] of wires) {
+        const top = pinTop(piMesh, physicalPin(gpio))
+        if (!top) continue
+        seen.add(`rgb:${led.id}:${end}`)
+        this.strand(`rgb:${led.id}:${end}`, color, model.localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, flow.pin(gpio))
+      }
+      const top = pinTop(piMesh, GND_PINS[k % 4])
+      if (top) { seen.add(`rgb:${led.id}:ground`); this.strand(`rgb:${led.id}:ground`, 0x2b2b2b, model.localToWorld(pins.ground.clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, 0) }
     })
   }
 

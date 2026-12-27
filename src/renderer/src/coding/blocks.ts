@@ -8,7 +8,7 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => []): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => []): void {
   /** A dropdown of the build's parts of one kind ("Push Button #4 (pin 5)"), or a hint to add one. */
   const onePinOptions = (list: () => Part[], none: string) => (): [string, string][] => {
     const parts = list()
@@ -20,6 +20,9 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   const servoOptions = onePinOptions(servos, '(add a Servo Motor first)')
   const lightOptions = onePinOptions(lights, '(add a Light Sensor first)')
   const lineOptions = onePinOptions(lineSensors, '(add a Line Sensor first)')
+  const rgbOptions = (): [string, string][] => rgbs().length ? rgbs().map((p): [string, string] => [`RGB LED #${p.id}`, String(p.id)]) : [['(add an RGB LED first)', 'none']]
+  /** The colors the RGB LED block offers: how much red, green and blue each one mixes. */
+  const RGB_COLORS: [string, string][] = [['red', '1, 0, 0'], ['green', '0, 1, 0'], ['blue', '0, 0, 1'], ['yellow', '1, 1, 0'], ['purple', '1, 0, 1'], ['cyan', '0, 1, 1'], ['white', '1, 1, 1'], ['off', '0, 0, 0']]
   const lineOrNot = (): [string, string][] => [['sees the line', 'line'], ['sees no line', 'no_line']]
   const lightOrDark = (): [string, string][] => [['sees light', 'light'], ['sees dark', 'dark']]
   const sensorOptions = (): [string, string][] => {
@@ -93,6 +96,17 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setNextStatement(true)
         this.setColour(65)
         this.setTooltip('Light an LED up, turn it off, or flip it (on if it was off).')
+      },
+    },
+    servo_rgb: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput()
+          .appendField('set').appendField(new Blockly.FieldDropdown(rgbOptions), 'LED')
+          .appendField('to').appendField(new Blockly.FieldDropdown(RGB_COLORS), 'COLOR')
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(65)
+        this.setTooltip('Light an RGB LED in a color: it mixes red, green and blue.')
       },
     },
     servo_button: {
@@ -267,6 +281,15 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       if (!js) defs(gen)['import_gpiozero_led'] = 'from gpiozero import LED'
       return `${name}.${block.getFieldValue('STATE')}()${js ? ';' : ''}\n`
     }
+    gen.forBlock.servo_rgb = (block: Blockly.Block) => {
+      const led = rgbs().find((l) => String(l.id) === block.getFieldValue('LED'))
+      if (led?.red === undefined) return js ? '// (RGB LED not found: pick one in the block)\n' : '# (RGB LED not found: pick one in the block)\n'
+      const name = `rgb_led_${led.id}`
+      defs(gen)[name] = js ? `const ${name} = new RGBLED(${led.red}, ${led.green}, ${led.blue})` : `${name} = RGBLED(red=${led.red}, green=${led.green}, blue=${led.blue})`
+      if (!js) defs(gen)['import_gpiozero_RGBLED'] = 'from gpiozero import RGBLED'
+      const c = block.getFieldValue('COLOR')
+      return js ? `${name}.color = [${c}];\n` : `${name}.color = (${c})\n`
+    }
     /** The variable for the part a block's dropdown picks, set up once at the top (like LED(4)); null if it's gone. */
     const onePinVar = (part: Part | undefined, kind: 'Button' | 'Buzzer' | 'MotionSensor' | 'LightSensor' | 'LineSensor'): string | null => {
       if (part?.gpio === undefined) return null
@@ -403,6 +426,7 @@ export const TOOLBOX = {
     ] },
     { kind: 'category', name: 'Lights', colour: '65', contents: [
       { kind: 'block', type: 'servo_led' },
+      { kind: 'block', type: 'servo_rgb' },
     ] },
     { kind: 'category', name: 'Sound', colour: '345', contents: [
       { kind: 'block', type: 'servo_buzzer' },

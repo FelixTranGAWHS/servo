@@ -11,7 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
-  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit'
+  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb'
   | 'distance' | 'color'
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
@@ -62,6 +62,8 @@ export interface Part extends Box {
   gpio?: number
   /** Distance Sensors: the GPIO pins its trigger and echo wires are plugged into, like gpiozero's DistanceSensor(echo=8, trigger=7). */
   trigger?: number; echo?: number
+  /** RGB LEDs: the GPIO pins of its red, green and blue legs, like gpiozero's RGBLED(red=9, green=10, blue=11). Its long leg goes to ground. */
+  red?: number; green?: number; blue?: number
 }
 
 /** One of a Motor Driver's two channels: each runs one motor from two GPIO pins (IN1, IN2) out of two terminals (OUT1, OUT2). */
@@ -411,6 +413,7 @@ export class Assembly {
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
     if (onOnePin(type)) part.gpio = this.freePin()
     if (type === 'distance') { part.trigger = this.freePin(); part.echo = this.freePin([part.trigger]) }
+    if (type === 'rgb') { part.red = this.freePin(); part.green = this.freePin([part.red]); part.blue = this.freePin([part.red, part.green]) }
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))
       const slot = [0, 1, 2, 3].find((s) => !taken.has(s))
@@ -518,7 +521,7 @@ export class Assembly {
 
   /** The first LED and sensor pin no motor wire, LED, sensor (or `also`) uses (or the first, if all are taken). */
   freePin(also: number[] = []): number {
-    const used = new Set([...also, ...this.parts.flatMap((p) => [p.gpio, p.trigger, p.echo, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])])])
+    const used = new Set([...also, ...this.parts.flatMap((p) => [p.gpio, p.trigger, p.echo, p.red, p.green, p.blue, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])])])
     return LED_PINS.find((g) => !used.has(g)) ?? LED_PINS[0]
   }
 

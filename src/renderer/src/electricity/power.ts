@@ -110,7 +110,9 @@ export class PowerSystem {
     const servos = this.assembly.parts.filter((p) => p.type === 'servo' && this.assembly.hasPi())
     const ledAmps = (p: Part) => pin(p.gpio!) * (p.type === 'buzzer' ? ELECTRIC.buzzerAmps : ELECTRIC.ledAmps) // shortcut: counted straight at the battery, not through the Pi's regulator; it's tiny
     const motorVolts = (v: number) => (this.unlimited ? RATED : Math.max(0, v - ELECTRIC.driverDropVolts))
-    const total = (v: number) => piAmps(v) + drivers.length * ELECTRIC.driverAmps + leds.reduce((sum, p) => sum + ledAmps(p), 0)
+    // An RGB LED is three LEDs: each lit leg draws like one.
+    const rgbs = this.assembly.parts.filter((p) => p.type === 'rgb').map((p) => ({ id: p.id, amps: [p.red, p.green, p.blue].reduce<number>((s, n) => s + (n === undefined ? 0 : pin(n)), 0) * ELECTRIC.ledAmps })).filter((r) => r.amps > 0)
+    const total = (v: number) => piAmps(v) + drivers.length * ELECTRIC.driverAmps + leds.reduce((sum, p) => sum + ledAmps(p), 0) + rgbs.reduce((s, r) => s + r.amps, 0)
       + running.reduce((sum, d) => sum + motorAmps(d.power, motorVolts(v), d.speed), 0) + servos.reduce((sum, p) => sum + servoAmps(servoEffort(p)), 0)
     // The battery's voltage sags by current × internal resistance, but the current depends on the voltage: settle it in a few rounds.
     let volts = open
@@ -127,6 +129,7 @@ export class PowerSystem {
       ...this.assembly.parts.filter((p) => p.type === 'pi').slice(0, 1).map((p) => ({ id: p.id, kind: 'pi' as const, amps: piAmps(volts) })),
       ...drivers.map((p) => ({ id: p.id, kind: 'driver' as const, amps: ELECTRIC.driverAmps })),
       ...leds.map((p) => ({ id: p.id, kind: isLed(p.type) ? 'led' as const : 'buzzer' as const, amps: ledAmps(p) })),
+      ...rgbs.map((r) => ({ id: r.id, kind: 'led' as const, amps: r.amps })),
       ...running.map((d) => ({ id: d.motor.id, kind: 'motor' as const, amps: motorAmps(d.power, motorVolts(volts), d.speed) })),
       ...servos.map((p) => ({ id: p.id, kind: 'servo' as const, amps: servoAmps(servoEffort(p)) })),
     ]

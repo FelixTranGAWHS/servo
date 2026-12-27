@@ -148,6 +148,12 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['Wires', `5V → Servo Pi pin 4 · trigger → pin ${physicalPin(item.trigger!)} (GPIO ${item.trigger}) · echo → pin ${physicalPin(item.echo)} (GPIO ${item.echo}) · ground → a GND pin`])
         rows.push(['About', 'Measures how far away things are (2 cm–4 m).'])
       }
+      if (item.type === 'rgb' && item.red !== undefined) {
+        for (const leg of ['red', 'green', 'blue'] as const) rows.push([`${leg[0].toUpperCase()}${leg.slice(1)} pin`, gpioPicker(item, leg)])
+        rows.push(['In code', `RGBLED(red=${item.red}, green=${item.green}, blue=${item.blue})`])
+        rows.push(['Wires', `Red, green, blue → GPIO ${item.red}, ${item.green}, ${item.blue} · long leg → a GND pin`])
+        rows.push(['About', 'Three LEDs in one: mix red, green and blue to make any color.'])
+      }
       if (item.type === 'color') {
         rows.push(['In code', 'ColorSensor().color'])
         rows.push(['Wires', '3V3 → pin 1 · SDA → pin 3 · SCL → pin 5 · GND → pin 9'])
@@ -235,7 +241,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
   }
 
   /** A pin picker for an LED's pin, or a Distance Sensor's trigger or echo pin. */
-  function gpioPicker(part: Part, key: 'gpio' | 'trigger' | 'echo'): HTMLElement {
+  function gpioPicker(part: Part, key: 'gpio' | 'trigger' | 'echo' | 'red' | 'green' | 'blue'): HTMLElement {
     const select = document.createElement('select')
     for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, part[key] === n))
     select.addEventListener('change', () => { part[key] = Number(select.value); edited(); showProperties(part.id) })

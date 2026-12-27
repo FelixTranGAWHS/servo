@@ -58,6 +58,21 @@ class LED {
   get is_lit(): boolean { return !!pins.get(this.pin) }
 }
 
+class RGBLED {
+  private legs: [number, number, number]
+  constructor(red: number, green: number, blue: number) { this.legs = [checkPin(red, 'red pin'), checkPin(green, 'green pin'), checkPin(blue, 'blue pin')] }
+  get color(): number[] { return this.legs.map((p) => pins.get(p) ?? 0) }
+  set color(value: number[]) {
+    if (!Array.isArray(value) || value.length !== 3 || !value.every((v) => typeof v === 'number' && v >= 0 && v <= 1)) {
+      throw new Error(`color must be three numbers from 0 to 1, like [1, 0, 0] for red, but it was ${JSON.stringify(value)}`)
+    }
+    this.legs.forEach((p, i) => setPin(p, value[i]))
+  }
+  on(): void { this.color = [1, 1, 1] }
+  off(): void { this.color = [0, 0, 0] }
+  get is_lit(): boolean { return this.color.some((v) => v > 0) }
+}
+
 class DistanceSensor {
   private echo: number
   private max: number
@@ -270,9 +285,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
+      await program(Motor, LED, RGBLED, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

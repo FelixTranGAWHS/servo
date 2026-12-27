@@ -51,6 +51,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   servo: { name: 'Servo Motor', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // turns its white horn (on top) to an angle and holds it
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   line: { name: 'Line Sensor', w: 1, h: 1, d: 1, color: 0x1e4d3a }, // infrared, looks down from an arm like the Color Sensor's: line or no line
+  rgb: { name: 'RGB LED', w: 1, h: 2, d: 1, color: 0xf2f2f2 }, // milky white: three LEDs (red, green, blue) in one lens, mixed by code
   limit: { name: 'Limit Switch', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // a microswitch with a metal lever: pressed when something pushes the lever
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
   cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
@@ -141,13 +142,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb') {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -275,7 +276,7 @@ function casterModel(ghost?: THREE.Material): THREE.Group {
  * userData.lens: the lens, whose own material glows; userData.core: the bright spot inside, shown while lit (see
  * electricity/cables.ts); userData.pins: where its signal and ground wires plug into the header.
  */
-function ledModel(type: PartType, ghost?: THREE.Material): THREE.Group {
+function ledModel(type: PartType, ghost?: THREE.Material, legs = ['signal', 'ground']): THREE.Group {
   const g = new THREE.Group()
   const color = new THREE.Color(CATALOG[type].color)
   const bottom = -LAYER // 2 layers tall, centered on its cell
@@ -285,7 +286,8 @@ function ledModel(type: PartType, ghost?: THREE.Material): THREE.Group {
   put(g, new THREE.BoxGeometry(0.022, 0.0016, 0.022), ghost ?? ledBoard, 0, mountTop + 0.0008, 0, true)
   put(g, new THREE.BoxGeometry(0.0032, 0.0012, 0.0016), ghost ?? resistorTan, 0.006, boardTop + 0.0006, 0.004) // the resistor
   const legTop = boardTop + 0.005 // the LED stands on its legs, a little off the board
-  for (const x of [-0.00127, 0.00127]) put(g, legGeo, ghost ?? metal, x, (boardTop + legTop) / 2, 0)
+  const legX = (i: number) => (i - (legs.length - 1) / 2) * 0.00254 // 2.54 mm apart, like the header
+  legs.forEach((_, i) => put(g, legGeo, ghost ?? metal, legX(i), (boardTop + legTop) / 2, 0))
   // Diffused plastic: its own color, a bit see-through, glowing that color when lit.
   const lensMat = ghost ?? new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.5), emissive: pureGlow(color), emissiveIntensity: 0, transparent: true, opacity: 0.85, roughness: 0.45 })
   put(g, new THREE.CylinderGeometry(0.0058, 0.0058, 0.001, 28), lensMat, 0, legTop + 0.0005, 0) // the flange at its base
@@ -301,7 +303,7 @@ function ledModel(type: PartType, ghost?: THREE.Material): THREE.Group {
     g.userData.core = core
   }
   const pinGeo = new THREE.BoxGeometry(0.0007, 0.005, 0.0007)
-  const pins = { signal: new THREE.Vector3(-0.00127, boardTop + 0.005, -0.008), ground: new THREE.Vector3(0.00127, boardTop + 0.005, -0.008) }
+  const pins = Object.fromEntries(legs.map((leg, i) => [leg, new THREE.Vector3(legX(i), boardTop + 0.005, -0.008)]))
   for (const at of Object.values(pins)) put(g, pinGeo, ghost ?? metal, at.x, at.y - 0.0025, at.z)
   g.userData.lens = lens
   g.userData.pins = pins

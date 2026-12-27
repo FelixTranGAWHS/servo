@@ -83,6 +83,38 @@ class LED:
         return _servo.pin(self._pin) > 0
 
 
+class RGBLED:
+    """An RGB LED on three GPIO pins: RGBLED(red=9, green=10, blue=11). .color = (1, 0, 1) mixes red and blue: purple."""
+
+    def __init__(self, red, green, blue, **_):
+        self._pins = (_pin(red, "red pin"), _pin(green, "green pin"), _pin(blue, "blue pin"))
+
+    @property
+    def color(self):
+        return tuple(_servo.pin(p) for p in self._pins)
+
+    @color.setter
+    def color(self, value):
+        try:
+            parts = [float(v) for v in value]
+        except TypeError:
+            parts = []
+        if len(parts) != 3 or not all(0 <= v <= 1 for v in parts):
+            raise ValueError(f"color must be three numbers from 0 to 1, like (1, 0, 0) for red, but it was {value!r}")
+        for p, v in zip(self._pins, parts):
+            _servo.set_pin(p, v)
+
+    def on(self):
+        self.color = (1, 1, 1)
+
+    def off(self):
+        self.color = (0, 0, 0)
+
+    @property
+    def is_lit(self):
+        return any(v > 0 for v in self.color)
+
+
 class Button:
     """A Push Button on a GPIO pin: Button(5). .is_pressed is True while it's held down (click it, or hold B, during Play)."""
 
@@ -346,6 +378,7 @@ servo.ColorSensor, servo.sleep = ColorSensor, sleep
 gpiozero.MotionSensor = servo.MotionSensor = MotionSensor
 gpiozero.LightSensor = servo.LightSensor = LightSensor
 gpiozero.LineSensor = servo.LineSensor = LineSensor
+gpiozero.RGBLED = servo.RGBLED = RGBLED
 gpiozero.AngularServo = servo.AngularServo = AngularServo
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

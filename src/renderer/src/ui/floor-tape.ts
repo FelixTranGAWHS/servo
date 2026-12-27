@@ -15,6 +15,26 @@ function toSegment(x: number, z: number, [ax, az]: [number, number], [bx, bz]: [
 /** Whether a point on the floor is on this piece of tape. */
 export const onStroke = (s: Stroke, x: number, z: number) => s.some((p, i) => toSegment(x, z, p, s[Math.min(i + 1, s.length - 1)]) <= TAPE.width / 2)
 
+/** The meshes of one piece of tape: a flat strip per stretch, and a round end at every point so the turns are smooth. */
+export function tapeMeshes(s: Stroke, mat: THREE.Material): THREE.Mesh[] {
+  const out: THREE.Mesh[] = []
+  s.forEach(([x, z], i) => {
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(TAPE.width / 2, 16).rotateX(-Math.PI / 2), mat)
+    dot.position.set(x, 0.0006, z)
+    out.push(dot)
+    const next = s[i + 1]
+    if (!next) return
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(TAPE.width, Math.hypot(next[0] - x, next[1] - z)).rotateX(-Math.PI / 2), mat)
+    strip.position.set((x + next[0]) / 2, 0.0006, (z + next[1]) / 2)
+    strip.rotation.y = Math.atan2(next[0] - x, next[1] - z)
+    out.push(strip)
+  })
+  for (const m of out) { m.receiveShadow = true; m.raycast = () => {} } // tape isn't a part: sensors read it as paint
+  return out
+}
+/** The tape's look: polygonOffset keeps it above the floor and the paint without flicker. */
+export const tapeMaterial = () => new THREE.MeshStandardMaterial({ color: TAPE.color, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })
+
 /**
  * ✏ Line tape (a tool next to Delete): drag on the floor to lay a piece of black tape; with ✕ Delete, click a piece to
  * take it up. Line Sensors and Color Sensors see it (paint). Saved with the build (File ▾ notices it changed), but not part of undo.
@@ -24,7 +44,7 @@ export function createFloorTape(scene: THREE.Scene, camera: THREE.Camera, dom: H
   tool: () => string, enabled: () => boolean, blocked: (ray: THREE.Raycaster) => boolean) {
   const group = new THREE.Group()
   scene.add(group)
-  const mat = new THREE.MeshStandardMaterial({ color: TAPE.color, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })
+  const mat = tapeMaterial()
   const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2()
   let strokes: Stroke[] = []
@@ -38,25 +58,11 @@ export function createFloorTape(scene: THREE.Scene, camera: THREE.Camera, dom: H
     const p = ray.ray.intersectPlane(floor, new THREE.Vector3())
     return p && !blocked(ray) ? [p.x, p.z] : null
   }
-  /** Draws every piece again: a flat strip per stretch, and a round end at every point so the turns are smooth. */
+  /** Draws every piece again. */
   function redraw(): void {
     for (const m of group.children) (m as THREE.Mesh).geometry.dispose()
     group.clear()
-    for (const s of [...strokes, ...(drawing ? [drawing] : [])]) {
-      s.forEach(([x, z], i) => {
-        const dot = new THREE.Mesh(new THREE.CircleGeometry(TAPE.width / 2, 16).rotateX(-Math.PI / 2), mat)
-        dot.position.set(x, 0.0006, z)
-        group.add(dot)
-        const next = s[i + 1]
-        if (!next) return
-        const len = Math.hypot(next[0] - x, next[1] - z)
-        const strip = new THREE.Mesh(new THREE.PlaneGeometry(TAPE.width, len).rotateX(-Math.PI / 2), mat)
-        strip.position.set((x + next[0]) / 2, 0.0006, (z + next[1]) / 2)
-        strip.rotation.y = Math.atan2(next[0] - x, next[1] - z)
-        group.add(strip)
-      })
-    }
-    for (const m of group.children) { m.receiveShadow = true; m.raycast = () => {} }
+    group.add(...[...strokes, ...(drawing ? [drawing] : [])].flatMap((s) => tapeMeshes(s, mat)))
   }
 
   dom.addEventListener('pointerdown', (e) => {

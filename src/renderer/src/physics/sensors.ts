@@ -12,10 +12,11 @@ export const SENSOR_RANGE = 4
 /** m: as far as the Color Sensor sees a color from; past this it sees only dark (black), like a real one. */
 export const COLOR_RANGE = 0.08
 /**
- * How far a Line Sensor's infrared light comes back from (m): a real one works up to about 25 mm off the floor. Further,
- * nothing reflects back, and it reads like a dark line (so one mounted too high always says line). How dark counts as a line (0–1).
+ * How far a Line Sensor's infrared light comes back from (m). Real ones work to about 25 mm, but here parts can't hang under a plate,
+ * so on a robot's plate it sits about 3.4 cm up: 5 cm lets that work. Further, nothing reflects back, and it reads like a dark
+ * line (so one mounted too high always says line). How dark counts as a line (0–1).
  */
-export const LINE = { range: 0.03, dark: 0.35 }
+export const LINE = { range: 0.05, dark: 0.35 }
 const FLOOR_COLOR = 0xffffff
 
 /** What a Distance Sensor measures: how far (m), and the beam from its eyes to what it hit (or to the end of its range). */

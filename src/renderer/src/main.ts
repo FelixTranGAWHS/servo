@@ -25,6 +25,7 @@ import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
 import { createMission } from './ui/mission-panel'
+import { createLineMission } from './ui/line-mission'
 import { MotionSensors, readColors, readDistances, readLights, readLines, type ColorReading, type DistanceReading, type LightReading, type LineReading, type MotionReading } from './physics/sensors'
 import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
@@ -77,7 +78,7 @@ const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, vi
 const tape = createFloorTape(view.scene, view.camera, view.renderer.domElement, view.controls, () => tool.tool, () => !sim,
   (ray: THREE.Raycaster) => ray.intersectObjects([...meshes.values()].filter((m) => m.visible), false).length > 0)
 /** The floor's color where something is painted on it: tape, or a mission's course. */
-const floorPaint = (x: number, z: number) => tape.paint(x, z) ?? mission.paint?.(x, z) ?? null
+const floorPaint = (x: number, z: number) => tape.paint(x, z) ?? mission.paint?.(x, z) ?? lineMission.paint?.(x, z) ?? null
 const edit = createEditActions(tool, assembly, history, (t, clicked) => pickTool(t, clicked))
 tool.confirmDelete = (ids) => confirmDelete(assembly, ids)
 /** A wire moved: it can change where a motor sits in the tree (wired motors sit under the Servo Pi). */
@@ -205,6 +206,7 @@ const codeUI = setupSecondWindow({
 
 // ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
+const lineMission = createLineMission({ scene: view.scene, assembly, meshes, pickSensor: () => pickTool('line') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 /** For solutions: the id of the build's nth part of a type, counting from the left, or null if there isn't one. */
 const partOf: PartOf = (type, n = 0) => assembly.parts.filter((q) => q.type === type).sort((a, b) => a.x - b.x || a.z - b.z)[n]?.id ?? null
@@ -241,6 +243,7 @@ const holograms = createHolograms(view.scene, assembly, view.camera, view.render
 const missions = setupMissionMenu([
   { id: 'blink', title: `Lesson: ${blinkLesson.title}`, about: blinkLesson.about, set: lesson.set },
   { id: 'delivery', title: 'Delivery Bot', about: 'Carry a box from A to B. Fewest parts wins.', set: mission.set },
+  { id: 'lineFollow', title: 'Line follow', about: 'Follow the tape round two turns. Fastest wins.', set: lineMission.set },
   { id: 'burglar', title: 'Stop the burglar', about: 'Buzz for the robber, not the cat.', set: stories[0].set },
   { id: 'doorbell', title: 'Smart doorbell', about: 'Porch light and a doorbell.', set: stories[1].set },
   { id: 'streetLights', title: 'Street lights', about: 'On at night, off by day.', set: stories[2].set },
@@ -310,7 +313,7 @@ const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, ass
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, file, mission, missions, stories, get sim() { return sim } } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { tool, assembly, runner, meshes, workspace, view, cables, file, mission, lineMission, missions, stories, get sim() { return sim } } })
 /** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
 const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 
@@ -379,6 +382,7 @@ view.renderer.setAnimationLoop(() => {
   sim?.setServos((s) => (live && s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
   sim?.step(dt)
   labels.servoAngles(sim ? (id) => sim!.servoAngle(id) : null, (s) => (s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
+  lineMission.update(!!sim, dt)
   mission.update(sim ? { fastest: sim.fastest(), usedMah: reading?.usedMah ?? 0, unlimited: meter.unlimited() } : null, dt)
   burnouts.update(dt)
   lightPanel.update(dt, story?.light() ?? null, story?.bodies() ?? [])

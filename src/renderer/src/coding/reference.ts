@@ -70,7 +70,7 @@ export const REFERENCE: Section[] = [
     { title: 'Light Sensor', about: 'value is how bright it is, from 0 (dark) to 1 (bright). light_detected is True above its threshold (0.1 unless you give one). wait_for_dark() waits until it gets dark.',
       py: "light = LightSensor(18)\nprint(light.value)\nlight.wait_for_dark()\nprint('night time')", pyImport: GPIO('LightSensor'),
       js: "const light = new LightSensor(18)\nprint(light.value)\nawait light.wait_for_dark()\nprint('night time')" },
-    { title: 'Line Sensor', about: 'line_detected is True while it\'s over a dark line. Mount it low: 3 cm or closer to the floor.',
+    { title: 'Line Sensor', about: 'line_detected is True while it\'s over a dark line. Mount it low: 5 cm or closer to the floor.',
       py: "line = LineSensor(17)\nif line.line_detected:\n    print('on the line')\nline.wait_for_no_line()", pyImport: GPIO('LineSensor'),
       js: "const line = new LineSensor(17)\nif (line.line_detected) print('on the line')\nawait line.wait_for_no_line()" },
     { title: 'Light Sensor: your own switch point', about: 'threshold sets how bright counts as light. Or compare value with a number yourself.',

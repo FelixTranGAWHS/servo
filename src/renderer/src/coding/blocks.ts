@@ -8,7 +8,7 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => [], dials: () => Part[] = () => []): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => [], dials: () => Part[] = () => [], displays: () => Part[] = () => []): void {
   /** A dropdown of the build's parts of one kind ("Push Button #4 (pin 5)"), or a hint to add one. */
   const onePinOptions = (list: () => Part[], none: string) => (): [string, string][] => {
     const parts = list()
@@ -28,6 +28,7 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       : [[`Knob #${p.id}`, `${p.id}`]])
     return out.length ? out : [['(add a Knob or Joystick first)', 'none']]
   }
+  const displayOptions = (): [string, string][] => displays().length ? displays().map((p): [string, string] => [`Display #${p.id}`, String(p.id)]) : [['(add a 7-Segment Display first)', 'none']]
   /** The colors the RGB LED block offers: how much red, green and blue each one mixes. */
   const RGB_COLORS: [string, string][] = [['red', '1, 0, 0'], ['green', '0, 1, 0'], ['blue', '0, 0, 1'], ['yellow', '1, 1, 0'], ['purple', '1, 0, 1'], ['cyan', '0, 1, 1'], ['white', '1, 1, 1'], ['off', '0, 0, 0']]
   const lineOrNot = (): [string, string][] => [['sees the line', 'line'], ['sees no line', 'no_line']]
@@ -91,6 +92,17 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setNextStatement(true)
         this.setColour(45)
         this.setTooltip('Turn the Servo Motor\'s horn to an angle from 0° to 180°, and hold it there. 90° is the middle (how you built it).')
+      },
+    },
+    servo_display: {
+      init(this: Blockly.Block) {
+        this.appendValueInput('TEXT').appendField('show')
+        this.appendDummyInput().appendField('on').appendField(new Blockly.FieldDropdown(displayOptions), 'DISPLAY')
+        this.setInputsInline(true)
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(65)
+        this.setTooltip('Show a number or up to 4 letters on the 7-Segment Display.')
       },
     },
     servo_led: {
@@ -296,6 +308,15 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       if (!js) defs(gen)['import_gpiozero_led'] = 'from gpiozero import LED'
       return `${name}.${block.getFieldValue('STATE')}()${js ? ';' : ''}\n`
     }
+    gen.forBlock.servo_display = (block: Blockly.Block) => {
+      const d = displays().find((p) => String(p.id) === block.getFieldValue('DISPLAY'))
+      if (d?.clk === undefined) return js ? '// (7-Segment Display not found: pick one in the block)\n' : '# (7-Segment Display not found: pick one in the block)\n'
+      const name = `display_${d.id}`
+      defs(gen)[name] = js ? `const ${name} = new TM1637({ clk: ${d.clk}, dio: ${d.dio} })` : `${name} = TM1637(clk=${d.clk}, dio=${d.dio})`
+      if (!js) defs(gen)['import_tm1637'] = 'from tm1637 import TM1637'
+      const text = gen.valueToCode(block, 'TEXT', js ? JsOrder.NONE : PyOrder.NONE) || (js ? "''" : "''")
+      return `${name}.show(${text})${js ? ';' : ''}\n`
+    }
     gen.forBlock.servo_rgb = (block: Blockly.Block) => {
       const led = rgbs().find((l) => String(l.id) === block.getFieldValue('LED'))
       if (led?.red === undefined) return js ? '// (RGB LED not found: pick one in the block)\n' : '# (RGB LED not found: pick one in the block)\n'
@@ -452,6 +473,7 @@ export const TOOLBOX = {
     { kind: 'category', name: 'Lights', colour: '65', contents: [
       { kind: 'block', type: 'servo_led' },
       { kind: 'block', type: 'servo_rgb' },
+      { kind: 'block', type: 'servo_display', inputs: { TEXT: { shadow: { type: 'math_number', fields: { NUM: 42 } } } } },
     ] },
     { kind: 'category', name: 'Sound', colour: '345', contents: [
       { kind: 'block', type: 'servo_buzzer' },

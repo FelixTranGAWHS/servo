@@ -11,7 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
-  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick'
+  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'segment'
   | 'distance' | 'color'
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
@@ -66,6 +66,8 @@ export interface Part extends Box {
   red?: number; green?: number; blue?: number
   /** Knobs and Joysticks: the MCP3008 channel (0–7) its wire goes to. A Joystick takes two: x on this one, y on the next. */
   channel?: number
+  /** 7-Segment Displays: the GPIO pins of its clock and data wires, like TM1637(clk=5, dio=4). */
+  clk?: number; dio?: number
 }
 /** The SPI pins the MCP3008 chip uses (CE0, MISO, MOSI, SCLK): with a chip, nothing else gets them. */
 export const SPI_PINS = [8, 9, 10, 11]
@@ -421,6 +423,7 @@ export class Assembly {
     if (onOnePin(type)) part.gpio = this.freePin()
     if (type === 'distance') { part.trigger = this.freePin(); part.echo = this.freePin([part.trigger]) }
     if (channelsOf(type)) part.channel = this.freeChannel(channelsOf(type))
+    if (type === 'segment') { part.clk = this.freePin(); part.dio = this.freePin([part.clk]) }
     if (type === 'rgb') { part.red = this.freePin(); part.green = this.freePin([part.red]); part.blue = this.freePin([part.red, part.green]) }
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))
@@ -534,7 +537,7 @@ export class Assembly {
   }
   /** The first LED and sensor pin no motor wire, LED, sensor (or `also`) uses (or the first, if all are taken). */
   freePin(also: number[] = []): number {
-    const used = new Set([...also, ...(this.parts.some((p) => p.type === 'adc') ? SPI_PINS : []), ...this.parts.flatMap((p) => [p.gpio, p.trigger, p.echo, p.red, p.green, p.blue, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])])])
+    const used = new Set([...also, ...(this.parts.some((p) => p.type === 'adc') ? SPI_PINS : []), ...this.parts.flatMap((p) => [p.gpio, p.trigger, p.echo, p.red, p.green, p.blue, p.clk, p.dio, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])])])
     return LED_PINS.find((g) => !used.has(g)) ?? LED_PINS[0]
   }
 

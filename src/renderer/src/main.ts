@@ -49,6 +49,7 @@ import { isLed } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
 import { createDials } from './ui/dials'
+import { drawDisplay } from './ui/segment-display'
 import { createBuzzerSound } from './ui/buzzer-sound'
 import { setupFileMenu } from './ui/file-menu'
 
@@ -409,6 +410,12 @@ view.renderer.setAnimationLoop(() => {
   }
   const powered = live
   cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (powered ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
+  // 7-Segment Displays show what the program last wrote (dark while building or with no power); redrawn only when it changes.
+  for (const p of assembly.parts) {
+    const screen = p.type === 'segment' && p.clk !== undefined ? meshes.get(p.id)?.children[0]?.userData.screen as { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; text: string | null } | undefined : undefined
+    const text = sim && powered ? runner.display(p.clk!) : ''
+    if (screen && screen.text !== text) { screen.text = text; drawDisplay(screen.canvas.getContext('2d')!, text); screen.texture.needsUpdate = true }
+  }
   const on = (test: (p: Part) => boolean) => powered && assembly.parts.some((p) => test(p) && p.gpio !== undefined && runner.pin(p.gpio) > 0)
   const buzzing = on((p) => p.type === 'buzzer')
   buzz(buzzing)

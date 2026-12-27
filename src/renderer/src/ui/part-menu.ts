@@ -164,6 +164,13 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['About', !assembly.parts.some((p) => p.type === 'adc') ? 'Add an MCP3008 Chip: a Pi can’t read a knob on its own.'
           : joystick ? 'Drag it during Play. Reads 0–1 each way, 0.5 in the middle.' : 'Drag it up or down during Play. Reads 0 to 1.'])
       }
+      if (item.type === 'segment' && item.clk !== undefined) {
+        rows.push(['Clock pin', gpioPicker(item, 'clk')])
+        rows.push(['Data pin', gpioPicker(item, 'dio')])
+        rows.push(['In code', `display = TM1637(clk=${item.clk}, dio=${item.dio})\ndisplay.show('hi')`])
+        rows.push(['Wires', `CLK → GPIO ${item.clk} · DIO → GPIO ${item.dio} · VCC → pin 2 (5V) · GND → a GND pin`])
+        rows.push(['About', 'Four digits. Its own chip (TM1637) draws them, so it needs only 2 pins.'])
+      }
       if (item.type === 'adc') {
         rows.push(['Wires', 'Power → pin 17 (3V3) · clock → GPIO 11 · MISO → GPIO 9 · MOSI → GPIO 10 · select → GPIO 8 · ground → pin 25'])
         const clash = assembly.parts.filter((p) => [p.gpio, p.trigger, p.echo, p.red, p.green, p.blue].some((n) => n !== undefined && SPI_PINS.includes(n)))
@@ -257,7 +264,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
   }
 
   /** A pin picker for an LED's pin, or a Distance Sensor's trigger or echo pin. */
-  function gpioPicker(part: Part, key: 'gpio' | 'trigger' | 'echo' | 'red' | 'green' | 'blue'): HTMLElement {
+  function gpioPicker(part: Part, key: 'gpio' | 'trigger' | 'echo' | 'red' | 'green' | 'blue' | 'clk' | 'dio'): HTMLElement {
     const select = document.createElement('select')
     for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, part[key] === n))
     select.addEventListener('change', () => { part[key] = Number(select.value); edited(); showProperties(part.id) })

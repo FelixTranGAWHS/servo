@@ -30,6 +30,7 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
     { tool: 'rgb', name: 'RGB LED', desc: 'any color: mixes red, green and blue' },
+    { tool: 'segment', name: '7-Segment Display', desc: 'shows 4 digits: numbers, a clock, short words' },
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
     { tool: 'knob', name: 'Knob', desc: 'turn it during Play (needs the MCP3008 chip)' },
     { tool: 'joystick', name: 'Joystick', desc: 'push it around during Play (needs the MCP3008 chip)' },

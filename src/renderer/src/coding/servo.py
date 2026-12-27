@@ -99,6 +99,34 @@ class MCP3008:
         return _servo.analog(self._channel)
 
 
+class TM1637:
+    """A 4-digit 7-Segment Display with a TM1637 driver chip, on two pins: TM1637(clk=5, dio=4). show('hi'), number(42), numbers(12, 59)."""
+
+    def __init__(self, clk, dio, **_):
+        self._clk = _pin(clk, "clk pin")
+        _pin(dio, "dio pin")
+
+    def show(self, text):
+        """Up to 4 letters or digits, from the left. A number shows from the right."""
+        if isinstance(text, (int, float)) and not isinstance(text, bool):
+            self.number(text)
+        else:
+            _servo.display(self._clk, str(text)[:5])
+
+    def number(self, n):
+        if isinstance(n, bool) or not isinstance(n, (int, float)):
+            raise ValueError(f"number() needs a number, but it was {n!r}")
+        s = str(round(n))
+        _servo.display(self._clk, "----" if len(s) > 4 else s.rjust(4))
+
+    def numbers(self, a, b):
+        """Two 2-digit numbers with the colon between, like a clock: numbers(12, 59)."""
+        _servo.display(self._clk, f"{round(a) % 100:02d}:{round(b) % 100:02d}")
+
+    def clear(self):
+        _servo.display(self._clk, "")
+
+
 class RGBLED:
     """An RGB LED on three GPIO pins: RGBLED(red=9, green=10, blue=11). .color = (1, 0, 1) mixes red and blue: purple."""
 
@@ -396,6 +424,10 @@ gpiozero.LightSensor = servo.LightSensor = LightSensor
 gpiozero.LineSensor = servo.LineSensor = LineSensor
 gpiozero.RGBLED = servo.RGBLED = RGBLED
 gpiozero.MCP3008 = servo.MCP3008 = MCP3008
+servo.TM1637 = TM1637
+tm1637 = types.ModuleType("tm1637")
+tm1637.TM1637 = TM1637
+sys.modules["tm1637"] = tm1637
 gpiozero.AngularServo = servo.AngularServo = AngularServo
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

@@ -70,6 +70,22 @@ class MCP3008 {
   get value(): number { return sensors.analog?.[this.channel] ?? 0 }
 }
 
+/** A 4-digit 7-Segment Display with a TM1637 driver chip, on two pins: TM1637(clk=5, dio=4). */
+class TM1637 {
+  private clk: number
+  constructor(options: { clk: number; dio: number }) { this.clk = checkPin(options?.clk, 'clk'); checkPin(options?.dio, 'dio') }
+  /** Up to 4 letters or digits, from the left; a number shows from the right. */
+  show(text: unknown): void { if (typeof text === 'number') this.number(text); else post({ type: 'display', clk: this.clk, text: String(text).slice(0, 5) }) }
+  number(n: number): void {
+    if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error(`number() needs a number, but it was ${String(n)}`)
+    const s = String(Math.round(n))
+    post({ type: 'display', clk: this.clk, text: s.length > 4 ? '----' : s.padStart(4) })
+  }
+  /** Two 2-digit numbers with the colon between, like a clock: numbers(12, 59). */
+  numbers(a: number, b: number): void { post({ type: 'display', clk: this.clk, text: `${String(Math.round(a) % 100).padStart(2, '0')}:${String(Math.round(b) % 100).padStart(2, '0')}` }) }
+  clear(): void { post({ type: 'display', clk: this.clk, text: '' }) }
+}
+
 class RGBLED {
   private legs: [number, number, number]
   constructor(red: number, green: number, blue: number) { this.legs = [checkPin(red, 'red pin'), checkPin(green, 'green pin'), checkPin(blue, 'blue pin')] }
@@ -276,6 +292,7 @@ async function runPython(code: string): Promise<void> {
     has_light: (pin: number) => pin in sensors.light,
     light: (pin: number) => sensors.light[pin] ?? 0,
     has_adc: () => sensors.analog !== null,
+    display: (clk: number, text: string) => post({ type: 'display', clk, text }),
     analog: (channel: number) => sensors.analog?.[channel] ?? 0,
     has_line: (pin: number) => pin in sensors.line,
     line: (pin: number) => !!sensors.line[pin],
@@ -299,9 +316,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'TM1637', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, RGBLED, MCP3008, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
+      await program(Motor, LED, RGBLED, MCP3008, TM1637, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

@@ -88,6 +88,7 @@ export class Cables {
       this.ledWires(piMesh, flow, seen)
       this.rgbWires(piMesh, flow, seen)
       this.adcWires(piMesh, seen)
+      this.segmentWires(piMesh, seen)
       this.sensorWires(piMesh, seen)
       this.colorWires(piMesh, seen)
     }
@@ -307,6 +308,24 @@ export class Cables {
         this.strand(`dial:${dial.id}:${end}`, 0xffd43b, model.localToWorld(pins[end].clone()), chipModel.localToWorld(at.clone()), [piPlugGeo, piPlugGeo], mesh.visible && chipMesh.visible, 0)
       }
     }
+  }
+
+  /** Each 7-Segment Display's four wires: clock and data to their GPIO pins, power to 5V (pin 2), ground. */
+  private segmentWires(piMesh: THREE.Object3D, seen: Set<string>): void {
+    this.assembly.parts.filter((p) => p.type === 'segment' && p.clk !== undefined).forEach((d, k) => {
+      const mesh = this.meshes.get(d.id)
+      const model = mesh?.children[0]
+      const pins = model?.userData.pins as Record<'clk' | 'dio' | 'vcc' | 'gnd', THREE.Vector3> | undefined
+      if (!mesh || !model || !pins) return
+      mesh.updateWorldMatrix(true, true)
+      const wires = [['clk', 0xff9f1c, physicalPin(d.clk!)], ['dio', 0x2fbf71, physicalPin(d.dio!)], ['vcc', 0xe53935, 2], ['gnd', 0x2b2b2b, GND_PINS[(k + 2) % 8]]] as const
+      for (const [end, color, pin] of wires) {
+        const top = pinTop(piMesh, pin)
+        if (!top) continue
+        seen.add(`seg:${d.id}:${end}`)
+        this.strand(`seg:${d.id}:${end}`, color, model.localToWorld(pins[end].clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, 0)
+      }
+    })
   }
 
   /** Each Distance Sensor's wires: red to 5V (pin 4), orange to its trigger pin, green to its echo pin, black to a ground pin. */

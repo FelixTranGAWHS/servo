@@ -30,6 +30,7 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
+    { tool: 'limit', name: 'Limit Switch', desc: 'pressed when something bumps its lever' },
     { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },
     { tool: 'motion', name: 'Motion Sensor', desc: 'sees people and pets move' },
     { tool: 'lightSensor', name: 'Light Sensor', desc: 'measures how bright it is' },

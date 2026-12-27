@@ -17,6 +17,8 @@ export const COLOR_RANGE = 0.08
  * line (so one mounted too high always says line). How dark counts as a line (0–1).
  */
 export const LINE = { range: 0.05, dark: 0.35 }
+/** How far in front of a Limit Switch's body something pushes its lever (m): to the roller's tip, 1.75 cm. It reaches 0.5 cm into the next stud, so a part there presses it. */
+export const LIMIT_REACH = 0.0175
 const FLOOR_COLOR = 0xffffff
 
 /** What a Distance Sensor measures: how far (m), and the beam from its eyes to what it hit (or to the end of its range). */
@@ -53,7 +55,7 @@ const othersThan = (mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>) =
   [...meshes.values()].filter((m) => m.visible && m !== mesh).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children))
 
 /** The shown sensors of this type, with their meshes (a hidden sensor isn't read). */
-const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color' | 'motion' | 'lightSensor' | 'line') =>
+const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color' | 'motion' | 'lightSensor' | 'line' | 'limit') =>
   assembly.parts.flatMap((p) => { const mesh = meshes.get(p.id); return p.type === type && mesh?.visible && mesh.children[0]?.userData.eye ? [{ part: p, mesh }] : [] })
 
 /** What every Distance Sensor measures right now. Works while building and while the robot drives (meshes follow the physics). */
@@ -94,6 +96,13 @@ export function readLines(assembly: Assembly, meshes: Map<number, THREE.Object3D
     const hex = object === 'floor' ? paint?.(to.x, to.z) ?? FLOOR_COLOR : seen ? seen.color ?? CATALOG[seen.type].color
       : object ? ((object as THREE.Mesh).material as THREE.MeshStandardMaterial).color?.getHex() ?? 0 : null
     return [part.id, { line: hex === null || lightness(hex) < LINE.dark, from, to }]
+  }))
+}
+/** Every Limit Switch: whether something (a part, or the floor) pushes its lever, and where its tip is (for its tag). */
+export function readLimits(assembly: Assembly, meshes: Map<number, THREE.Object3D>): Map<number, { pressed: boolean; from: THREE.Vector3; to: THREE.Vector3 }> {
+  return new Map(sensorsOf(assembly, meshes, 'limit').map(({ part, mesh }) => {
+    const { from, to, object } = cast(mesh, meshes, LIMIT_REACH)
+    return [part.id, { pressed: object !== null, from, to }]
   }))
 }
 /** How light a color is, 0 (black) to 1 (white), as an eye sees it. */

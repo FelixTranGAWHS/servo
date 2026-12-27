@@ -270,7 +270,7 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
     /** The variable for the part a block's dropdown picks, set up once at the top (like LED(4)); null if it's gone. */
     const onePinVar = (part: Part | undefined, kind: 'Button' | 'Buzzer' | 'MotionSensor' | 'LightSensor' | 'LineSensor'): string | null => {
       if (part?.gpio === undefined) return null
-      const name = `${kind === 'MotionSensor' ? 'motion_sensor' : kind === 'LightSensor' ? 'light_sensor' : kind === 'LineSensor' ? 'line_sensor' : kind.toLowerCase()}_${part.id}`
+      const name = `${part.type === 'limit' ? 'limit_switch' : kind === 'MotionSensor' ? 'motion_sensor' : kind === 'LightSensor' ? 'light_sensor' : kind === 'LineSensor' ? 'line_sensor' : kind.toLowerCase()}_${part.id}`
       defs(gen)[name] = js ? `const ${name} = new ${kind}(${part.gpio})` : `${name} = ${kind}(${part.gpio})`
       if (!js) defs(gen)[`import_gpiozero_${kind}`] = `from gpiozero import ${kind}`
       return name

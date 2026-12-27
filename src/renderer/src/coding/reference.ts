@@ -64,6 +64,9 @@ export const REFERENCE: Section[] = [
     { title: 'Push Button', about: 'is_pressed is True while it\'s held down (click it, or hold B, during Play). wait_for_press() waits until it is.',
       py: "button = Button(15)\nbutton.wait_for_press()\nif button.is_pressed:\n    print('pressed')", pyImport: GPIO('Button'),
       js: "const button = new Button(15)\nawait button.wait_for_press()\nif (button.is_pressed) print('pressed')" },
+    { title: 'Limit Switch', about: 'A Button in code: is_pressed is True while something pushes its lever (a wall, a door, an arm at the end of its swing).',
+      py: "stop = Button(5)\nstop.wait_for_press()\nprint('hit something')", pyImport: GPIO('Button'),
+      js: "const stop = new Button(5)\nawait stop.wait_for_press()\nprint('hit something')" },
     { title: 'Motion Sensor', about: 'motion_detected is True while it sees a person or animal move (and for 1.5 s after). wait_for_motion() waits until it does.',
       py: "motion = MotionSensor(7)\nmotion.wait_for_motion()\nprint('someone is there')", pyImport: GPIO('MotionSensor'),
       js: "const motion = new MotionSensor(7)\nawait motion.wait_for_motion()\nprint('someone is there')" },
@@ -109,8 +112,8 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
 }
 
 /** The variable names blocks use for each part, so code from blocks and from here match. */
-const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'lightSensor' ? 'light_sensor' : p.type === 'line' ? 'line_sensor' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
+const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'lightSensor' ? 'light_sensor' : p.type === 'line' ? 'line_sensor' : p.type === 'limit' ? 'limit_switch' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
 
 /** The gpiozero class for a part on one pin (not a Servo Motor: AngularServo takes its angles too). */
 export const onePinClass = (type: Part['type']) =>
-  type === 'button' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : 'LED'
+  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : 'LED'

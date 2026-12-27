@@ -26,7 +26,7 @@ import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
 import { createMission } from './ui/mission-panel'
 import { createLineMission } from './ui/line-mission'
-import { MotionSensors, readColors, readDistances, readLights, readLines, type ColorReading, type DistanceReading, type LightReading, type LineReading, type MotionReading } from './physics/sensors'
+import { MotionSensors, readColors, readDistances, readLights, readLines, readLimits, type ColorReading, type DistanceReading, type LightReading, type LineReading, type MotionReading } from './physics/sensors'
 import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
 import { createHolograms } from './ui/holograms'
@@ -342,6 +342,7 @@ let motions = new Map<number, MotionReading>()
 const lightPanel = createLightPanel({ scene: view.scene, dom: view.renderer.domElement, camera: view.camera, meshes, setDaylight: view.setDaylight })
 let lights = new Map<number, LightReading>()
 let lineReads = new Map<number, LineReading>()
+let limitReads: ReturnType<typeof readLimits> = new Map()
 let elapsed = 0
 let sinceSensed = Infinity
 runner.sensors = () => ({
@@ -349,7 +350,8 @@ runner.sensors = () => ({
     .map((p) => [p.echo!, { trigger: p.trigger!, distance: distances.get(p.id)?.distance ?? 1 }])),
   // shortcut: ColorSensor() reads the first Color Sensor; give it an address argument if builds ever need two.
   color: [...colors.values()].map(({ rgb, name }) => ({ rgb, name }))[0] ?? null,
-  buttons: pushButtons.pins(),
+  // a Limit Switch is a Button in code, like on a real Pi
+  buttons: { ...pushButtons.pins(), ...Object.fromEntries(assembly.parts.filter((p) => p.type === 'limit' && p.gpio !== undefined).map((p) => [p.gpio!, !!limitReads.get(p.id)?.pressed])) },
   motion: Object.fromEntries(assembly.parts.filter((p) => p.type === 'motion' && p.gpio !== undefined).map((p) => [p.gpio!, motions.get(p.id)?.motion ?? false])),
   line: Object.fromEntries(assembly.parts.filter((p) => p.type === 'line' && p.gpio !== undefined).map((p) => [p.gpio!, lineReads.get(p.id)?.line ?? true])),
   light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
@@ -396,7 +398,8 @@ view.renderer.setAnimationLoop(() => {
     const { ambient, lamps } = lightPanel.light()
     lights = readLights(assembly, meshes, ambient, lamps, story?.bodies() ?? [])
     lineReads = readLines(assembly, meshes, floorPaint)
-    readout.update(distances, colors, lights, lineReads)
+    limitReads = readLimits(assembly, meshes)
+    readout.update(distances, colors, lights, lineReads, limitReads)
     runner.feed()
   }
   const powered = live

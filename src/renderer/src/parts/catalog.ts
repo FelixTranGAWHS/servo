@@ -51,6 +51,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   servo: { name: 'Servo Motor', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // turns its white horn (on top) to an angle and holds it
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   line: { name: 'Line Sensor', w: 1, h: 1, d: 1, color: 0x1e4d3a }, // infrared, looks down from an arm like the Color Sensor's: line or no line
+  limit: { name: 'Limit Switch', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // a microswitch with a metal lever: pressed when something pushes the lever
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
   cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
 }
@@ -146,7 +147,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -478,6 +479,32 @@ function lineSensorModel(ghost?: THREE.Material): THREE.Group {
   for (const at of Object.values(pins)) put(g, pinGeo, mat(metal), at.x, at.y - 0.0025, at.z)
   g.userData.eye = new THREE.Vector3(0, armY - 0.006, reach)
   g.userData.facing = new THREE.Vector3(0, -1, 0)
+  g.userData.pins = pins
+  return g
+}
+/**
+ * Limit Switch: a black microswitch on a 1×1 mount, with a metal lever and a roller reaching forward (+z) past the cell's edge.
+ * userData.eye: the body's front, feeling forward along the lever (userData.facing); userData.pins: signal and ground.
+ */
+function limitModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const bottom = -LAYER / 2
+  const mountTop = bottom + STUD * 0.2 + 0.0005
+  put(g, new THREE.BoxGeometry(STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
+  const h = 0.012, top = mountTop + h
+  put(g, new THREE.BoxGeometry(0.02, h, 0.026), mat(partMaterial('limit')), 0, mountTop + h / 2, 0.002, true) // the switch's body
+  put(g, new THREE.BoxGeometry(0.003, 0.002, 0.004), mat(whiteLight), 0, top + 0.001, 0.012) // its plunger, under the lever
+  const tipZ = 0.03, lever = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.0006, 0.032), mat(metal))
+  lever.position.set(0, top + 0.003, tipZ - 0.016)
+  lever.rotation.x = -0.12 // rises a little toward its tip, like a real one
+  g.add(lever)
+  put(g, new THREE.CylinderGeometry(0.0025, 0.0025, 0.004, 14).rotateZ(Math.PI / 2), mat(sensorChip), 0, top + 0.005, tipZ) // the roller
+  const pins = { signal: new THREE.Vector3(-0.00127, mountTop + 0.005, -0.014), ground: new THREE.Vector3(0.00127, mountTop + 0.005, -0.014) }
+  const pinGeo = new THREE.BoxGeometry(0.0007, 0.005, 0.0007)
+  for (const at of Object.values(pins)) put(g, pinGeo, mat(metal), at.x, at.y - 0.0025, at.z)
+  g.userData.eye = new THREE.Vector3(0, top + 0.005, 0.015) // the body's front: it feels out along the lever (LIMIT_REACH)
+  g.userData.facing = new THREE.Vector3(0, 0, 1)
   g.userData.pins = pins
   return g
 }

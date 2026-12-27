@@ -83,6 +83,22 @@ class LED:
         return _servo.pin(self._pin) > 0
 
 
+class MCP3008:
+    """The MCP3008 chip: a Pi has no analog pins, so knobs and joysticks go through its 8 channels. MCP3008(channel=0).value is 0 to 1."""
+
+    def __init__(self, channel=0, **_):
+        if isinstance(channel, bool) or not isinstance(channel, int) or not 0 <= channel <= 7:
+            raise ValueError(f"channel must be a number from 0 to 7, but it was {channel!r}")
+        if not _servo.has_adc():
+            raise ValueError("No MCP3008 chip: add one (Parts › Inputs). A Pi can't read a knob on its own.")
+        self._channel = channel
+
+    @property
+    def value(self):
+        _fresh()
+        return _servo.analog(self._channel)
+
+
 class RGBLED:
     """An RGB LED on three GPIO pins: RGBLED(red=9, green=10, blue=11). .color = (1, 0, 1) mixes red and blue: purple."""
 
@@ -379,6 +395,7 @@ gpiozero.MotionSensor = servo.MotionSensor = MotionSensor
 gpiozero.LightSensor = servo.LightSensor = LightSensor
 gpiozero.LineSensor = servo.LineSensor = LineSensor
 gpiozero.RGBLED = servo.RGBLED = RGBLED
+gpiozero.MCP3008 = servo.MCP3008 = MCP3008
 gpiozero.AngularServo = servo.AngularServo = AngularServo
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

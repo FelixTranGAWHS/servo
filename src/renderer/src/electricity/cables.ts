@@ -87,6 +87,7 @@ export class Cables {
       this.batteryLead(piMesh, flow, seen)
       this.ledWires(piMesh, flow, seen)
       this.rgbWires(piMesh, flow, seen)
+      this.adcWires(piMesh, seen)
       this.sensorWires(piMesh, seen)
       this.colorWires(piMesh, seen)
     }
@@ -272,6 +273,40 @@ export class Cables {
       const top = pinTop(piMesh, GND_PINS[k % 4])
       if (top) { seen.add(`rgb:${led.id}:ground`); this.strand(`rgb:${led.id}:ground`, 0x2b2b2b, model.localToWorld(pins.ground.clone()), top, [piPlugGeo, piPlugGeo], mesh.visible && piMesh.visible, 0) }
     })
+  }
+
+  /**
+   * The MCP3008 chip's six wires to the Pi's SPI pins (power, clock, MISO, MOSI, chip select, ground), and each Knob's and
+   * Joystick's signal wires to the chip's channels. shortcut: a knob's own 3V3 and ground wires aren't drawn; add them if students ask.
+   */
+  private adcWires(piMesh: THREE.Object3D, seen: Set<string>): void {
+    const chip = this.assembly.parts.find((p) => p.type === 'adc')
+    const chipMesh = chip && this.meshes.get(chip.id)
+    const chipModel = chipMesh?.children[0]
+    const chipPins = chipModel?.userData.pins as Record<string, THREE.Vector3> | undefined
+    if (!chip || !chipMesh || !chipModel || !chipPins) return
+    chipMesh.updateWorldMatrix(true, true)
+    const spi = [['vdd', 0xe53935, 17], ['clk', 0xff9f1c, 23], ['miso', 0x2fbf71, 21], ['mosi', 0x3b82f6, 19], ['cs', 0xb06ad9, 24], ['gnd', 0x2b2b2b, 25]] as const
+    for (const [end, color, pin] of spi) {
+      const top = pinTop(piMesh, pin)
+      if (!top) continue
+      seen.add(`adc:${end}`)
+      this.strand(`adc:${end}`, color, chipModel.localToWorld(chipPins[end].clone()), top, [piPlugGeo, piPlugGeo], chipMesh.visible && piMesh.visible, 0)
+    }
+    for (const dial of this.assembly.parts.filter((p) => (p.type === 'knob' || p.type === 'joystick') && p.channel !== undefined)) {
+      const mesh = this.meshes.get(dial.id)
+      const model = mesh?.children[0]
+      const pins = model?.userData.pins as Record<string, THREE.Vector3> | undefined
+      if (!mesh || !model || !pins) continue
+      mesh.updateWorldMatrix(true, true)
+      const ends: [string, number][] = dial.type === 'knob' ? [['signal', dial.channel!]] : [['x', dial.channel!], ['y', dial.channel! + 1]]
+      for (const [end, channel] of ends) {
+        const at = chipPins[`ch${channel}`]
+        if (!at) continue
+        seen.add(`dial:${dial.id}:${end}`)
+        this.strand(`dial:${dial.id}:${end}`, 0xffd43b, model.localToWorld(pins[end].clone()), chipModel.localToWorld(at.clone()), [piPlugGeo, piPlugGeo], mesh.visible && chipMesh.visible, 0)
+      }
+    }
   }
 
   /** Each Distance Sensor's wires: red to 5V (pin 4), orange to its trigger pin, green to its echo pin, black to a ground pin. */

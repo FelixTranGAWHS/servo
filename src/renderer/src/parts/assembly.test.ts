@@ -510,3 +510,16 @@ test('a part touching a Servo Motor\'s side (not its horn) is fixed to it', () =
   assert.equal(a.mates.find((m) => m.a === brick.id)?.kind, 'fixed')
   assert.deepEqual(a.onServoHorn(servo.id), [])
 })
+
+test('MCP3008: one chip; knobs and joysticks get free channels (a joystick two in a row); its SPI pins are kept from LEDs', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  assert.ok(a.place('adc', S({ x: 0, y: 1, z: 0, w: 2, h: 1, d: 1 })))
+  assert.equal(a.place('adc', S({ x: 0, y: 1, z: 2, w: 2, h: 1, d: 1 })), null)
+  const knob = a.place('knob', S({ x: 3, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  const stick = a.place('joystick', S({ x: 4, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  const knob2 = a.place('knob', S({ x: 5, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  assert.deepEqual([knob.channel, stick.channel, knob2.channel], [0, 1, 3])
+  const leds = [0, 1, 2, 3, 4, 5].map((i) => a.place('led', S({ x: i, y: 1, z: 4, w: 1, h: 2, d: 1 }))!)
+  assert.ok(leds.every((l) => ![8, 9, 10, 11].includes(l.gpio!)))
+})

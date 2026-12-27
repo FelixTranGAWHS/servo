@@ -48,6 +48,7 @@ import { ESCAPE, escapeRoom } from './missions/escape-room'
 import { isLed } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
+import { createDials } from './ui/dials'
 import { createBuzzerSound } from './ui/buzzer-sound'
 import { setupFileMenu } from './ui/file-menu'
 
@@ -115,6 +116,7 @@ function togglePlay(): void {
     power = reading = null
     runner.stop() // a program can't keep running once its robot is put back
     pushButtons.reset()
+    dials.reset()
     motionSensors.reset()
     codeUI.resetRunButton()
     burnouts.reset() // a fresh board
@@ -330,6 +332,8 @@ function undo(redo = false): void {
 const readout = createSensorReadout(view.scene)
 // Push Buttons: click one (or hold B) while playing. A press reaches the program at once, not at the next reading.
 const pushButtons = createPushButtons({ dom: view.renderer.domElement, camera: view.camera, assembly, meshes, playing: () => !!sim, changed: () => runner.feed() })
+// Knobs and Joysticks: drag one while playing; the program reads them through the MCP3008 chip.
+const dials = createDials({ dom: view.renderer.domElement, camera: view.camera, assembly, meshes, playing: () => !!sim, changed: () => runner.feed() })
 const buzz = createBuzzerSound()
 let distances = new Map<number, DistanceReading>()
 let colors = new Map<number, ColorReading>()
@@ -355,6 +359,7 @@ runner.sensors = () => ({
   motion: Object.fromEntries(assembly.parts.filter((p) => p.type === 'motion' && p.gpio !== undefined).map((p) => [p.gpio!, motions.get(p.id)?.motion ?? false])),
   line: Object.fromEntries(assembly.parts.filter((p) => p.type === 'line' && p.gpio !== undefined).map((p) => [p.gpio!, lineReads.get(p.id)?.line ?? true])),
   light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
+  analog: dials.analog(),
 })
 
 /** An LED's color by its part, for stories that care which light is on (Crosswalk). */

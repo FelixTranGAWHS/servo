@@ -51,6 +51,9 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   servo: { name: 'Servo Motor', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // turns its white horn (on top) to an angle and holds it
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   line: { name: 'Line Sensor', w: 1, h: 1, d: 1, color: 0x1e4d3a }, // infrared, looks down from an arm like the Color Sensor's: line or no line
+  adc: { name: 'MCP3008 Chip', w: 2, h: 1, d: 1, color: 0x1f6f4a }, // an analog-to-digital converter: lets the Pi read knobs and joysticks (8 channels)
+  knob: { name: 'Knob', w: 1, h: 2, d: 1, color: 0x2b2f36 }, // a potentiometer: turn it during Play, code reads 0–1
+  joystick: { name: 'Joystick', w: 1, h: 2, d: 1, color: 0x2b2f36 }, // two potentiometers under a stick: x and y, 0–1, 0.5 in the middle
   rgb: { name: 'RGB LED', w: 1, h: 2, d: 1, color: 0xf2f2f2 }, // milky white: three LEDs (red, green, blue) in one lens, mixed by code
   limit: { name: 'Limit Switch', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // a microswitch with a metal lever: pressed when something pushes the lever
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
@@ -142,13 +145,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick') {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -482,6 +485,58 @@ function lineSensorModel(ghost?: THREE.Material): THREE.Group {
   g.userData.eye = new THREE.Vector3(0, armY - 0.006, reach)
   g.userData.facing = new THREE.Vector3(0, -1, 0)
   g.userData.pins = pins
+  return g
+}
+/**
+ * MCP3008 Chip: a black 16-pin chip on a small green board on a 2×1 mount. userData.pins: its SPI pins to the Pi (vdd, clk,
+ * miso, mosi, cs, gnd) along the back edge, and ch0–ch7 along the front, where knobs and joysticks plug in.
+ */
+function adcModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const bottom = -LAYER / 2, mountTop = bottom + STUD * 0.2 + 0.0005
+  put(g, new THREE.BoxGeometry(2 * STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
+  const boardTop = mountTop + 0.0016
+  put(g, new THREE.BoxGeometry(0.05, 0.0016, 0.03), mat(partMaterial('adc')), 0, mountTop + 0.0008, 0, true)
+  put(g, new THREE.BoxGeometry(0.02, 0.004, 0.0075), mat(ledBoard), 0, boardTop + 0.002, 0, true) // the chip
+  for (let i = 0; i < 8; i++) for (const z of [-0.0045, 0.0045]) put(g, new THREE.BoxGeometry(0.0006, 0.003, 0.0012), mat(metal), -0.0089 + i * 0.00254, boardTop + 0.0012, z) // its legs
+  const pinGeo = new THREE.BoxGeometry(0.0007, 0.005, 0.0007)
+  const row = (names: string[], z: number) => Object.fromEntries(names.map((n, i) => [n, new THREE.Vector3((i - (names.length - 1) / 2) * 0.00254 * 1.6, boardTop + 0.005, z)]))
+  const pins = { ...row(['vdd', 'clk', 'miso', 'mosi', 'cs', 'gnd'], -0.012), ...row(['ch0', 'ch1', 'ch2', 'ch3', 'ch4', 'ch5', 'ch6', 'ch7'], 0.012) }
+  for (const at of Object.values(pins)) put(g, pinGeo, mat(metal), at.x, at.y - 0.0025, at.z)
+  g.userData.pins = pins
+  return g
+}
+/** Knob: a potentiometer on its module board, with a black knob and a white pointer. userData.cap turns (about y) with its value. */
+function knobModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const boardTop = moduleBoard(g, ghost)
+  put(g, new THREE.BoxGeometry(0.016, 0.007, 0.016), mat(darkMetal), 0, boardTop + 0.0035, 0.002, true) // the potentiometer's body
+  const cap = new THREE.Group()
+  cap.position.set(0, boardTop + 0.007, 0.002)
+  put(cap, new THREE.CylinderGeometry(0.0085, 0.0095, 0.011, 28), mat(partMaterial('knob')), 0, 0.0055, 0, true)
+  put(cap, new THREE.BoxGeometry(0.0012, 0.0008, 0.007), mat(whiteLight), 0, 0.0112, 0.0042) // the pointer
+  g.add(cap)
+  g.userData.cap = cap
+  g.userData.pins = modulePins(g, boardTop, ghost)
+  return g
+}
+/** Joystick: a thumb stick on its module board. userData.stick tilts (about x and z) with its x and y; userData.pins: x and y. */
+function joystickModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const boardTop = moduleBoard(g, ghost)
+  put(g, new THREE.BoxGeometry(0.02, 0.008, 0.02), mat(darkMetal), 0, boardTop + 0.004, 0.002, true) // the gimbal's box
+  put(g, new THREE.SphereGeometry(0.0075, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(ledBoard), 0, boardTop + 0.008, 0.002)
+  const stick = new THREE.Group()
+  stick.position.set(0, boardTop + 0.008, 0.002)
+  put(stick, new THREE.CylinderGeometry(0.0018, 0.0018, 0.012, 12), mat(metal), 0, 0.006, 0)
+  put(stick, new THREE.CylinderGeometry(0.0075, 0.0075, 0.004, 24), mat(partMaterial('joystick')), 0, 0.013, 0, true) // the thumb cap
+  g.add(stick)
+  g.userData.stick = stick
+  const { signal, ground } = modulePins(g, boardTop, ghost)
+  g.userData.pins = { x: signal, y: ground }
   return g
 }
 /**

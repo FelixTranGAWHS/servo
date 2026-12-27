@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, onHorn, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -153,6 +153,22 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['In code', `RGBLED(red=${item.red}, green=${item.green}, blue=${item.blue})`])
         rows.push(['Wires', `Red, green, blue → GPIO ${item.red}, ${item.green}, ${item.blue} · long leg → a GND pin`])
         rows.push(['About', 'Three LEDs in one: mix red, green and blue to make any color.'])
+      }
+      if ((item.type === 'knob' || item.type === 'joystick') && item.channel !== undefined) {
+        const joystick = item.type === 'joystick'
+        const select = document.createElement('select')
+        for (let c = 0; c <= (joystick ? 6 : 7); c++) select.add(new Option(joystick ? `channels ${c} and ${c + 1}` : `channel ${c}`, String(c), false, item.channel === c))
+        select.addEventListener('change', () => { item.channel = Number(select.value); edited(); showProperties(item.id) })
+        rows.push(['MCP3008', select])
+        rows.push(['In code', joystick ? `MCP3008(channel=${item.channel})  # left–right\nMCP3008(channel=${item.channel + 1})  # up–down` : `MCP3008(channel=${item.channel}).value`])
+        rows.push(['About', !assembly.parts.some((p) => p.type === 'adc') ? 'Add an MCP3008 Chip: a Pi can’t read a knob on its own.'
+          : joystick ? 'Drag it during Play. Reads 0–1 each way, 0.5 in the middle.' : 'Drag it up or down during Play. Reads 0 to 1.'])
+      }
+      if (item.type === 'adc') {
+        rows.push(['Wires', 'Power → pin 17 (3V3) · clock → GPIO 11 · MISO → GPIO 9 · MOSI → GPIO 10 · select → GPIO 8 · ground → pin 25'])
+        const clash = assembly.parts.filter((p) => [p.gpio, p.trigger, p.echo, p.red, p.green, p.blue].some((n) => n !== undefined && SPI_PINS.includes(n)))
+        if (clash.length) rows.push(['Careful', `GPIO 8–11 are the chip’s now: move ${clash.map((p) => title(assembly, p.id)).join(', ')} to another pin.`])
+        rows.push(['About', 'Turns a knob’s or joystick’s position into a number the Pi can read. 8 channels (0–7).'])
       }
       if (item.type === 'color') {
         rows.push(['In code', 'ColorSensor().color'])

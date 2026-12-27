@@ -8,7 +8,7 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => []): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => [], dials: () => Part[] = () => []): void {
   /** A dropdown of the build's parts of one kind ("Push Button #4 (pin 5)"), or a hint to add one. */
   const onePinOptions = (list: () => Part[], none: string) => (): [string, string][] => {
     const parts = list()
@@ -21,6 +21,13 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   const lightOptions = onePinOptions(lights, '(add a Light Sensor first)')
   const lineOptions = onePinOptions(lineSensors, '(add a Line Sensor first)')
   const rgbOptions = (): [string, string][] => rgbs().length ? rgbs().map((p): [string, string] => [`RGB LED #${p.id}`, String(p.id)]) : [['(add an RGB LED first)', 'none']]
+  /** Each Knob, and each Joystick's x and y: its id, and ':y' for a joystick's y. */
+  const dialOptions = (): [string, string][] => {
+    const out = dials().filter((p) => p.channel !== undefined).flatMap((p): [string, string][] => p.type === 'joystick'
+      ? [[`Joystick #${p.id} left–right`, `${p.id}`], [`Joystick #${p.id} up–down`, `${p.id}:y`]]
+      : [[`Knob #${p.id}`, `${p.id}`]])
+    return out.length ? out : [['(add a Knob or Joystick first)', 'none']]
+  }
   /** The colors the RGB LED block offers: how much red, green and blue each one mixes. */
   const RGB_COLORS: [string, string][] = [['red', '1, 0, 0'], ['green', '0, 1, 0'], ['blue', '0, 0, 1'], ['yellow', '1, 1, 0'], ['purple', '1, 0, 1'], ['cyan', '0, 1, 1'], ['white', '1, 1, 1'], ['off', '0, 0, 0']]
   const lineOrNot = (): [string, string][] => [['sees the line', 'line'], ['sees no line', 'no_line']]
@@ -176,6 +183,14 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setOutput(true, 'Number')
         this.setColour(290)
         this.setTooltip('How bright it is at the Light Sensor: 0 is dark, 1 is bright. Compare it with a number to pick your own switch point.')
+      },
+    },
+    servo_dial: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('value of').appendField(new Blockly.FieldDropdown(dialOptions), 'DIAL')
+        this.setOutput(true, 'Number')
+        this.setColour(290)
+        this.setTooltip('Where a Knob is turned, or a Joystick is pushed: 0 to 1 (a Joystick reads 0.5 in the middle). Read through the MCP3008 chip.')
       },
     },
     servo_light_wait: {
@@ -347,6 +362,16 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       const name = onePinVar(pick(lights, block, 'SENSOR'), 'LightSensor')
       return name ? [`${name}.value`, js ? JsOrder.MEMBER : PyOrder.MEMBER] : ['0', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
     }
+    gen.forBlock.servo_dial = (block: Blockly.Block): [string, number] => {
+      const [id, axis] = String(block.getFieldValue('DIAL')).split(':')
+      const part = dials().find((p) => String(p.id) === id)
+      if (part?.channel === undefined) return ['0', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
+      const channel = part.channel + (axis === 'y' ? 1 : 0)
+      const name = part.type === 'joystick' ? `joystick_${part.id}_${axis === 'y' ? 'y' : 'x'}` : `knob_${part.id}`
+      defs(gen)[name] = js ? `const ${name} = new MCP3008({ channel: ${channel} })` : `${name} = MCP3008(channel=${channel})`
+      if (!js) defs(gen)['import_gpiozero_MCP3008'] = 'from gpiozero import MCP3008'
+      return [`${name}.value`, js ? JsOrder.MEMBER : PyOrder.MEMBER]
+    }
     gen.forBlock.servo_light_wait = (block: Blockly.Block) => {
       const name = onePinVar(pick(lights, block, 'SENSOR'), 'LightSensor')
       if (!name) return js ? '// (Light Sensor not found: pick one in the block)\n' : '# (Light Sensor not found: pick one in the block)\n'
@@ -438,6 +463,7 @@ export const TOOLBOX = {
       { kind: 'block', type: 'servo_motion_wait' },
       { kind: 'block', type: 'servo_light_is' },
       { kind: 'block', type: 'servo_light_value' },
+      { kind: 'block', type: 'servo_dial' },
       { kind: 'block', type: 'servo_light_wait' },
       { kind: 'block', type: 'servo_line_is' },
       { kind: 'block', type: 'servo_line_wait' },

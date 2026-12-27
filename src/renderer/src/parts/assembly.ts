@@ -11,7 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
-  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb'
+  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick'
   | 'distance' | 'color'
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
@@ -64,7 +64,13 @@ export interface Part extends Box {
   trigger?: number; echo?: number
   /** RGB LEDs: the GPIO pins of its red, green and blue legs, like gpiozero's RGBLED(red=9, green=10, blue=11). Its long leg goes to ground. */
   red?: number; green?: number; blue?: number
+  /** Knobs and Joysticks: the MCP3008 channel (0–7) its wire goes to. A Joystick takes two: x on this one, y on the next. */
+  channel?: number
 }
+/** The SPI pins the MCP3008 chip uses (CE0, MISO, MOSI, SCLK): with a chip, nothing else gets them. */
+export const SPI_PINS = [8, 9, 10, 11]
+/** How many MCP3008 channels a part takes. */
+export const channelsOf = (type: PartType) => (type === 'knob' ? 1 : type === 'joystick' ? 2 : 0)
 
 /** One of a Motor Driver's two channels: each runs one motor from two GPIO pins (IN1, IN2) out of two terminals (OUT1, OUT2). */
 export type Channel = 'A' | 'B'
@@ -407,12 +413,14 @@ export class Assembly {
   place(type: PartType, box: Box, rot = 0, up?: Dir): Part | null {
     if (!this.canPlace(box, type)) return null
     if (type === 'pi' && this.hasPi()) return null // one brain per build, so the code always knows which board it runs on
+    if (type === 'adc' && this.parts.some((p) => p.type === 'adc')) return null // one chip: its 8 channels are plenty
     const part: Part = { id: this.nextId++, type, ...box }
     if (rot % 4) part.rot = rot % 4
     if (up && up !== 'y+') part.up = up
     if (type === 'motor') part.pins = { ...this.freeMotorPins() }
     if (onOnePin(type)) part.gpio = this.freePin()
     if (type === 'distance') { part.trigger = this.freePin(); part.echo = this.freePin([part.trigger]) }
+    if (channelsOf(type)) part.channel = this.freeChannel(channelsOf(type))
     if (type === 'rgb') { part.red = this.freePin(); part.green = this.freePin([part.red]); part.blue = this.freePin([part.red, part.green]) }
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))
@@ -519,9 +527,14 @@ export class Assembly {
     return MOTOR_PIN_PAIRS.find((p) => !used.has(p.forward) && !used.has(p.backward)) ?? MOTOR_PIN_PAIRS[0]
   }
 
+  /** The first MCP3008 channel with n free channels in a row (or 0 if none are). */
+  freeChannel(n: number): number {
+    const used = new Set(this.parts.flatMap((p) => (p.channel === undefined ? [] : Array.from({ length: channelsOf(p.type) }, (_, i) => p.channel! + i))))
+    return [0, 1, 2, 3, 4, 5, 6, 7].find((c) => c + n <= 8 && Array.from({ length: n }, (_, i) => c + i).every((k) => !used.has(k))) ?? 0
+  }
   /** The first LED and sensor pin no motor wire, LED, sensor (or `also`) uses (or the first, if all are taken). */
   freePin(also: number[] = []): number {
-    const used = new Set([...also, ...this.parts.flatMap((p) => [p.gpio, p.trigger, p.echo, p.red, p.green, p.blue, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])])])
+    const used = new Set([...also, ...(this.parts.some((p) => p.type === 'adc') ? SPI_PINS : []), ...this.parts.flatMap((p) => [p.gpio, p.trigger, p.echo, p.red, p.green, p.blue, ...(['forward', 'backward'] as const).filter((e) => p.pins && !p.loose?.[e]).map((e) => p.pins![e])])])
     return LED_PINS.find((g) => !used.has(g)) ?? LED_PINS[0]
   }
 

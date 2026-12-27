@@ -14,6 +14,8 @@ export interface SensorReadings {
   light: Record<number, number>
   /** Each Line Sensor's pin: whether it sees a dark line under it. */
   line: Record<number, boolean>
+  /** The MCP3008 chip's channels (0–7): what each knob or joystick axis reads (0–1); null with no chip. */
+  analog: Record<number, number> | null
 }
 
 export interface RunnerEvents {
@@ -27,7 +29,7 @@ export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {} })
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null })
   /** The program has started (Python takes a few seconds to load): a story waits for it. Stays true after it ends, until Stop. */
   ready = false
 

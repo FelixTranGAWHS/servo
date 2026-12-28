@@ -29,7 +29,6 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'driver', name: 'Motor Driver', desc: 'lets the Pi run 2 motors' },
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
-    { tool: 'oled', name: 'OLED Screen', desc: 'shows what your program prints, or big words' },
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
     { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },
     { tool: 'motion', name: 'Motion Sensor', desc: 'sees people and pets move' },
@@ -40,6 +39,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
   ] },
   // Starts closed so beginners see the basic parts first.
   { title: 'Advanced', closed: true, items: [
+    { tool: 'oled', name: 'OLED Screen', desc: 'shows what your program prints, or big words' },
     { tool: 'rgb', name: 'RGB LED', desc: 'any color: mixes red, green and blue' },
     { tool: 'knob', name: 'Knob', desc: 'turn it during Play (needs the MCP3008 chip)' },
     { tool: 'joystick', name: 'Joystick', desc: 'push it around during Play (needs the MCP3008 chip)' },

@@ -126,6 +126,14 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setTooltip('How warm the air is at the Temperature Sensor, in °C. A room is about 21.')
       },
     },
+    servo_hour: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('hour of the day')
+        this.setOutput(true, 'Number')
+        this.setColour(290)
+        this.setTooltip('The time on the clock, in hours: 7 is 7:00 in the morning, 17.5 is 5:30 in the afternoon. Set it in ☀ Light (a story runs its own).')
+      },
+    },
     servo_led: {
       init(this: Blockly.Block) {
         this.appendDummyInput()
@@ -372,6 +380,10 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       const name = onePinVar(pick(temps, block, 'SENSOR'), 'TemperatureSensor')
       return name ? [`${name}.temperature`, js ? JsOrder.MEMBER : PyOrder.MEMBER] : ['21', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
     }
+    gen.forBlock.servo_hour = (): [string, number] => {
+      if (!js) defs(gen)['import_servo_clock'] = 'from servo import clock'
+      return ['clock.hour', js ? JsOrder.MEMBER : PyOrder.MEMBER]
+    }
     gen.forBlock.servo_button = (block: Blockly.Block): [string, number] => {
       const name = onePinVar(pick(buttons, block, 'BUTTON'), 'Button')
       return name ? [`${name}.is_pressed`, js ? JsOrder.MEMBER : PyOrder.MEMBER] : [js ? 'false' : 'False', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
@@ -516,6 +528,7 @@ export const TOOLBOX = {
       { kind: 'block', type: 'servo_light_value' },
       { kind: 'block', type: 'servo_dial' },
       { kind: 'block', type: 'servo_temperature' },
+      { kind: 'block', type: 'servo_hour' },
       { kind: 'block', type: 'servo_light_wait' },
       { kind: 'block', type: 'servo_line_is' },
       { kind: 'block', type: 'servo_line_wait' },

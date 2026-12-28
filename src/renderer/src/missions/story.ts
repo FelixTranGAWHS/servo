@@ -136,7 +136,7 @@ export interface Story {
 /** The id of the build's nth part of a type, counting from the left (0 first), or null if it isn't there yet. */
 export type PartOf = (type: string, n?: number) => number | null
 /** A block in a solution: its type, its fields, and its inputs (a list for blocks inside it, one block for a value). */
-export interface Blk { type: string; fields?: Record<string, string | number>; inputs?: Record<string, Blk[] | Blk> }
+export interface Blk { type: string; fields?: Record<string, string | number>; inputs?: Record<string, Blk[] | Blk>; extraState?: object }
 /** build: one short line. blocks: what goes under "when program starts" (null until the build has the parts it uses). */
 export interface Solution { build: string; blocks: Blk[] | null; parts: HoloPart[] }
 /** A part to show as a hologram, where it should go: its grid box [x, y, z, w, h, d] (steps of 8 mm), turn and which way is up. */
@@ -158,6 +158,16 @@ export const B = {
   untilPressed: (id: number): Blk => ({ type: 'servo_button_wait', fields: { BUTTON: String(id), WHEN: 'press' } }),
   untilMotion: (id: number): Blk => ({ type: 'servo_motion_wait', fields: { SENSOR: String(id), WHEN: 'motion' } }),
   untilLight: (id: number, when: 'light' | 'dark'): Blk => ({ type: 'servo_light_wait', fields: { SENSOR: String(id), WHEN: when } }),
+  relay: (id: number, state: 'on' | 'off'): Blk => ({ type: 'servo_relay', fields: { RELAY: String(id), STATE: state } }),
+  num: (n: number): Blk => ({ type: 'math_number', fields: { NUM: n } }),
+  temperature: (id: number): Blk => ({ type: 'servo_temperature', fields: { SENSOR: String(id) } }),
+  dial: (id: number): Blk => ({ type: 'servo_dial', fields: { DIAL: String(id) } }),
+  hour: (): Blk => ({ type: 'servo_hour' }),
+  /** a > b ('GT'), a < b ('LT'), a ≥ b ('GTE'). */
+  compare: (op: 'GT' | 'LT' | 'GTE' | 'LTE', a: Blk, b: Blk): Blk => ({ type: 'logic_compare', fields: { OP: op }, inputs: { A: a, B: b } }),
+  ifElse: (test: Blk, then: Blk[], otherwise?: Blk[]): Blk => ({ type: 'controls_if', ...(otherwise ? { extraState: { hasElse: true } } : {}), inputs: { IF0: test, DO0: then, ...(otherwise ? { ELSE: otherwise } : {}) } }),
+  /** Waits (checking 5 times a second) until the test is true. */
+  until: (test: Blk): Blk => ({ type: 'controls_whileUntil', fields: { MODE: 'UNTIL' }, inputs: { BOOL: test, DO: [{ type: 'servo_wait', fields: { SECONDS: 0.2 } }] } }),
 }
 /** The parts a solution's blocks need, by type, or null if any is missing: blocks must point at real parts. */
 export function needs(part: PartOf, ...wanted: [string, number?][]): number[] | null {

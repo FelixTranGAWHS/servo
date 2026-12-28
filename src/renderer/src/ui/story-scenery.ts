@@ -262,3 +262,104 @@ export function escapeRoomScene(): THREE.Group {
   buildMat(g)
   return passThrough(g)
 }
+
+/** Server room: a gray tiled room with racks of computers along the back wall, their status lights blinking green. */
+export function serverRoomScene(): THREE.Group {
+  const g = new THREE.Group()
+  const H = 2.6 * S, T = 0.025, wall = 0xd9dde2, left = -0.55, right = 0.95, back = -0.42, front = 0.85
+  floorPatch(g, 0xaab0b8, left, right, back, front)
+  block(g, wall, left - T, right, 0, H, back - T, back)
+  block(g, wall, left - T, left, 0, H, back, front)
+  const led = new THREE.MeshStandardMaterial({ color: 0x2bff6a, emissive: 0x2bff6a, emissiveIntensity: 1.5 })
+  for (let i = 0; i < 4; i++) {
+    const x0 = -0.45 + i * 0.3
+    block(g, 0x24272c, x0, x0 + 0.22, 0, 0.5, back, back + 0.2) // a rack
+    for (let k = 0; k < 7; k++) {
+      block(g, 0x33373e, x0 + 0.01, x0 + 0.21, 0.04 + k * 0.064, 0.04 + k * 0.064 + 0.05, back + 0.2, back + 0.205) // a server's face
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.006, 0.002), led)
+      dot.position.set(x0 + 0.03 + (k % 3) * 0.012, 0.065 + k * 0.064, back + 0.207)
+      dot.userData.small = true
+      g.add(dot)
+    }
+  }
+  buildMat(g)
+  return passThrough(g)
+}
+
+/**
+ * Greenhouse: an earth floor under glass walls, with a tomato plant in a pot beside the build's table. userData.show(climate)
+ * darkens its soil as it gets wet, and the plant droops as it dries out.
+ */
+export function greenhouseScene(): THREE.Group {
+  const g = new THREE.Group()
+  const H = 2.4 * S, left = -0.6, right = 1.0, back = -0.45, front = 0.9
+  floorPatch(g, 0x8a6a4a, left, right, back, front)
+  const glass = new THREE.MeshStandardMaterial({ color: 0xcfe8f2, roughness: 0.1, transparent: true, opacity: 0.25, depthWrite: false })
+  for (const m of [block(g, 0, left, right, 0, H, back - 0.01, back), block(g, 0, left - 0.01, left, 0, H, back, front), block(g, 0, right, right + 0.01, 0, H, back, front)]) { m.material = glass; m.castShadow = false }
+  for (const x of [left, 0.2, right]) block(g, 0xe8ecef, x - 0.008, x + 0.008, 0, H, back - 0.012, back + 0.004) // the frame
+  for (let i = 0; i < 5; i++) floorPatch(g, 0x5d8a3a, -0.5 + i * 0.12, -0.42 + i * 0.12, back + 0.05, back + 0.15, FLAT.path) // seedlings along the back
+  // The pot (life-size, by the table): terracotta, its soil, and the plant.
+  const pot = new THREE.Group()
+  pot.position.set(-0.75, 0, -0.6)
+  pot.userData.life = true
+  const terracotta = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.36, 28), mat(0xc0643a))
+  terracotta.position.y = 0.18
+  terracotta.castShadow = true
+  const soilMat = mat(0x7a5634)
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.185, 28).rotateX(-Math.PI / 2), soilMat)
+  soil.position.y = 0.34
+  const plant = new THREE.Group()
+  plant.position.y = 0.34
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.7, 8), mat(0x4f7a2a))
+  stem.position.y = 0.35
+  plant.add(stem)
+  const leaf = mat(0x4f9a35)
+  for (let i = 0; i < 6; i++) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 6).scale(1, 0.35, 0.6), leaf)
+    const a = i * 2.1
+    l.position.set(Math.cos(a) * 0.1, 0.2 + i * 0.09, Math.sin(a) * 0.1)
+    l.castShadow = true
+    plant.add(l)
+  }
+  for (const [x, y, z] of [[0.08, 0.42, 0.05], [-0.07, 0.55, -0.04], [0.02, 0.66, 0.08]]) {
+    const tomato = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), mat(0xd8342a, 0.5))
+    tomato.position.set(x, y, z)
+    plant.add(tomato)
+  }
+  pot.add(terracotta, soil, plant)
+  g.add(pot)
+  const dry = new THREE.Color(0xb48a5c), wet = new THREE.Color(0x3e2a1a)
+  g.userData.show = (c: { moisture: number } | null) => {
+    const m = c?.moisture ?? 0.5
+    soilMat.color.copy(dry).lerp(wet, Math.min(1, m / 0.9))
+    const wilt = Math.max(0, Math.min(1, (0.4 - m) / 0.2)) // 0 healthy, 1 wilted
+    plant.rotation.z = wilt * 0.5
+    plant.scale.y = 1 - wilt * 0.25
+  }
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Kitchen: a tiled floor, a counter along the back, the cat's bed, and its bowl, which fills while the hatch is open (and the cat eats it up after). */
+export function kitchenScene(bowl: { x: number; z: number }, bed: { x: number; z: number }): () => THREE.Group {
+  return () => {
+    const g = new THREE.Group()
+    const H = 2.5 * S, T = 0.025, wall = 0xf1e9dc, left = -0.55, right = 1.05, back = -0.45, front = 0.85
+    floorPatch(g, 0xd9cfbf, left, right, back, front)
+    block(g, wall, left - T, right, 0, H, back - T, back)
+    block(g, 0x8a6a4f, left, 0.7, 0, 0.23, back, back + 0.15) // the counter's cupboards
+    block(g, 0xe9e4da, left, 0.72, 0.23, 0.245, back, back + 0.16) // its top
+    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.02, 24), mat(0x6b8fbf))
+    cushion.position.set(bed.x, 0.01, bed.z)
+    g.add(cushion)
+    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.024, 0.014, 24), mat(0xc0392b, 0.4))
+    dish.position.set(bowl.x, 0.007, bowl.z)
+    const food = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x9a6a3a))
+    food.position.set(bowl.x, 0.012, bowl.z)
+    food.scale.y = 0.01
+    g.add(dish, food)
+    g.userData.open = (k: number) => { food.scale.y = 0.01 + k * 0.4 }
+    buildMat(g)
+    return passThrough(g)
+  }
+}

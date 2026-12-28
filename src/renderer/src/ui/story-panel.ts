@@ -108,6 +108,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
     scenery.userData.open?.(story.opening?.() ?? 0) // a life-size barrier or door, turned by the build's servo
+    scenery.userData.show?.(story.climate?.(t) ?? null) // the greenhouse's soil and plant
     const status = story.status(), done = story.done()
     status.forEach((ok, i) => { goals[i].classList.toggle('ok', ok === true); goals[i].classList.toggle('bad', ok === false) })
     caption.textContent = run.playing && !run.going ? 'Waiting for your program to start…' : story.caption(t)

@@ -132,6 +132,8 @@ export function createLightPanel(o: { scene: THREE.Scene; dom: HTMLElement; came
     updateClimate,
     /** The air (°C) and soil wetness (0–1) now, for Temperature and Moisture Sensors. */
     climate: () => climateNow,
+    /** The time of day on the panel's clock (hours). */
+    hour: () => hour,
     /** The light everywhere now (0–1: the sky's, or a story room's) and the lamps, for the Light Sensors. */
     light: () => now,
   }

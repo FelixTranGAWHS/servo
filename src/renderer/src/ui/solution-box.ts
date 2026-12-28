@@ -30,7 +30,7 @@ export function solutionBox(get: () => Solution, use: (s: Solution) => void) {
 /** A solution's blocks as a Blockly save, all under one "when program starts". */
 export function toBlockly(blocks: Blk[]): object {
   const one = (b: Blk): object => ({
-    type: b.type, ...(b.fields ? { fields: b.fields } : {}),
+    type: b.type, ...(b.fields ? { fields: b.fields } : {}), ...(b.extraState ? { extraState: b.extraState } : {}),
     ...(b.inputs ? { inputs: Object.fromEntries(Object.entries(b.inputs).map(([k, v]) => [k, Array.isArray(v) ? chain(v) : { block: one(v) }])) } : {}),
   })
   const chain = (list: Blk[]): object | undefined => list.length ? { block: { ...one(list[0]), ...(list.length > 1 ? { next: chain(list.slice(1)) } : {}) } } : undefined

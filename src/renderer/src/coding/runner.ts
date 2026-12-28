@@ -18,6 +18,8 @@ export interface SensorReadings {
   analog: Record<number, number> | null
   /** Each Temperature Sensor's pin: what it reads (°C). */
   temperature: Record<number, number>
+  /** The time of day on the clock (hours, 0–24, with minutes as a fraction: 7.5 is 7:30): the ☀ Light panel's or a story's. */
+  hour: number
 }
 
 export interface RunnerEvents {
@@ -33,7 +35,7 @@ export class ProgramRunner {
   /** What OLED Screens show: the newest printed lines, or the last OLED.show() text (whichever came last), or the error. */
   screen: { lines: string[]; text: string | null; error: string | null } = { lines: [], text: null, error: null }
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {} })
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {}, hour: 12 })
   /** The program has started (Python takes a few seconds to load): a story waits for it. Stays true after it ends, until Stop. */
   ready = false
 

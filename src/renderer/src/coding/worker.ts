@@ -14,7 +14,7 @@ export {} // a module, so names like `print` don't clash with the browser's glob
 
 const post = (message: unknown) => (self as unknown as Worker).postMessage(message)
 const pins = new Map<number, number>()
-let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {} }
+let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {}, hour: 12 }
 
 /** Pin value 0 (off) to 1 (fully on); in between is PWM, like a real Pi uses to run a motor at part speed. */
 function setPin(pin: number, value: number): void {
@@ -63,6 +63,12 @@ class OutputDevice extends LED {
   get is_active(): boolean { return this.is_lit }
   get value(): number { return this.is_lit ? 1 : 0 }
   set value(v: number) { if (v) this.on(); else this.off() }
+}
+
+/** The clock: clock.hour is the time of day in hours (7.5 is 7:30), clock.minute the minutes. The ☀ Light panel's, or a story's. */
+const clock = {
+  get hour(): number { return sensors.hour },
+  get minute(): number { return Math.floor((sensors.hour % 1) * 60) },
 }
 
 /** A Temperature Sensor on a GPIO pin: new TemperatureSensor(4). .temperature is in °C. */
@@ -301,6 +307,7 @@ async function runPython(code: string): Promise<void> {
     has_adc: () => sensors.analog !== null,
     has_temp: (pin: number) => pin in sensors.temperature,
     temperature: (pin: number) => sensors.temperature[pin] ?? 0,
+    hour: () => sensors.hour,
     screen: (text: string) => post({ type: 'screen', text }),
     analog: (channel: number) => sensors.analog?.[channel] ?? 0,
     has_line: (pin: number) => pin in sensors.line,
@@ -325,9 +332,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
+      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

@@ -36,7 +36,10 @@ import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
-import { crossing, escapeRoomScene, frontPorch, garageEntrance, livingRoom, museumHall, roadside } from './ui/story-scenery'
+import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene } from './ui/story-scenery'
+import { serverRoom } from './missions/server-room'
+import { greenhouse } from './missions/greenhouse'
+import { BED, BOWL, petFeeder } from './missions/pet-feeder'
 import { setupMissionMenu } from './ui/mission-menu'
 import { ROOM, stopTheBurglar } from './missions/burglar'
 import { PORCH, smartDoorbell } from './missions/doorbell'
@@ -241,6 +244,9 @@ const stories = [
   storyOf({ make: () => crosswalk(), scenery: crossing, walls: [], view: { position: [-0.75, 0.95, 1.75], target: [0.45, 0.02, 0.55] } }),
   storyOf({ make: () => parkingGarage(), scenery: garageEntrance, walls: [new THREE.Plane(new THREE.Vector3(0, 0, 1), -GARAGE.wall)], view: { position: [-1.0, 1.25, 2.0], target: [0.45, 0.02, 0.35] } }),
   storyOf({ make: () => escapeRoom(), scenery: escapeRoomScene, walls: [new THREE.Plane(new THREE.Vector3(1, 0, 0), -ESCAPE.left), new THREE.Plane(new THREE.Vector3(0, 0, 1), -ESCAPE.back)], view: { position: [0.1, 0.75, 1.45], target: [0.25, 0.03, 0.12] } }),
+  storyOf({ make: () => serverRoom(), scenery: serverRoomScene, walls: [], view: { position: [0.6, 0.6, 1.4], target: [0.1, 0.05, 0.1] } }),
+  storyOf({ make: () => greenhouse(), scenery: greenhouseScene, walls: [], view: { position: [0.9, 0.55, 1.35], target: [0.25, 0.05, 0.12] } }),
+  storyOf({ make: () => petFeeder(), scenery: kitchenScene(BOWL, BED), walls: [], view: { position: [0.85, 0.6, 1.4], target: [0.3, 0.03, 0.15] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
@@ -255,6 +261,9 @@ const missions = setupMissionMenu([
   { id: 'crosswalk', title: 'Crosswalk', about: 'A light people can cross on.', set: stories[4].set },
   { id: 'garage', title: 'Parking garage', about: 'A barrier that lifts for each car.', set: stories[5].set },
   { id: 'escape', title: 'Escape room lock', about: 'A keypad lock: only 3-1-4-2.', set: stories[6].set },
+  { id: 'serverRoom', title: 'Server room', about: 'A fan that keeps the computers cool.', set: stories[7].set },
+  { id: 'greenhouse', title: 'Greenhouse', about: 'Water a plant when its soil dries.', set: stories[8].set },
+  { id: 'petFeeder', title: 'Pet feeder', about: 'Breakfast at 7, dinner at 5. No snacks.', set: stories[9].set },
 ])
 
 const file = setupFileMenu({
@@ -364,6 +373,7 @@ runner.sensors = () => ({
   light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
   // Temperature Sensors read the air; Moisture Sensors read the soil, through the MCP3008 chip like a knob.
   temperature: Object.fromEntries(assembly.parts.filter((p) => p.type === 'temp' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round(lightPanel.climate().temperature * 10) / 10])),
+  hour: stories.find((s) => s.on())?.light()?.hour ?? lightPanel.hour(),
   analog: (() => {
     const a = dials.analog()
     if (a) for (const p of assembly.parts) if (p.type === 'moisture' && p.channel !== undefined) a[p.channel] = Math.round(lightPanel.climate().moisture * 1000) / 1000

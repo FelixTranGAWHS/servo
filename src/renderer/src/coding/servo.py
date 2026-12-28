@@ -118,6 +118,22 @@ class TemperatureSensor:
         return _servo.temperature(self._pin)
 
 
+class _Clock:
+    """The clock: clock.hour is the time of day in hours (7.5 is 7:30), clock.minute the minutes. The ☀ Light panel's, or a story's."""
+
+    @property
+    def hour(self):
+        _fresh()
+        return _servo.hour()
+
+    @property
+    def minute(self):
+        return int((self.hour % 1) * 60)
+
+
+clock = _Clock()
+
+
 class MCP3008:
     """The MCP3008 chip: a Pi has no analog pins, so knobs and joysticks go through its 8 channels. MCP3008(channel=0).value is 0 to 1."""
 
@@ -447,6 +463,7 @@ gpiozero.RGBLED = servo.RGBLED = RGBLED
 gpiozero.MCP3008 = servo.MCP3008 = MCP3008
 gpiozero.OutputDevice = servo.OutputDevice = OutputDevice
 servo.TemperatureSensor = TemperatureSensor
+servo.clock = clock
 servo.OLED = OLED
 oled = types.ModuleType("oled")
 oled.OLED = OLED

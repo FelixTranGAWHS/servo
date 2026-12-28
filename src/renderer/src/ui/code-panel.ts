@@ -55,7 +55,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     () => assembly.parts.filter((p) => p.type === 'distance'), () => assembly.parts.filter((p) => p.type === 'color'),
     () => assembly.parts.filter((p) => p.type === 'button' || p.type === 'limit'), () => assembly.parts.filter((p) => p.type === 'buzzer'),
     () => assembly.parts.filter((p) => p.type === 'motion'), () => assembly.parts.filter((p) => p.type === 'servo'),
-    () => assembly.parts.filter((p) => p.type === 'lightSensor'), () => assembly.parts.filter((p) => p.type === 'line'), () => assembly.parts.filter((p) => p.type === 'rgb'), () => assembly.parts.filter((p) => p.type === 'knob' || p.type === 'joystick'), () => assembly.parts.filter((p) => p.type === 'segment'))
+    () => assembly.parts.filter((p) => p.type === 'lightSensor'), () => assembly.parts.filter((p) => p.type === 'line'), () => assembly.parts.filter((p) => p.type === 'rgb'), () => assembly.parts.filter((p) => p.type === 'knob' || p.type === 'joystick'))
   const workspace = Blockly.inject('blockly-area', {
     toolbox: TOOLBOX,
     renderer: 'zelos', // rounded, Scratch-like blocks

@@ -28,7 +28,8 @@ export interface RunnerEvents {
 export class ProgramRunner {
   private worker: Worker | null = null
   private pins = new Map<number, number>()
-  private displays = new Map<number, string>()
+  /** What OLED Screens show: the newest printed lines, or the last OLED.show() text (whichever came last), or the error. */
+  screen: { lines: string[]; text: string | null; error: string | null } = { lines: [], text: null, error: null }
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
   sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null })
   /** The program has started (Python takes a few seconds to load): a story waits for it. Stays true after it ends, until Stop. */
@@ -43,9 +44,9 @@ export class ProgramRunner {
       const m = e.data
       if (m.type === 'pin') this.pins.set(m.pin, m.value)
       else if (m.type === 'ready') this.ready = true
-      else if (m.type === 'print') on.print(m.text)
-      else if (m.type === 'display') this.displays.set(m.clk, m.text)
-      else if (m.type === 'error') { this.stop(); on.error(m.text) } // a crash turns every pin off, so nothing runs away
+      else if (m.type === 'print') { this.screen.lines = [...this.screen.lines, ...String(m.text).split('\n')].slice(-50); this.screen.text = null; on.print(m.text) }
+      else if (m.type === 'screen') this.screen.text = m.text
+      else if (m.type === 'error') { this.stop(); this.screen.error = m.text; on.error(m.text) } // a crash turns every pin off, so nothing runs away
       else {
         // Finished: the pins stay as the program left them, so "run motor forward" keeps driving until Stop.
         // (On a real Pi the script would have to end with pause() for this; beginners shouldn't need to know that.)
@@ -54,7 +55,7 @@ export class ProgramRunner {
         on.done()
       }
     }
-    worker.onerror = (e) => { e.preventDefault(); this.stop(); on.error(e.message) }
+    worker.onerror = (e) => { e.preventDefault(); this.stop(); this.screen.error = e.message; on.error(e.message) }
     worker.postMessage({ code, language, sensors: this.sensors() })
     this.worker = worker
   }
@@ -66,12 +67,9 @@ export class ProgramRunner {
     this.worker?.terminate()
     this.worker = null
     this.pins.clear()
-    this.displays.clear()
+    this.screen = { lines: [], text: null, error: null }
     this.ready = false
   }
-
-  /** What a 7-Segment Display on this clock pin shows (blank until the program writes to it). */
-  display(clk: number): string { return this.displays.get(clk) ?? '' }
 
   /** A GPIO pin's value as the program left it: 0 (off) to 1 (fully on). */
   pin(gpio: number): number { return this.pins.get(gpio) ?? 0 }

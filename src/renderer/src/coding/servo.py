@@ -99,32 +99,18 @@ class MCP3008:
         return _servo.analog(self._channel)
 
 
-class TM1637:
-    """A 4-digit 7-Segment Display with a TM1637 driver chip, on two pins: TM1637(clk=5, dio=4). show('hi'), number(42), numbers(12, 59)."""
+class OLED:
+    """An OLED Screen on the I2C pins, so it needs no pin numbers: OLED().show('Hi'). print() shows on it too."""
 
-    def __init__(self, clk, dio, **_):
-        self._clk = _pin(clk, "clk pin")
-        _pin(dio, "dio pin")
+    def __init__(self, **_):
+        pass
 
     def show(self, text):
-        """Up to 4 letters or digits, from the left. A number shows from the right."""
-        if isinstance(text, (int, float)) and not isinstance(text, bool):
-            self.number(text)
-        else:
-            _servo.display(self._clk, str(text)[:5])
-
-    def number(self, n):
-        if isinstance(n, bool) or not isinstance(n, (int, float)):
-            raise ValueError(f"number() needs a number, but it was {n!r}")
-        s = str(round(n))
-        _servo.display(self._clk, "----" if len(s) > 4 else s.rjust(4))
-
-    def numbers(self, a, b):
-        """Two 2-digit numbers with the colon between, like a clock: numbers(12, 59)."""
-        _servo.display(self._clk, f"{round(a) % 100:02d}:{round(b) % 100:02d}")
+        """Big text, as big as fits. Use \\n for more lines. Shows until the next show() or print()."""
+        _servo.screen(str(text))
 
     def clear(self):
-        _servo.display(self._clk, "")
+        _servo.screen("")
 
 
 class RGBLED:
@@ -424,10 +410,10 @@ gpiozero.LightSensor = servo.LightSensor = LightSensor
 gpiozero.LineSensor = servo.LineSensor = LineSensor
 gpiozero.RGBLED = servo.RGBLED = RGBLED
 gpiozero.MCP3008 = servo.MCP3008 = MCP3008
-servo.TM1637 = TM1637
-tm1637 = types.ModuleType("tm1637")
-tm1637.TM1637 = TM1637
-sys.modules["tm1637"] = tm1637
+servo.OLED = OLED
+oled = types.ModuleType("oled")
+oled.OLED = OLED
+sys.modules["oled"] = oled
 gpiozero.AngularServo = servo.AngularServo = AngularServo
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

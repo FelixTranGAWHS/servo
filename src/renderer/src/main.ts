@@ -49,7 +49,7 @@ import { isLed } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
 import { createDials } from './ui/dials'
-import { drawDisplay } from './ui/segment-display'
+import { drawScreen, type ScreenView } from './ui/oled-screen'
 import { createBuzzerSound } from './ui/buzzer-sound'
 import { setupFileMenu } from './ui/file-menu'
 
@@ -123,6 +123,7 @@ function togglePlay(): void {
     burnouts.reset() // a fresh board
   } else {
     cables.carry = null // a wire in your hand stays loose
+    playTime = 0
     playView = { position: view.camera.position.clone(), target: view.controls.target.clone() }
     const story = stories.find((s) => s.on())
     if (story && assembly.parts.length) { // a story's Play: pull back to see it all, the build up close in a corner
@@ -349,6 +350,7 @@ let lights = new Map<number, LightReading>()
 let lineReads = new Map<number, LineReading>()
 let limitReads: ReturnType<typeof readLimits> = new Map()
 let elapsed = 0
+let playTime = 0 // since Play: the OLED Screens' clock
 let sinceSensed = Infinity
 runner.sensors = () => ({
   distance: Object.fromEntries(assembly.parts.filter((p) => p.type === 'distance' && p.echo !== undefined)
@@ -370,6 +372,7 @@ const clock = new THREE.Clock()
 view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
   elapsed += dt
+  if (sim) playTime += dt
   const story = stories.find((s) => s.on())
   pushButtons.storyPress(story?.pressing() ?? false)
   fly(dt)
@@ -410,11 +413,15 @@ view.renderer.setAnimationLoop(() => {
   }
   const powered = live
   cables.update({ power: (m) => driveOf(m)?.power ?? 0, pin: (gpio) => (powered ? runner.pin(gpio) : 0), amps: reading?.amps ?? 0 })
-  // 7-Segment Displays show what the program last wrote (dark while building or with no power); redrawn only when it changes.
+  // OLED Screens: the time since Play and the battery on top, then the program's prints, show() text or error (dark with no power).
+  // Redrawn only when what they show changes.
+  const playClock = `${Math.floor(playTime / 60)}:${String(Math.floor(playTime % 60)).padStart(2, '0')}`
+  const battery = reading?.state === 'unlimited' ? 'USB' : reading ? `${reading.low ? 'low ' : ''}${Math.round(reading.charge * 100)}%` : ''
+  const shown: ScreenView | null = sim && powered ? { status: [playClock, battery], ...runner.screen, idle: runner.running && !runner.ready ? 'Starting…' : 'Ready' } : null
+  const drawn = JSON.stringify(shown)
   for (const p of assembly.parts) {
-    const screen = p.type === 'segment' && p.clk !== undefined ? meshes.get(p.id)?.children[0]?.userData.screen as { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; text: string | null } | undefined : undefined
-    const text = sim && powered ? runner.display(p.clk!) : ''
-    if (screen && screen.text !== text) { screen.text = text; drawDisplay(screen.canvas.getContext('2d')!, text); screen.texture.needsUpdate = true }
+    const screen = p.type === 'oled' ? meshes.get(p.id)?.children[0]?.userData.screen as { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; drawn: string | null } | undefined : undefined
+    if (screen && screen.drawn !== drawn) { screen.drawn = drawn; drawScreen(screen.canvas.getContext('2d')!, shown); screen.texture.needsUpdate = true }
   }
   const on = (test: (p: Part) => boolean) => powered && assembly.parts.some((p) => test(p) && p.gpio !== undefined && runner.pin(p.gpio) > 0)
   const buzzing = on((p) => p.type === 'buzzer')

@@ -164,12 +164,10 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['About', !assembly.parts.some((p) => p.type === 'adc') ? 'Add an MCP3008 Chip: a Pi can’t read a knob on its own.'
           : joystick ? 'Drag it during Play. Reads 0–1 each way, 0.5 in the middle.' : 'Drag it up or down during Play. Reads 0 to 1.'])
       }
-      if (item.type === 'segment' && item.clk !== undefined) {
-        rows.push(['Clock pin', gpioPicker(item, 'clk')])
-        rows.push(['Data pin', gpioPicker(item, 'dio')])
-        rows.push(['In code', `display = TM1637(clk=${item.clk}, dio=${item.dio})\ndisplay.show('hi')`])
-        rows.push(['Wires', `CLK → GPIO ${item.clk} · DIO → GPIO ${item.dio} · VCC → pin 2 (5V) · GND → a GND pin`])
-        rows.push(['About', 'Four digits. Its own chip (TM1637) draws them, so it needs only 2 pins.'])
+      if (item.type === 'oled') {
+        rows.push(['In code', "screen = OLED()\nscreen.show('Hi!')"])
+        rows.push(['Wires', 'VCC → pin 17 (3V3) · SDA → pin 3 · SCL → pin 5 · GND → a GND pin (the I2C pins, shared with the Color Sensor)'])
+        rows.push(['About', 'Shows what your program prints, or big text from show(). The top bar shows the battery and the time since Play.'])
       }
       if (item.type === 'adc') {
         rows.push(['Wires', 'Power → pin 17 (3V3) · clock → GPIO 11 · MISO → GPIO 9 · MOSI → GPIO 10 · select → GPIO 8 · ground → pin 25'])
@@ -264,7 +262,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
   }
 
   /** A pin picker for an LED's pin, or a Distance Sensor's trigger or echo pin. */
-  function gpioPicker(part: Part, key: 'gpio' | 'trigger' | 'echo' | 'red' | 'green' | 'blue' | 'clk' | 'dio'): HTMLElement {
+  function gpioPicker(part: Part, key: 'gpio' | 'trigger' | 'echo' | 'red' | 'green' | 'blue'): HTMLElement {
     const select = document.createElement('select')
     for (const n of GPIO) select.add(new Option(`GPIO ${n}`, String(n), false, part[key] === n))
     select.addEventListener('change', () => { part[key] = Number(select.value); edited(); showProperties(part.id) })

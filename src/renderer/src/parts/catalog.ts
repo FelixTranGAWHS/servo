@@ -54,7 +54,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   adc: { name: 'MCP3008 Chip', w: 2, h: 1, d: 1, color: 0x1f6f4a }, // an analog-to-digital converter: lets the Pi read knobs and joysticks (8 channels)
   knob: { name: 'Knob', w: 1, h: 2, d: 1, color: 0x2b2f36 }, // a potentiometer: turn it during Play, code reads 0–1
   joystick: { name: 'Joystick', w: 1, h: 2, d: 1, color: 0x2b2f36 }, // two potentiometers under a stick: x and y, 0–1, 0.5 in the middle
-  segment: { name: '7-Segment Display', w: 2, h: 1, d: 1, color: 0x1f4e9a }, // 4 red digits on a blue board, with a TM1637 driver chip: 2 pins
+  oled: { name: 'OLED Screen', w: 2, h: 1, d: 1, color: 0x1f4e9a }, // a 2.4" 128×64 screen on a blue board, on the I2C pins (like the Color Sensor)
   rgb: { name: 'RGB LED', w: 1, h: 2, d: 1, color: 0xf2f2f2 }, // milky white: three LEDs (red, green, blue) in one lens, mixed by code
   limit: { name: 'Limit Switch', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // a microswitch with a metal lever: pressed when something pushes the lever
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
@@ -146,13 +146,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'segment') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled') {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'segment' ? segmentModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -509,26 +509,26 @@ function adcModel(ghost?: THREE.Material): THREE.Group {
   return g
 }
 /**
- * 7-Segment Display: 4 red digits behind dark glass, facing up, on a blue board on a 2×1 mount.
- * userData.screen: the canvas the digits are drawn on (see ui/segment-display.ts) and its texture; userData.pins: clk, dio.
+ * OLED Screen: a 2:1 screen behind black glass, facing up, on a blue board on a 2×1 mount.
+ * userData.screen: the canvas it's drawn on (see ui/oled-screen.ts), its texture and what was last drawn; userData.pins: gnd, vcc, scl, sda.
  */
-function segmentModel(ghost?: THREE.Material): THREE.Group {
+function oledModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
   const mat = (m: THREE.Material) => ghost ?? m
   const bottom = -LAYER / 2, mountTop = bottom + STUD * 0.2 + 0.0005
   put(g, new THREE.BoxGeometry(2 * STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
   const boardTop = mountTop + 0.0016
-  put(g, new THREE.BoxGeometry(0.07, 0.0016, 0.032), mat(partMaterial('segment')), 0, mountTop + 0.0008, 0, true)
-  put(g, new THREE.BoxGeometry(0.06, 0.006, 0.024), mat(ledBoard), 0, boardTop + 0.003, 0.002, true) // the digits' block
+  put(g, new THREE.BoxGeometry(0.074, 0.0016, 0.036), mat(partMaterial('oled')), 0, mountTop + 0.0008, 0, true)
+  put(g, new THREE.BoxGeometry(0.066, 0.002, 0.03), mat(ledBoard), 0, boardTop + 0.001, 0.002, true) // the glass
   if (!ghost) {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 100 })
+    const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 256 })
     const texture = new THREE.CanvasTexture(canvas)
     texture.colorSpace = THREE.SRGBColorSpace
-    const face = put(g, new THREE.PlaneGeometry(0.058, 0.022).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }), 0, boardTop + 0.0061, 0.002)
+    const face = put(g, new THREE.PlaneGeometry(0.058, 0.029).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }), 0, boardTop + 0.0021, 0.002)
     face.raycast = () => {}
-    g.userData.screen = { canvas, texture, text: null }
+    g.userData.screen = { canvas, texture, drawn: null }
   }
-  const pins = ['clk', 'dio', 'vcc', 'gnd'].map((n, i) => [n, new THREE.Vector3((i - 1.5) * 0.00254, boardTop + 0.005, -0.014)] as const)
+  const pins = ['gnd', 'vcc', 'scl', 'sda'].map((n, i) => [n, new THREE.Vector3((i - 1.5) * 0.00254, boardTop + 0.005, -0.0155)] as const)
   for (const [, at] of pins) put(g, new THREE.BoxGeometry(0.0007, 0.005, 0.0007), mat(metal), at.x, at.y - 0.0025, at.z)
   g.userData.pins = Object.fromEntries(pins)
   return g

@@ -11,7 +11,7 @@ export type PartType =
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
-  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'oled'
+  | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'oled' | 'temp' | 'moisture' | 'relay' | 'fan' | 'pump'
   | 'distance' | 'color'
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
@@ -24,7 +24,7 @@ export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' |
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
 /** Parts on one GPIO pin (and ground): LEDs, Push Buttons, Buzzers, Motion, Light and Line Sensors, and Servo Motors. */
-export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'lightSensor' || type === 'line' || type === 'limit' || type === 'servo'
+export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'lightSensor' || type === 'line' || type === 'limit' || type === 'servo' || type === 'temp' || type === 'relay'
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
@@ -66,11 +66,15 @@ export interface Part extends Box {
   red?: number; green?: number; blue?: number
   /** Knobs and Joysticks: the MCP3008 channel (0–7) its wire goes to. A Joystick takes two: x on this one, y on the next. */
   channel?: number
+  /** Fans and Water Pumps: the Relay that switches their power (its id). A GPIO pin can't power them on its own. */
+  relay?: number
 }
+/** Parts that run from the battery through a Relay. */
+export const onRelay = (type: PartType) => type === 'fan' || type === 'pump'
 /** The SPI pins the MCP3008 chip uses (CE0, MISO, MOSI, SCLK): with a chip, nothing else gets them. */
 export const SPI_PINS = [8, 9, 10, 11]
 /** How many MCP3008 channels a part takes. */
-export const channelsOf = (type: PartType) => (type === 'knob' ? 1 : type === 'joystick' ? 2 : 0)
+export const channelsOf = (type: PartType) => (type === 'knob' || type === 'moisture' ? 1 : type === 'joystick' ? 2 : 0)
 
 /** One of a Motor Driver's two channels: each runs one motor from two GPIO pins (IN1, IN2) out of two terminals (OUT1, OUT2). */
 export type Channel = 'A' | 'B'
@@ -421,6 +425,10 @@ export class Assembly {
     if (onOnePin(type)) part.gpio = this.freePin()
     if (type === 'distance') { part.trigger = this.freePin(); part.echo = this.freePin([part.trigger]) }
     if (channelsOf(type)) part.channel = this.freeChannel(channelsOf(type))
+    // A Fan or Pump takes a Relay that switches nothing yet; a new Relay takes a Fan or Pump that has none.
+    const switching = (r: Part) => this.parts.some((p) => p.relay === r.id)
+    if (onRelay(type)) part.relay = this.parts.find((r) => r.type === 'relay' && !switching(r))?.id
+    if (type === 'relay') { const load = this.parts.find((p) => onRelay(p.type) && !this.relayOf(p)); if (load) load.relay = part.id }
     if (type === 'rgb') { part.red = this.freePin(); part.green = this.freePin([part.red]); part.blue = this.freePin([part.red, part.green]) }
     if (type === 'driver') {
       const taken = new Set(this.parts.map((p) => p.slot))
@@ -435,6 +443,9 @@ export class Assembly {
     this.parts.push(part)
     return part
   }
+
+  /** The Relay that switches this Fan or Pump, if it's still in the build. */
+  relayOf(p: Part): Part | undefined { return p.relay === undefined ? undefined : this.parts.find((r) => r.id === p.relay && r.type === 'relay') }
 
   /** Raises the whole build by dy grid steps (the Lift button), to make room to hang parts under it. On Play it drops to the floor. */
   lift(dy: number): void { for (const p of this.parts) p.y += dy; this.raised += dy }

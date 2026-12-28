@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { LIFE, bodyRadius, toLife, type Has, type HoloPart, type PartOf, type Solution, type Story } from '../missions/story'
+import { LIFE, bodyRadius, toLife, type Climate, type Has, type HoloPart, type PartOf, type Solution, type Story } from '../missions/story'
 import { solutionBox } from './solution-box'
 import type { Body } from '../physics/light'
 import type { Mover } from '../physics/motion'
@@ -16,7 +16,7 @@ export interface StoryDef {
   view: { position: [number, number, number]; target: [number, number, number] }
 }
 /** What the build does this frame, for the story. going: the story's clock runs (Play is on and the program has started). */
-export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; colors: Set<string>; servos: number[]; has: Has }
+export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; colors: Set<string>; servos: number[]; fan: boolean; pump: boolean; has: Has }
 
 /** The life-size scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
 const WIDE = { fog: [14, 40] as const, maxDistance: 20 }
@@ -104,7 +104,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     if (!run.playing && t > 0) restart()
     if (run.playing && run.going) {
       t += dt // the story plays on after it's decided (the robber runs off), but its result is fixed
-      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos })
+      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos, fan: run.fan, pump: run.pump })
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
     scenery.userData.open?.(story.opening?.() ?? 0) // a life-size barrier or door, turned by the build's servo
@@ -143,6 +143,8 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     }) : []),
     /** The story's light now (its sky or room lights, and lasers), or null if it leaves that to the ☀ Light panel. Its lamps are aimed at the build: they stay at its height. */
     light: () => { const l = on ? story.light?.(t) : null; return l ? { ...l, lamps: l.lamps.map(toLife) } : null },
+    /** The story's air and soil now, or null if it leaves them to the ☀ panel. */
+    climate: (): Climate | null => (on ? story.climate?.(t) ?? null : null),
     /** The characters, as upright cylinders that cast shadows on Light Sensors. */
     bodies: (): Body[] => (on ? story.cast.flatMap((c) => {
       const p = c.walk.at(t), at = p && toLife({ x: p.x, y: c.height, z: p.z })

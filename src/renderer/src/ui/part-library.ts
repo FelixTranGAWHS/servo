@@ -36,6 +36,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
     { tool: 'color', name: 'Color Sensor', desc: 'sees the color below it' },
     { tool: 'line', name: 'Line Sensor', desc: 'sees a dark line on the floor' },
+    { tool: 'temp', name: 'Temperature Sensor', desc: 'reads how warm the air is (°C)' },
   ] },
   // Starts closed so beginners see the basic parts first.
   { title: 'Advanced', closed: true, items: [
@@ -44,6 +45,10 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'knob', name: 'Knob', desc: 'turn it during Play (needs the MCP3008 chip)' },
     { tool: 'joystick', name: 'Joystick', desc: 'push it around during Play (needs the MCP3008 chip)' },
     { tool: 'adc', name: 'MCP3008 Chip', desc: 'lets the Pi read knobs and joysticks' },
+    { tool: 'moisture', name: 'Moisture Sensor', desc: 'how wet the soil is (needs the MCP3008 chip)' },
+    { tool: 'relay', name: 'Relay', desc: 'lets the Pi switch a fan or pump on' },
+    { tool: 'fan', name: 'Fan', desc: 'blows air: cools things (needs a Relay)' },
+    { tool: 'pump', name: 'Water Pump', desc: 'waters plants (needs a Relay)' },
     { tool: 'limit', name: 'Limit Switch', desc: 'pressed when something bumps its lever' },
   ] },
   { title: 'Mission', items: [

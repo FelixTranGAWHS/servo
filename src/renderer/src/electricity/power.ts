@@ -6,12 +6,12 @@
 // No Three.js or DOM here, so it can be unit tested on its own.
 
 import { BATTERIES, ELECTRIC, PHYSICS, type BatteryType } from '../physics/config.ts'
-import { isBattery, isLed, onOnePin, type Assembly, type Part, type WireEnd } from '../parts/assembly.ts'
+import { isBattery, isLed, onOnePin, onRelay, type Assembly, type Part, type WireEnd } from '../parts/assembly.ts'
 
 /** What the program asks of one motor this step. speed: how fast its wheels turn (rad/s), or null if it turns none. */
 export interface MotorDemand { motor: Part; power: number; speed: number | null }
 /** One thing drawing current, for the power meter's list. */
-export interface Load { id: number; kind: 'pi' | 'driver' | 'motor' | 'led' | 'buzzer' | 'servo'; amps: number }
+export interface Load { id: number; kind: 'pi' | 'driver' | 'motor' | 'led' | 'buzzer' | 'servo' | 'relay' | 'fan' | 'pump'; amps: number }
 export type PowerState = 'unlimited' | 'ok' | 'no-battery' | 'off' | 'empty'
 export interface PowerReading {
   state: PowerState
@@ -80,6 +80,12 @@ export class PowerSystem {
   }
 
   /** Advances dt seconds with these demands from the program, and says what the robot gets. */
+  /** Whether a Fan or Water Pump's Relay is switched on (its pin set by the program). It needs a Servo Pi to switch it. */
+  running(p: Part, pin: (gpio: number) => number): boolean {
+    const relay = this.assembly.relayOf(p)
+    return relay?.gpio !== undefined && this.assembly.hasPi() && pin(relay.gpio) > 0
+  }
+
   step(dt: number, demands: MotorDemand[], pin: (gpio: number) => number = () => 0, servoEffort: (servo: Part) => number = () => 0): PowerReading {
     const battery = this.assembly.battery()
     const type = battery?.type as BatteryType | undefined
@@ -105,14 +111,16 @@ export class PowerSystem {
 
     const drivers = this.assembly.parts.filter((p) => p.type === 'driver' && this.assembly.driverPins(p.id))
     // LEDs and Buzzers on their pins (a Push Button only reads its pin: it draws nothing).
-    const leds = this.assembly.parts.filter((p) => onOnePin(p.type) && p.type !== 'button' && p.type !== 'servo' && p.gpio !== undefined && pin(p.gpio) > 0)
+    const leds = this.assembly.parts.filter((p) => onOnePin(p.type) && p.type !== 'button' && p.type !== 'servo' && p.type !== 'temp' && p.gpio !== undefined && pin(p.gpio) > 0)
     // A Servo Motor takes its power from the battery (its signal pin only tells it where to go), so it needs no Motor Driver.
     const servos = this.assembly.parts.filter((p) => p.type === 'servo' && this.assembly.hasPi())
-    const ledAmps = (p: Part) => pin(p.gpio!) * (p.type === 'buzzer' ? ELECTRIC.buzzerAmps : ELECTRIC.ledAmps) // shortcut: counted straight at the battery, not through the Pi's regulator; it's tiny
+    const ledAmps = (p: Part) => pin(p.gpio!) * (p.type === 'buzzer' ? ELECTRIC.buzzerAmps : p.type === 'relay' ? ELECTRIC.relayAmps : ELECTRIC.ledAmps) // shortcut: counted straight at the battery, not through the Pi's regulator; it's tiny
     const motorVolts = (v: number) => (this.unlimited ? RATED : Math.max(0, v - ELECTRIC.driverDropVolts))
     // An RGB LED is three LEDs: each lit leg draws like one.
     const rgbs = this.assembly.parts.filter((p) => p.type === 'rgb').map((p) => ({ id: p.id, amps: [p.red, p.green, p.blue].reduce<number>((s, n) => s + (n === undefined ? 0 : pin(n)), 0) * ELECTRIC.ledAmps })).filter((r) => r.amps > 0)
-    const total = (v: number) => piAmps(v) + drivers.length * ELECTRIC.driverAmps + leds.reduce((sum, p) => sum + ledAmps(p), 0) + rgbs.reduce((s, r) => s + r.amps, 0)
+    // Fans and Water Pumps run from the battery while their Relay is on.
+    const switched = this.assembly.parts.filter((p) => onRelay(p.type) && this.running(p, pin)).map((p) => ({ id: p.id, kind: p.type as 'fan' | 'pump', amps: p.type === 'fan' ? ELECTRIC.fanAmps : ELECTRIC.pumpAmps }))
+    const total = (v: number) => piAmps(v) + drivers.length * ELECTRIC.driverAmps + leds.reduce((sum, p) => sum + ledAmps(p), 0) + rgbs.reduce((s, r) => s + r.amps, 0) + switched.reduce((s, r) => s + r.amps, 0)
       + running.reduce((sum, d) => sum + motorAmps(d.power, motorVolts(v), d.speed), 0) + servos.reduce((sum, p) => sum + servoAmps(servoEffort(p)), 0)
     // The battery's voltage sags by current × internal resistance, but the current depends on the voltage: settle it in a few rounds.
     let volts = open
@@ -128,8 +136,9 @@ export class PowerSystem {
     reading.loads = [
       ...this.assembly.parts.filter((p) => p.type === 'pi').slice(0, 1).map((p) => ({ id: p.id, kind: 'pi' as const, amps: piAmps(volts) })),
       ...drivers.map((p) => ({ id: p.id, kind: 'driver' as const, amps: ELECTRIC.driverAmps })),
-      ...leds.map((p) => ({ id: p.id, kind: isLed(p.type) ? 'led' as const : 'buzzer' as const, amps: ledAmps(p) })),
+      ...leds.map((p) => ({ id: p.id, kind: isLed(p.type) ? 'led' as const : p.type === 'relay' ? 'relay' as const : 'buzzer' as const, amps: ledAmps(p) })),
       ...rgbs.map((r) => ({ id: r.id, kind: 'led' as const, amps: r.amps })),
+      ...switched,
       ...running.map((d) => ({ id: d.motor.id, kind: 'motor' as const, amps: motorAmps(d.power, motorVolts(volts), d.speed) })),
       ...servos.map((p) => ({ id: p.id, kind: 'servo' as const, amps: servoAmps(servoEffort(p)) })),
     ]

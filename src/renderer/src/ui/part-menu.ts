@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -139,6 +139,10 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
               ? 'Pressed while something pushes its lever. In code it’s a Button.'
             : item.type === 'line'
               ? 'Sees a dark line under its head. Keep it within 5 cm of the floor.'
+            : item.type === 'temp'
+              ? 'Reads the air in °C. Set the room’s in ☀ Light (a story sets its own).'
+            : item.type === 'relay'
+              ? `Switches battery power to ${(() => { const l = assembly.parts.find((p) => p.relay === item.id); return l ? title(assembly, l.id) : 'a Fan or Water Pump (add one)' })()}.`
             : 'Lights up when its pin is on.'])
       }
       if (item.type === 'distance' && item.echo !== undefined) {
@@ -154,7 +158,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['Wires', `Red, green, blue → GPIO ${item.red}, ${item.green}, ${item.blue} · long leg → a GND pin`])
         rows.push(['About', 'Three LEDs in one: mix red, green and blue to make any color.'])
       }
-      if ((item.type === 'knob' || item.type === 'joystick') && item.channel !== undefined) {
+      if ((item.type === 'knob' || item.type === 'joystick' || item.type === 'moisture') && item.channel !== undefined) {
         const joystick = item.type === 'joystick'
         const select = document.createElement('select')
         for (let c = 0; c <= (joystick ? 6 : 7); c++) select.add(new Option(joystick ? `channels ${c} and ${c + 1}` : `channel ${c}`, String(c), false, item.channel === c))
@@ -162,7 +166,18 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['MCP3008', select])
         rows.push(['In code', joystick ? `MCP3008(channel=${item.channel})  # left–right\nMCP3008(channel=${item.channel + 1})  # up–down` : `MCP3008(channel=${item.channel}).value`])
         rows.push(['About', !assembly.parts.some((p) => p.type === 'adc') ? 'Add an MCP3008 Chip: a Pi can’t read a knob on its own.'
-          : joystick ? 'Drag it during Play. Reads 0–1 each way, 0.5 in the middle.' : 'Drag it up or down during Play. Reads 0 to 1.'])
+          : joystick ? 'Drag it during Play. Reads 0–1 each way, 0.5 in the middle.' : item.type === 'moisture' ? 'How wet the soil is: 0 dry, 1 soaked. Set it in ☀ Light (a story plants it in its own pot).' : 'Drag it up or down during Play. Reads 0 to 1.'])
+      }
+      if (onRelay(item.type)) {
+        const select = document.createElement('select')
+        const relays = assembly.parts.filter((p) => p.type === 'relay')
+        select.add(new Option(relays.length ? 'nothing (it won’t run)' : 'add a Relay first', ''))
+        for (const r of relays) select.add(new Option(`Relay #${r.id} (pin ${r.gpio})`, String(r.id), false, assembly.relayOf(item) === r))
+        select.addEventListener('change', () => { item.relay = select.value ? Number(select.value) : undefined; edited(); showProperties(item.id) })
+        rows.push(['Switched by', select])
+        const relay = assembly.relayOf(item)
+        rows.push(['In code', relay ? `${item.type} = OutputDevice(${relay.gpio})\n${item.type}.on()` : 'Add a Relay: code switches the Relay.'])
+        rows.push(['About', `${item.type === 'fan' ? 'Blows air forward: cools what’s in front.' : 'Pours water out of its tube.'} Runs from the battery through its Relay: a GPIO pin can’t power it.`])
       }
       if (item.type === 'oled') {
         rows.push(['In code', "screen = OLED()\nscreen.show('Hi!')"])

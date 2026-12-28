@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { LIGHT, skyLight, type Body, type Lamp } from '../physics/light'
 import { beamEnd } from '../physics/sensors'
+import type { Climate } from '../missions/story'
 
 /** A whole day on the running clock takes this long (s): sped up, so a class sees a night go by. */
 const DAY_SECONDS = 120
@@ -29,7 +30,15 @@ export function createLightPanel(o: { scene: THREE.Scene; dom: HTMLElement; came
   const run = row('Run the clock', `a whole day in ${DAY_SECONDS / 60} minutes`)
   const lampRow = row('Desk lamp', 'drag it around the floor')
   const story = el('div', 'pm-hint', 'The story sets the light.')
-  panel.append(head, slider, run.box, lampRow.box, story)
+  // The room's air and a pot of soil, for Temperature and Moisture Sensors.
+  const range = (min: number, max: number, step: number, value: number, title: string) => Object.assign(document.createElement('input'), { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), title })
+  const tempSlider = range(0, 45, 0.5, 21, 'How warm the room is'), soilSlider = range(0, 1, 0.01, 0.5, 'How wet the soil a Moisture Sensor is in is')
+  const tempText = el('span', 'pm-battery'), soilText = el('span', 'pm-battery')
+  const roomHead = el('div', 'pm-head'), soilHead = el('div', 'pm-head')
+  roomHead.append(el('span', 'pm-label', 'Room temperature'), tempText)
+  soilHead.append(el('span', 'pm-label', 'Soil'), soilText)
+  const climateNote = el('div', 'pm-hint', 'The story sets the air and soil.')
+  panel.append(head, slider, run.box, lampRow.box, story, roomHead, tempSlider, soilHead, soilSlider, climateNote)
   document.getElementById('viewport')!.append(panel)
   toggle.addEventListener('click', () => { panel.hidden = !panel.hidden; toggle.classList.toggle('active', !panel.hidden) })
 
@@ -108,8 +117,21 @@ export function createLightPanel(o: { scene: THREE.Scene; dom: HTMLElement; came
     })
   }
 
+  /** Call every frame, with the story's air and soil if it sets them. */
+  function updateClimate(storyClimate: Climate | null): void {
+    for (const c of [tempSlider, soilSlider]) c.disabled = !!storyClimate
+    climateNote.hidden = !storyClimate
+    climateNow = storyClimate ?? { temperature: Number(tempSlider.value), moisture: Number(soilSlider.value) }
+    tempText.textContent = `${climateNow.temperature.toFixed(1)} °C`
+    soilText.textContent = climateNow.moisture < 0.3 ? 'dry' : climateNow.moisture > 0.75 ? 'soaked' : 'damp'
+  }
+  let climateNow: Climate = { temperature: 21, moisture: 0.5 }
+
   return {
     update,
+    updateClimate,
+    /** The air (°C) and soil wetness (0–1) now, for Temperature and Moisture Sensors. */
+    climate: () => climateNow,
     /** The light everywhere now (0–1: the sky's, or a story room's) and the lamps, for the Light Sensors. */
     light: () => now,
   }

@@ -45,7 +45,7 @@ import { MUSEUM, museumTripwire } from './missions/museum'
 import { crosswalk } from './missions/crosswalk'
 import { GARAGE, parkingGarage } from './missions/garage'
 import { ESCAPE, escapeRoom } from './missions/escape-room'
-import { isLed } from './parts/assembly'
+import { isLed, onRelay } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
 import { createDials } from './ui/dials'
@@ -362,7 +362,13 @@ runner.sensors = () => ({
   motion: Object.fromEntries(assembly.parts.filter((p) => p.type === 'motion' && p.gpio !== undefined).map((p) => [p.gpio!, motions.get(p.id)?.motion ?? false])),
   line: Object.fromEntries(assembly.parts.filter((p) => p.type === 'line' && p.gpio !== undefined).map((p) => [p.gpio!, lineReads.get(p.id)?.line ?? true])),
   light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
-  analog: dials.analog(),
+  // Temperature Sensors read the air; Moisture Sensors read the soil, through the MCP3008 chip like a knob.
+  temperature: Object.fromEntries(assembly.parts.filter((p) => p.type === 'temp' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round(lightPanel.climate().temperature * 10) / 10])),
+  analog: (() => {
+    const a = dials.analog()
+    if (a) for (const p of assembly.parts) if (p.type === 'moisture' && p.channel !== undefined) a[p.channel] = Math.round(lightPanel.climate().moisture * 1000) / 1000
+    return a
+  })(),
 })
 
 /** An LED's color by its part, for stories that care which light is on (Crosswalk). */
@@ -397,6 +403,7 @@ view.renderer.setAnimationLoop(() => {
   mission.update(sim ? { fastest: sim.fastest(), usedMah: reading?.usedMah ?? 0, unlimited: meter.unlimited() } : null, dt)
   burnouts.update(dt)
   lightPanel.update(dt, story?.light() ?? null, story?.bodies() ?? [])
+  lightPanel.updateClimate(story?.climate() ?? null)
   sinceSensed += dt
   if (sinceSensed > 1 / 30) { // 30 times a second: quick enough for a Line Sensor at driving speed
     sinceSensed = 0
@@ -408,7 +415,14 @@ view.renderer.setAnimationLoop(() => {
     lights = readLights(assembly, meshes, ambient, lamps, story?.bodies() ?? [])
     lineReads = readLines(assembly, meshes, floorPaint)
     limitReads = readLimits(assembly, meshes)
-    readout.update(distances, colors, lights, lineReads, limitReads)
+    // Temperature and Moisture Sensors: their tag shows what they read, over the part.
+    const others = new Map(assembly.parts.filter((p) => p.type === 'temp' || p.type === 'moisture').flatMap((p) => {
+      const mesh = meshes.get(p.id)
+      if (!mesh?.visible) return []
+      const c = lightPanel.climate()
+      return [[p.id, { from: mesh.getWorldPosition(new THREE.Vector3()), text: p.type === 'temp' ? `${c.temperature.toFixed(1)} °C` : `soil ${c.moisture.toFixed(2)}` }] as const]
+    }))
+    readout.update(distances, colors, lights, lineReads, limitReads, others)
     runner.feed()
   }
   const powered = live
@@ -425,15 +439,26 @@ view.renderer.setAnimationLoop(() => {
   }
   const on = (test: (p: Part) => boolean) => powered && assembly.parts.some((p) => test(p) && p.gpio !== undefined && runner.pin(p.gpio) > 0)
   const buzzing = on((p) => p.type === 'buzzer')
+  // Fans spin and Water Pumps pour while their Relay is on.
+  const running = (p: Part) => powered && !!power?.running(p, (g) => runner.pin(g))
+  for (const p of assembly.parts) {
+    const model = onRelay(p.type) ? meshes.get(p.id)?.children[0] : undefined
+    if (!model) continue
+    const blades = model.userData.blades as THREE.Object3D | undefined, water = model.userData.water as THREE.Object3D | undefined
+    if (blades && running(p)) blades.rotation.z -= dt * 45
+    if (water) water.visible = running(p)
+  }
   buzz(buzzing)
   const has = (test: (p: Part) => boolean) => assembly.parts.some(test)
   story?.update({
     playing: !!sim, going: !!sim && (runner.ready || !runner.running), buzzer: buzzing, light: on((p) => isLed(p.type)),
+    fan: assembly.parts.some((p) => p.type === 'fan' && running(p)), pump: assembly.parts.some((p) => p.type === 'pump' && running(p)),
     sees: new Set([...motions.values()].flatMap((r) => r.sees)),
     beam: [...lights.values()].some((r) => r.lit.some((l) => l.beam)),
     colors: new Set(assembly.parts.filter((p) => isLed(p.type) && on((q) => q === p)).map((p) => LED_COLOR[p.type] ?? 'red')),
     servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
-    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length },
+    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
+      temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump') },
   }, dt)
   holograms.show(sim ? [] : [...lesson.holograms(), ...(story?.holograms() ?? [])]) // not while it runs: they'd sit in the way
   holograms.update(elapsed)

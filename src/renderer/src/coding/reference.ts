@@ -51,6 +51,9 @@ export const REFERENCE: Section[] = [
     { title: 'Servo Motor', about: 'Turns its horn to an angle and holds it. min_angle=0, max_angle=180 makes the angles 0° to 180° (90° is the middle). min(), mid() and max() go to the ends and the middle; detach() lets it go limp.',
       py: 'servo = AngularServo(8, min_angle=0, max_angle=180)\nservo.angle = 45\nservo.mid()', pyImport: GPIO('AngularServo'),
       js: 'const servo = new AngularServo(8, { min_angle: 0, max_angle: 180 })\nservo.angle = 45\nservo.mid()' },
+    { title: 'Relay (Fan, Water Pump)', about: 'A GPIO pin can’t power a fan or pump, so a Relay switches battery power to it. on() runs it; off() stops it.',
+      py: 'fan = OutputDevice(17)\nfan.on()\nsleep(5)\nfan.off()', pyImport: GPIO('OutputDevice'),
+      js: 'const fan = new OutputDevice(17)\nfan.on()\nawait sleep(5)\nfan.off()' },
   ] },
   { title: 'Lights and sound', commands: [
     { title: 'LED', about: 'Lights up, turns off, or flips. led.is_lit says whether it\'s on.',
@@ -79,6 +82,12 @@ export const REFERENCE: Section[] = [
     { title: 'Joystick (two channels)', about: 'Its left–right is on one channel and up–down on the next. Each reads 0 to 1, 0.5 in the middle. Drag it during Play.',
       py: "x = MCP3008(channel=1)\ny = MCP3008(channel=2)\nif x.value > 0.7:\n    print('right')", pyImport: GPIO('MCP3008'),
       js: "const x = new MCP3008({ channel: 1 })\nconst y = new MCP3008({ channel: 2 })\nif (x.value > 0.7) print('right')" },
+    { title: 'Temperature Sensor', about: 'temperature is how warm the air is, in °C (a room is about 21). Set the room’s in ☀ Light, or a story sets it.',
+      py: 'sensor = TemperatureSensor(4)\nif sensor.temperature > 28:\n    print("Too hot!")', pyImport: 'from servo import TemperatureSensor',
+      js: 'const sensor = new TemperatureSensor(4)\nif (sensor.temperature > 28) print("Too hot!")' },
+    { title: 'Moisture Sensor (through the MCP3008 chip)', about: 'value is how wet the soil is: 0 dry, 1 soaked. Like a Knob, it goes through the MCP3008 chip.',
+      py: 'soil = MCP3008(channel=0)\nif soil.value < 0.3:\n    print("Water me!")', pyImport: GPIO('MCP3008'),
+      js: 'const soil = new MCP3008({ channel: 0 })\nif (soil.value < 0.3) print("Water me!")' },
     { title: 'Motion Sensor', about: 'motion_detected is True while it sees a person or animal move (and for 1.5 s after). wait_for_motion() waits until it does.',
       py: "motion = MotionSensor(7)\nmotion.wait_for_motion()\nprint('someone is there')", pyImport: GPIO('MotionSensor'),
       js: "const motion = new MotionSensor(7)\nawait motion.wait_for_motion()\nprint('someone is there')" },
@@ -107,13 +116,15 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
   for (const p of assembly.parts) {
     const v = (base: string) => `${base}_${p.id}`
     const make = (cls: string, args: string, jsArgs = args) =>
-      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: GPIO(cls) })
+      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: cls === 'TemperatureSensor' ? 'from servo import TemperatureSensor' : GPIO(cls) })
     if (p.type === 'motor') {
       const pins = assembly.codePins(p)
       if (pins) make('Motor', `forward=${pins.forward}, backward=${pins.backward}`, `{ forward: ${pins.forward}, backward: ${pins.backward} }`)
     } else if (p.gpio !== undefined) {
       if (p.type === 'servo') make('AngularServo', `${p.gpio}, min_angle=0, max_angle=180`, `${p.gpio}, { min_angle: 0, max_angle: 180 }`)
       else make(onePinClass(p.type), String(p.gpio))
+    } else if (p.channel !== undefined && (p.type === 'knob' || p.type === 'moisture')) {
+      make('MCP3008', `channel=${p.channel}`, `{ channel: ${p.channel} }`)
     } else if (p.type === 'distance' && p.echo !== undefined) {
       make('DistanceSensor', `echo=${p.echo}, trigger=${p.trigger}`, `{ echo: ${p.echo}, trigger: ${p.trigger} }`)
     } else if (p.type === 'color') {
@@ -124,8 +135,8 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
 }
 
 /** The variable names blocks use for each part, so code from blocks and from here match. */
-const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'lightSensor' ? 'light_sensor' : p.type === 'line' ? 'line_sensor' : p.type === 'limit' ? 'limit_switch' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
+const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'lightSensor' ? 'light_sensor' : p.type === 'line' ? 'line_sensor' : p.type === 'limit' ? 'limit_switch' : p.type === 'temp' ? 'temperature_sensor' : p.type === 'moisture' ? 'moisture_sensor' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
 
 /** The gpiozero class for a part on one pin (not a Servo Motor: AngularServo takes its angles too). */
 export const onePinClass = (type: Part['type']) =>
-  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : 'LED'
+  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : type === 'relay' ? 'OutputDevice' : type === 'temp' ? 'TemperatureSensor' : 'LED'

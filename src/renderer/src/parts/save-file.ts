@@ -48,6 +48,7 @@ export function parseSave(text: string, sizeOf: (type: string) => { w: number; h
     if (p.rot !== undefined && !(Number.isInteger(p.rot) && p.rot >= 0 && p.rot < 4)) return `This Servo file is damaged: part #${p.id} is turned an impossible way.`
     const s = worldSize(size, orientation(p.up, p.rot))
     if (s.w !== p.w || s.h !== p.h || s.d !== p.d) return `This Servo file is damaged: part #${p.id} is the wrong size.`
+    if (p.relay !== undefined && !Number.isInteger(p.relay)) return `This Servo file is damaged: part #${p.id} is switched by a relay that doesn't exist.`
     if (p.channel !== undefined && !(Number.isInteger(p.channel) && p.channel >= 0 && p.channel <= 7)) return `This Servo file is damaged: part #${p.id} is on an MCP3008 channel that doesn't exist.`
     if (![p.gpio, p.trigger, p.echo, p.red, p.green, p.blue, p.pins?.forward, p.pins?.backward].every(pin)) return `This Servo file is damaged: part #${p.id} is wired to a pin that doesn't exist.`
   }

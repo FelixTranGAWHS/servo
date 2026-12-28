@@ -523,3 +523,18 @@ test('MCP3008: one chip; knobs and joysticks get free channels (a joystick two i
   const leds = [0, 1, 2, 3, 4, 5].map((i) => a.place('led', S({ x: i, y: 1, z: 4, w: 1, h: 2, d: 1 }))!)
   assert.ok(leds.every((l) => ![8, 9, 10, 11].includes(l.gpio!)))
 })
+
+test('Relays: a Fan takes a free Relay, a new Relay takes a Fan or Pump with none, and a removed Relay switches nothing', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  const pump = a.place('pump', S({ x: 0, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  assert.equal(a.relayOf(pump), undefined)
+  const r1 = a.place('relay', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  assert.equal(a.relayOf(pump), r1) // the new Relay took the Pump
+  assert.ok(r1.gpio !== undefined)
+  const r2 = a.place('relay', S({ x: 2, y: 1, z: 0, w: 1, h: 2, d: 1 }))!
+  const fan = a.place('fan', S({ x: 3, y: 1, z: 0, w: 1, h: 3, d: 1 }))!
+  assert.equal(a.relayOf(fan), r2) // r1 is busy with the Pump
+  a.parts = a.parts.filter((p) => p !== r2)
+  assert.equal(a.relayOf(fan), undefined)
+})

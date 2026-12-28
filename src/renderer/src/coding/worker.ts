@@ -14,7 +14,7 @@ export {} // a module, so names like `print` don't clash with the browser's glob
 
 const post = (message: unknown) => (self as unknown as Worker).postMessage(message)
 const pins = new Map<number, number>()
-let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null }
+let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {} }
 
 /** Pin value 0 (off) to 1 (fully on); in between is PWM, like a real Pi uses to run a motor at part speed. */
 function setPin(pin: number, value: number): void {
@@ -58,13 +58,30 @@ class LED {
   get is_lit(): boolean { return !!pins.get(this.pin) }
 }
 
+/** A Relay (or anything switched on and off) on a GPIO pin: new OutputDevice(17). on() switches its Fan or Water Pump on. */
+class OutputDevice extends LED {
+  get is_active(): boolean { return this.is_lit }
+  get value(): number { return this.is_lit ? 1 : 0 }
+  set value(v: number) { if (v) this.on(); else this.off() }
+}
+
+/** A Temperature Sensor on a GPIO pin: new TemperatureSensor(4). .temperature is in °C. */
+class TemperatureSensor {
+  private pin: number
+  constructor(pin: number) {
+    this.pin = checkPin(pin, 'TemperatureSensor pin')
+    if (!(this.pin in sensors.temperature)) throw new Error(`No Temperature Sensor is wired to GPIO ${this.pin}. Right-click your sensor and choose Properties to see its pin.`)
+  }
+  get temperature(): number { return sensors.temperature[this.pin] ?? 0 }
+}
+
 /** The MCP3008 chip: a Pi has no analog pins, so knobs and joysticks go through this chip's 8 channels. */
 class MCP3008 {
   private channel: number
   constructor(options: { channel?: number } = {}) {
     const c = options?.channel ?? 0
     if (!Number.isInteger(c) || c < 0 || c > 7) throw new Error(`channel must be a number from 0 to 7, but it was ${String(c)}`)
-    if (sensors.analog === null) throw new Error('No MCP3008 chip: add one (Parts › Inputs). A Pi can’t read a knob on its own.')
+    if (sensors.analog === null) throw new Error('No MCP3008 chip: add one (Parts › Advanced). A Pi can’t read a knob on its own.')
     this.channel = c
   }
   get value(): number { return sensors.analog?.[this.channel] ?? 0 }
@@ -282,6 +299,8 @@ async function runPython(code: string): Promise<void> {
     has_light: (pin: number) => pin in sensors.light,
     light: (pin: number) => sensors.light[pin] ?? 0,
     has_adc: () => sensors.analog !== null,
+    has_temp: (pin: number) => pin in sensors.temperature,
+    temperature: (pin: number) => sensors.temperature[pin] ?? 0,
     screen: (text: string) => post({ type: 'screen', text }),
     analog: (channel: number) => sensors.analog?.[channel] ?? 0,
     has_line: (pin: number) => pin in sensors.line,
@@ -306,9 +325,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, RGBLED, MCP3008, OLED, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
+      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

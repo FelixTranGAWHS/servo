@@ -57,6 +57,11 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   oled: { name: 'OLED Screen', w: 2, h: 1, d: 1, color: 0x1f4e9a }, // a 2.4" 128×64 screen on a blue board, on the I2C pins (like the Color Sensor)
   rgb: { name: 'RGB LED', w: 1, h: 2, d: 1, color: 0xf2f2f2 }, // milky white: three LEDs (red, green, blue) in one lens, mixed by code
   limit: { name: 'Limit Switch', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // a microswitch with a metal lever: pressed when something pushes the lever
+  temp: { name: 'Temperature Sensor', w: 1, h: 2, d: 1, color: 0x1f2226 }, // a little black sensor chip (DS18B20-style): reads °C on one pin
+  moisture: { name: 'Moisture Sensor', w: 1, h: 2, d: 1, color: 0x1b1d20 }, // a soil probe: analog, so it goes through the MCP3008 chip
+  relay: { name: 'Relay', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // a switch a GPIO pin can flip, for battery power to a Fan or Water Pump
+  fan: { name: 'Fan', w: 1, h: 3, d: 1, color: 0x26292e }, // a 40 mm fan standing up, blowing +z
+  pump: { name: 'Water Pump', w: 1, h: 2, d: 1, color: 0x26292e }, // a small pump with a tube that pours forward (+z)
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
   cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
 }
@@ -146,13 +151,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump') {
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -533,6 +538,96 @@ function oledModel(ghost?: THREE.Material): THREE.Group {
   g.userData.pins = Object.fromEntries(pins)
   return g
 }
+/** Temperature Sensor: a little black three-legged sensor (flat face forward) on its module board. userData.pins: signal and ground. */
+function tempModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const boardTop = moduleBoard(g, ghost)
+  for (const x of [-0.00127, 0, 0.00127]) put(g, new THREE.BoxGeometry(0.0005, 0.006, 0.0005), mat(metal), x, boardTop + 0.003, 0.002)
+  const body = new THREE.CylinderGeometry(0.0026, 0.0026, 0.0055, 20, 1, false, -Math.PI / 2, Math.PI) // a half round, flat at -z… turned below
+  put(g, body.rotateY(Math.PI), mat(partMaterial('temp')), 0, boardTop + 0.0088, 0.002, true)
+  put(g, new THREE.BoxGeometry(0.0052, 0.0055, 0.0003), mat(partMaterial('temp')), 0, boardTop + 0.0088, 0.002)
+  g.userData.pins = modulePins(g, boardTop, ghost)
+  return g
+}
+/** Moisture Sensor: a black soil probe standing on its mount, with a white "wet line" near its tip. userData.pins: signal and ground. */
+function moistureModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 1, 1)
+  put(g, new THREE.BoxGeometry(0.02, 0.003, 0.008), mat(ledBoard), 0, MOUNT_TOP + 0.0015, 0)
+  const bottom = MOUNT_TOP + 0.002, h = 0.026
+  put(g, new THREE.BoxGeometry(0.014, h, 0.0016), mat(partMaterial('moisture')), 0, bottom + h / 2, 0, true)
+  put(g, new THREE.BoxGeometry(0.012, 0.0045, 0.0026), mat(darkMetal), 0, bottom + h - 0.004, 0) // its chip, under a cover
+  if (!ghost) put(g, new THREE.BoxGeometry(0.014, 0.0008, 0.0018), whiteLight, 0, bottom + 0.009, 0)
+  const pins = { signal: new THREE.Vector3(-0.00127, bottom + 0.003, -0.0045), ground: new THREE.Vector3(0.00127, bottom + 0.003, -0.0045) }
+  for (const at of Object.values(pins)) put(g, alongZ(new THREE.BoxGeometry(0.0007, 0.0055, 0.0007)), mat(metal), at.x, at.y, at.z + 0.0026)
+  g.userData.pins = pins
+  return g
+}
+/**
+ * Relay: a blue relay cube and a green screw terminal (forward, +z) on its module board.
+ * userData.pins: signal and ground (from the Pi); userData.out: the terminal, where a Fan or Water Pump's wires go.
+ */
+function relayModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const boardTop = moduleBoard(g, ghost)
+  put(g, new THREE.BoxGeometry(0.015, 0.012, 0.013), mat(partMaterial('relay')), 0, boardTop + 0.006, -0.0005, true)
+  put(g, new THREE.BoxGeometry(0.012, 0.007, 0.006), mat(terminalGreen), 0, boardTop + 0.0035, 0.008, true)
+  for (const x of [-0.004, 0, 0.004]) put(g, new THREE.CylinderGeometry(0.0013, 0.0013, 0.0004, 12), mat(metal), x, boardTop + 0.0072, 0.008)
+  g.userData.pins = modulePins(g, boardTop, ghost)
+  g.userData.out = new THREE.Vector3(0, boardTop + 0.007, 0.011)
+  return g
+}
+/** Fan: a 40 mm black fan standing on its mount, blowing forward (+z). userData.blades spins (about z) while it runs. */
+function fanModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  const bottom = -1.5 * LAYER, mountTop = bottom + STUD * 0.2 + 0.0005, black = mat(partMaterial('fan'))
+  put(g, new THREE.BoxGeometry(STUD - 0.002, mountTop - bottom, STUD - 0.002), ghost ?? mountGray, 0, (mountTop + bottom) / 2, 0, true)
+  const size = 0.036, t = 0.003, depth = 0.01, cy = mountTop + size / 2
+  for (const [x, y, w, h] of [[0, -1, size, t], [0, 1, size, t], [-1, 0, t, size], [1, 0, t, size]]) put(g, new THREE.BoxGeometry(w, h, depth), black, x * (size - t) / 2, cy + y * (size - t) / 2, 0, true)
+  put(g, alongZ(new THREE.CylinderGeometry(0.0165, 0.0165, depth * 0.6, 32, 1, true)), mat(rubber), 0, cy, 0) // the round duct inside the frame
+  const blades = new THREE.Group()
+  blades.position.set(0, cy, 0.001)
+  put(blades, alongZ(new THREE.CylinderGeometry(0.0065, 0.0065, 0.006, 24)), black, 0, 0, 0)
+  for (let i = 0; i < 7; i++) {
+    const blade = put(blades, new THREE.BoxGeometry(0.0055, 0.0095, 0.0008), black, 0, 0, 0)
+    blade.geometry.translate(0, 0.0105, 0)
+    blade.rotation.set(0.5, 0, (i / 7) * Math.PI * 2, 'ZXY')
+  }
+  g.add(blades)
+  g.userData.blades = blades
+  const pins = { plus: new THREE.Vector3(-0.0013, mountTop + 0.003, -0.006), minus: new THREE.Vector3(0.0013, mountTop + 0.003, -0.006) }
+  g.userData.pins = pins
+  return g
+}
+/**
+ * Water Pump: a small black pump on its mount, with a clear tube up and over that pours forward (+z).
+ * userData.water: the stream, shown while it runs; userData.pins: plus and minus.
+ */
+function pumpModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 1, 1)
+  const top = MOUNT_TOP + 0.016
+  put(g, new THREE.CylinderGeometry(0.0085, 0.0085, 0.016, 28), mat(partMaterial('pump')), 0, MOUNT_TOP + 0.008, -0.002, true)
+  const tube = mat(tubeClear)
+  put(g, new THREE.CylinderGeometry(0.0022, 0.0022, 0.012, 14), tube, 0, top + 0.004, -0.002)
+  put(g, alongZ(new THREE.CylinderGeometry(0.0022, 0.0022, 0.02, 14)), tube, 0, top + 0.01, 0.008)
+  if (!ghost) {
+    const water = put(g, new THREE.CylinderGeometry(0.0015, 0.0009, 0.02, 12), waterBlue, 0, top - 0.0005, 0.018)
+    water.visible = false
+    water.raycast = () => {}
+    g.userData.water = water
+  }
+  g.userData.pins = { plus: new THREE.Vector3(-0.0013, MOUNT_TOP + 0.004, -0.0105), minus: new THREE.Vector3(0.0013, MOUNT_TOP + 0.004, -0.0105) }
+  return g
+}
+const terminalGreen = new THREE.MeshStandardMaterial({ color: 0x2e8b57, roughness: 0.7 })
+const tubeClear = new THREE.MeshStandardMaterial({ color: 0xdfeff7, roughness: 0.2, transparent: true, opacity: 0.6 })
+const waterBlue = new THREE.MeshStandardMaterial({ color: 0x3aa0ff, roughness: 0.1, transparent: true, opacity: 0.75 })
 /** Knob: a potentiometer on its module board, with a black knob and a white pointer. userData.cap turns (about y) with its value. */
 function knobModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()

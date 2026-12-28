@@ -16,6 +16,8 @@ export interface SensorReadings {
   line: Record<number, boolean>
   /** The MCP3008 chip's channels (0–7): what each knob or joystick axis reads (0–1); null with no chip. */
   analog: Record<number, number> | null
+  /** Each Temperature Sensor's pin: what it reads (°C). */
+  temperature: Record<number, number>
 }
 
 export interface RunnerEvents {
@@ -31,7 +33,7 @@ export class ProgramRunner {
   /** What OLED Screens show: the newest printed lines, or the last OLED.show() text (whichever came last), or the error. */
   screen: { lines: string[]; text: string | null; error: string | null } = { lines: [], text: null, error: null }
   /** The sensors' readings right now (main.ts sets this): sent when the program starts, and again by feed(). */
-  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null })
+  sensors: () => SensorReadings = () => ({ distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {} })
   /** The program has started (Python takes a few seconds to load): a story waits for it. Stays true after it ends, until Stop. */
   ready = false
 

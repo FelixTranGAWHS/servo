@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { isLed, onOnePin, type Assembly, type Part, type WireEnd } from '../parts/assembly'
+import { isLed, onOnePin, onRelay, type Assembly, type Part, type WireEnd } from '../parts/assembly'
 import { physicalPin } from '../parts/servo-pi'
 
 const WHITE = new THREE.Color(0xffffff)
@@ -89,6 +89,7 @@ export class Cables {
       this.rgbWires(piMesh, flow, seen)
       this.adcWires(piMesh, seen)
       this.oledWires(piMesh, seen)
+      this.relayWires(seen)
       this.sensorWires(piMesh, seen)
       this.colorWires(piMesh, seen)
     }
@@ -294,18 +295,39 @@ export class Cables {
       seen.add(`adc:${end}`)
       this.strand(`adc:${end}`, color, chipModel.localToWorld(chipPins[end].clone()), top, [piPlugGeo, piPlugGeo], chipMesh.visible && piMesh.visible, 0)
     }
-    for (const dial of this.assembly.parts.filter((p) => (p.type === 'knob' || p.type === 'joystick') && p.channel !== undefined)) {
+    for (const dial of this.assembly.parts.filter((p) => (p.type === 'knob' || p.type === 'joystick' || p.type === 'moisture') && p.channel !== undefined)) {
       const mesh = this.meshes.get(dial.id)
       const model = mesh?.children[0]
       const pins = model?.userData.pins as Record<string, THREE.Vector3> | undefined
       if (!mesh || !model || !pins) continue
       mesh.updateWorldMatrix(true, true)
-      const ends: [string, number][] = dial.type === 'knob' ? [['signal', dial.channel!]] : [['x', dial.channel!], ['y', dial.channel! + 1]]
+      const ends: [string, number][] = dial.type !== 'joystick' ? [['signal', dial.channel!]] : [['x', dial.channel!], ['y', dial.channel! + 1]]
       for (const [end, channel] of ends) {
         const at = chipPins[`ch${channel}`]
         if (!at) continue
         seen.add(`dial:${dial.id}:${end}`)
         this.strand(`dial:${dial.id}:${end}`, 0xffd43b, model.localToWorld(pins[end].clone()), chipModel.localToWorld(at.clone()), [piPlugGeo, piPlugGeo], mesh.visible && chipMesh.visible, 0)
+      }
+    }
+  }
+
+  /**
+   * Each Fan's and Water Pump's two wires (red +, black −) to its Relay's screw terminal. shortcut: the terminal's lead to the
+   * battery isn't drawn (the power meter counts it); add it if students ask where the power comes from.
+   */
+  private relayWires(seen: Set<string>): void {
+    for (const load of this.assembly.parts.filter((p) => onRelay(p.type))) {
+      const relay = this.assembly.relayOf(load)
+      const mesh = this.meshes.get(load.id), relayMesh = relay && this.meshes.get(relay.id)
+      const pins = mesh?.children[0]?.userData.pins as Record<'plus' | 'minus', THREE.Vector3> | undefined
+      const out = relayMesh?.children[0]?.userData.out as THREE.Vector3 | undefined
+      if (!mesh || !relayMesh || !pins || !out) continue
+      mesh.updateWorldMatrix(true, true)
+      relayMesh.updateWorldMatrix(true, true)
+      for (const [end, color, dx] of [['plus', 0xe53935, -0.003], ['minus', 0x2b2b2b, 0.003]] as const) {
+        const id = `relay:${load.id}:${end}`
+        seen.add(id)
+        this.strand(id, color, mesh.children[0].localToWorld(pins[end].clone()), relayMesh.children[0].localToWorld(out.clone().setX(dx)), [piPlugGeo, piPlugGeo], mesh.visible && relayMesh.visible, 0)
       }
     }
   }

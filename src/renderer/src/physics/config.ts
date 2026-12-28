@@ -50,7 +50,11 @@ export const ELECTRIC = {
   buzzerAmps: 0.025, // A an active buzzer draws while beeping (small 5 V ones: 20–30 mA)
   ledAmps: 0.01, // A one LED draws fully on, through its built-in resistor (10 mm LEDs run at 10–20 mA)
   servoIdleAmps: 0.01, // A a Servo Motor draws holding still with no load (its circuit board)
-  servoStallAmps: 1.2, // A pushing as hard as it can (stalled, or holding a heavy load): standard servos draw 1–2.5 A
+  servoStallAmps: 1.2,
+  relayAmps: 0.07, // A a relay module's coil draws while it's on (5 V modules: 60–80 mA)
+  fanAmps: 0.15, // A a small 5 V fan draws while it runs (40 mm fans: 0.1–0.2 A)
+  pumpAmps: 0.3, // A a small water pump draws while it runs (3–6 V mini pumps: 0.1–0.4 A)
+  // shortcut: fans and pumps draw the same at any voltage and spin at one speed; scale them with the volts if a real one is matched. // A pushing as hard as it can (stalled, or holding a heavy load): standard servos draw 1–2.5 A
 }
 
 /**

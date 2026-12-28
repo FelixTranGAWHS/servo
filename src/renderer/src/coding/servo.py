@@ -83,6 +83,41 @@ class LED:
         return _servo.pin(self._pin) > 0
 
 
+class OutputDevice(LED):
+    """A Relay (or anything switched on and off) on a GPIO pin: OutputDevice(17). on() switches its Fan or Water Pump on."""
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "OutputDevice pin")
+
+    @property
+    def is_active(self):
+        return self.is_lit
+
+    @property
+    def value(self):
+        return 1 if self.is_lit else 0
+
+    @value.setter
+    def value(self, v):
+        self.on() if v else self.off()
+
+
+class TemperatureSensor:
+    """A Temperature Sensor on a GPIO pin: TemperatureSensor(4). .temperature is in °C."""
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "TemperatureSensor pin")
+        if not _servo.has_temp(self._pin):
+            raise ValueError(
+                f"No Temperature Sensor is wired to GPIO {self._pin}. Right-click your sensor and choose Properties to see its pin."
+            )
+
+    @property
+    def temperature(self):
+        _fresh()
+        return _servo.temperature(self._pin)
+
+
 class MCP3008:
     """The MCP3008 chip: a Pi has no analog pins, so knobs and joysticks go through its 8 channels. MCP3008(channel=0).value is 0 to 1."""
 
@@ -90,7 +125,7 @@ class MCP3008:
         if isinstance(channel, bool) or not isinstance(channel, int) or not 0 <= channel <= 7:
             raise ValueError(f"channel must be a number from 0 to 7, but it was {channel!r}")
         if not _servo.has_adc():
-            raise ValueError("No MCP3008 chip: add one (Parts › Inputs). A Pi can't read a knob on its own.")
+            raise ValueError("No MCP3008 chip: add one (Parts › Advanced). A Pi can't read a knob on its own.")
         self._channel = channel
 
     @property
@@ -410,6 +445,8 @@ gpiozero.LightSensor = servo.LightSensor = LightSensor
 gpiozero.LineSensor = servo.LineSensor = LineSensor
 gpiozero.RGBLED = servo.RGBLED = RGBLED
 gpiozero.MCP3008 = servo.MCP3008 = MCP3008
+gpiozero.OutputDevice = servo.OutputDevice = OutputDevice
+servo.TemperatureSensor = TemperatureSensor
 servo.OLED = OLED
 oled = types.ModuleType("oled")
 oled.OLED = OLED

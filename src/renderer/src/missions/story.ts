@@ -90,9 +90,14 @@ export interface Frame {
   colors?: Set<string>
   /** Each Servo Motor's angle now (degrees), in the order they were added. */
   servos?: number[]
+  /** Whether a Fan, or a Water Pump, is running now (its Relay on). */
+  fan?: boolean
+  pump?: boolean
 }
+/** The air and the soil, as the story's sensors read them: °C, and how wet the soil is (0 dry – 1 soaked). */
+export interface Climate { temperature: number; moisture: number }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; buttons?: number; colors?: Set<string> }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -122,6 +127,8 @@ export interface Story {
    * from it, 0–1), the time on its clock (hours, to show), and its lamps and lasers (physics/light.ts).
    */
   light?(t: number): { ambient: number; hour?: number; lamps: Lamp[] }
+  /** The story's air and soil now, if it sets them (otherwise the ☀ panel's), for Temperature and Moisture Sensors. */
+  climate?(t: number): Climate
   /** A way to solve it: what to build (shown as holograms) and a block program for the build's own parts. */
   solution?(part: PartOf): Solution
 }
@@ -166,6 +173,12 @@ export const ADD = {
   button: 'Add a Push Button.',
   lightSensor: 'Add a Light Sensor.',
   servo: 'Add a Servo Motor.',
+  temp: 'Add a Temperature Sensor.',
+  moisture: 'Add a Moisture Sensor (and the MCP3008 Chip it reads through).',
+  adc: 'Add the MCP3008 Chip: the Moisture Sensor reads through it.',
+  relay: 'Add a Relay: a GPIO pin can’t power it on its own.',
+  fan: 'Add a Fan.',
+  pump: 'Add a Water Pump.',
 }
 
 /**

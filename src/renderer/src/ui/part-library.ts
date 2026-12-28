@@ -9,7 +9,7 @@ import { onShaft, teethOf, type GearTool, type Tool } from './build-tool'
  * A part that comes in sizes lists them: the card picks the first, and the little size buttons pick the others.
  */
 type Item = PartType | 'wheel' | 'wheelBig' | GearTool
-const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; sizes?: Item[] }[] }[] = [
+const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: string; desc: string; sizes?: Item[] }[] }[] = [
   { title: 'Structure', items: [
     { tool: 'plate', name: 'Plate', desc: 'a base to build on', sizes: ['plate', 'plate2x4', 'plate2x8', 'plate6x8'] },
     { tool: 'brick1x4', name: 'Brick', desc: 'risers, spacers, walls', sizes: ['brick1x4', 'brick1x2', 'brick2x2', 'brick2x4'] },
@@ -29,19 +29,22 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
     { tool: 'driver', name: 'Motor Driver', desc: 'lets the Pi run 2 motors' },
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
-    { tool: 'rgb', name: 'RGB LED', desc: 'any color: mixes red, green and blue' },
-    { tool: 'segment', name: '7-Segment Display', desc: 'shows 4 digits: numbers, a clock, short words' },
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
-    { tool: 'knob', name: 'Knob', desc: 'turn it during Play (needs the MCP3008 chip)' },
-    { tool: 'joystick', name: 'Joystick', desc: 'push it around during Play (needs the MCP3008 chip)' },
-    { tool: 'adc', name: 'MCP3008 Chip', desc: 'lets the Pi read knobs and joysticks' },
-    { tool: 'limit', name: 'Limit Switch', desc: 'pressed when something bumps its lever' },
     { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },
     { tool: 'motion', name: 'Motion Sensor', desc: 'sees people and pets move' },
     { tool: 'lightSensor', name: 'Light Sensor', desc: 'measures how bright it is' },
     { tool: 'distance', name: 'Distance Sensor', desc: 'measures how far away things are' },
     { tool: 'color', name: 'Color Sensor', desc: 'sees the color below it' },
     { tool: 'line', name: 'Line Sensor', desc: 'sees a dark line on the floor' },
+  ] },
+  // Starts closed so beginners see the basic parts first.
+  { title: 'Advanced', closed: true, items: [
+    { tool: 'rgb', name: 'RGB LED', desc: 'any color: mixes red, green and blue' },
+    { tool: 'segment', name: '7-Segment Display', desc: 'shows 4 digits: numbers, a clock, short words' },
+    { tool: 'knob', name: 'Knob', desc: 'turn it during Play (needs the MCP3008 chip)' },
+    { tool: 'joystick', name: 'Joystick', desc: 'push it around during Play (needs the MCP3008 chip)' },
+    { tool: 'adc', name: 'MCP3008 Chip', desc: 'lets the Pi read knobs and joysticks' },
+    { tool: 'limit', name: 'Limit Switch', desc: 'pressed when something bumps its lever' },
   ] },
   { title: 'Mission', items: [
     { tool: 'cargo', name: 'Cargo Box', desc: 'carry or push it from A to B (Delivery Bot mission)' },
@@ -52,8 +55,8 @@ const GROUPS: { title: string; items: { tool: Item; name: string; desc: string; 
 export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => void): void {
   const pictures = renderThumbnails(GROUPS.flatMap((g) => g.items.map((i) => i.tool)))
   for (const group of GROUPS) {
-    // Each group folds open and closed from its header. Everything starts open.
-    const section = Object.assign(document.createElement('div'), { className: 'library-section' })
+    // Each group folds open and closed from its header. Everything starts open but Advanced.
+    const section = Object.assign(document.createElement('div'), { className: group.closed ? 'library-section collapsed' : 'library-section' })
     const header = Object.assign(document.createElement('button'), { className: 'library-group', title: `Show or hide the ${group.title.toLowerCase()} parts` })
     header.append(
       Object.assign(document.createElement('span'), { className: 'caret', textContent: '▾' }),

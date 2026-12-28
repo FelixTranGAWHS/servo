@@ -25,7 +25,7 @@ export function createDials(o: { dom: HTMLElement; camera: THREE.Camera; assembl
       const cap = model?.userData.cap as THREE.Object3D | undefined
       if (cap) cap.rotation.y = (0.5 - v.x) * KNOB_TURN
       const stick = model?.userData.stick as THREE.Object3D | undefined
-      if (stick) stick.rotation.set((v.y - 0.5) * 2 * STICK_TILT, 0, (0.5 - v.x) * 2 * STICK_TILT)
+      if (stick) stick.rotation.set((0.5 - v.y) * 2 * STICK_TILT, 0, (0.5 - v.x) * 2 * STICK_TILT)
     }
     o.changed()
   }

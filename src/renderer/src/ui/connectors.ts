@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { pinsBetween, type Assembly, type Box } from '../parts/assembly'
+import { pinsOf, type Assembly, type Box } from '../parts/assembly'
 import { U, orient } from '../parts/catalog'
 
 // Connector pins: where parts that touch are joined (Assembly.contactsOf makes a fixed mate for each pair).
@@ -26,7 +26,7 @@ export function createConnectors(scene: THREE.Scene, assembly: Assembly) {
     }
     if (shown.box) for (const p of assembly.contactsOf(shown.box)) pairs.push([shown.box, p])
     for (const [a, b] of pairs) {
-      for (const pin of pinsBetween(a, b)) {
+      for (const pin of pinsOf(a, b)) {
         const mesh = new THREE.Mesh(pinGeo, pinMat)
         mesh.renderOrder = 10 // after the parts, so they don't paint over it
         mesh.position.set(pin.x * U, pin.y * U, pin.z * U)

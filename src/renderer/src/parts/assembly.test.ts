@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Assembly, LAYER_U, STACK_U, STUD_U, pinsBetween, ratioWords, shaftAxis, wheelName, type Box } from './assembly.ts'
+import { Assembly, LAYER_U, STACK_U, STUD_U, cellsOf, pinsBetween, pinsOf, ratioWords, shaftAxis, wheelName, type Box } from './assembly.ts'
 import { orientation, worldSize } from './orientation.ts'
 
 /** Tests are written in studs (x, z, w, d) and plate layers (y, h): this turns them into grid steps. */
@@ -537,4 +537,31 @@ test('Relays: a Fan takes a free Relay, a new Relay takes a Fan or Pump with non
   assert.equal(a.relayOf(fan), r2) // r1 is busy with the Pump
   a.parts = a.parts.filter((p) => p !== r2)
   assert.equal(a.relayOf(fan), undefined)
+})
+
+test('an angle bracket is an L: a part fits in its corner and joins it', () => {
+  const a = new Assembly()
+  const bracket = a.place('bracket', S({ x: 0, y: 0, z: 0, w: 1, h: 3.5, d: 2 }))!
+  assert.deepEqual(cellsOf(bracket), [{ x: 0, y: 0, z: 0, w: 5, h: 2, d: 10 }, { x: 0, y: 2, z: 0, w: 5, h: 5, d: 2 }])
+  const brick = a.place('brick1x2', S({ x: 0, y: 1, z: 0.4, w: 1, h: 3, d: 1 }))! // in the inside corner
+  assert.ok(brick)
+  assert.deepEqual(a.mates, [{ kind: 'fixed', a: brick.id, b: bracket.id }])
+  assert.equal(pinsOf(brick, bracket).length, 2) // one on the flat leaf, one on the standing leaf
+  assert.equal(a.place('brick1x2', S({ x: 0, y: 0, z: 0, w: 1, h: 1, d: 1 })), null) // inside the flat leaf
+  // Turned 180°, the standing leaf moves to the far end.
+  const turned = cellsOf({ ...bracket, rot: 2 })
+  assert.deepEqual(turned[1], { x: 0, y: 2, z: 8, w: 5, h: 5, d: 2 })
+})
+
+test('a hinge and a turntable turn what sits on them, with no motor', () => {
+  for (const type of ['hinge', 'turntable'] as const) {
+    const a = new Assembly()
+    a.place('plate', plateAt(0, 0))
+    const pivot = a.place(type, S({ x: 0, y: 1, z: 0, w: 2, h: 1, d: type === 'hinge' ? 1 : 2 }))!
+    const lid = a.place('plate', S({ x: 0, y: 2, z: 0, w: 4, h: 1, d: 6 }))!
+    assert.deepEqual(a.mates.find((m) => m.a === lid.id), { kind: 'revolute', a: lid.id, b: pivot.id }, type)
+    assert.deepEqual(a.onServoHorn(pivot.id), [lid.id])
+    assert.equal(a.groups().length, 2, type)
+    assert.deepEqual(a.jammedPivots(), [])
+  }
 })

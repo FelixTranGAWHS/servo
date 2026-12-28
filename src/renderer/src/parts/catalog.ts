@@ -25,6 +25,11 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   brick2x2: { name: 'Brick 2×2', w: 2, h: 3, d: 2, color: 0x6e6e6e },
   brick2x4: { name: 'Brick 2×4', w: 2, h: 3, d: 4, color: 0x6e6e6e },
   bar1x8: { name: 'Bar 1×8', w: 1, h: 1, d: 8, color: 0xb9c1ca },
+  // Angle Brackets: a metal L (a flat leaf one layer thick, an upright leaf a stud tall at its back), with holes like a bar's.
+  bracket: { name: 'Angle Bracket 1 wide', w: 1, h: 3.5, d: 2, color: 0xb9c1ca, size: '1 wide' },
+  bracket2: { name: 'Angle Bracket 2 wide', w: 2, h: 3.5, d: 2, color: 0xb9c1ca, size: '2 wide' },
+  hinge: { name: 'Hinge', w: 2, h: 1, d: 1, color: 0x9aa3ad }, // its top leaf swings freely on a pin along its back edge
+  turntable: { name: 'Turntable', w: 2, h: 1, d: 2, color: 0x4a4f57 }, // its round top spins freely, like a lazy Susan
   bar1x12: { name: 'Bar 1×12', w: 1, h: 1, d: 12, color: 0xb9c1ca },
   // Rods: one grid step (8 mm) square, the length along x, so they fit a bar's hole and turn like an axle's rod.
   rod4: { name: 'Rod 4', w: 4, h: 0.5, d: 0.2, color: 0xc4cad1, size: '4' },
@@ -151,13 +156,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump') {
-    mesh = new THREE.Mesh(blockGeo, hitBoxMat)
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump' || type === 'bracket' || type === 'bracket2' || type === 'hinge' || type === 'turntable') {
+    mesh = new THREE.Mesh(type.startsWith('bracket') ? bracketHitBox(W, H, D) : blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -191,6 +196,60 @@ function studsFor(b: Box, H: number, material: THREE.Material): THREE.Mesh {
 const barMetal = new THREE.MeshStandardMaterial({ color: CATALOG.bar1x8.color, metalness: 0.6, roughness: 0.35 })
 
 /** A bar's hole grid: a dark round hole on every grid cell, top and bottom, since the holes go right through (rods fit them). */
+/** A bracket's two leaves (see cellsOf in assembly.ts), in its own frame, centered: the flat one, then the upright one. */
+function bracketLeaves(W: number, H: number, D: number): [number, number, number, number, number, number][] { // [x, y, z, w, h, d] of each
+  const t = 2 * U // one layer
+  return [[0, -H / 2 + t / 2, 0, W, t, D], [0, t / 2, -D / 2 + t / 2, W, H - t, t]]
+}
+/** The bracket's hit box: just its L, so aiming into the corner reaches whatever is there (or the leaves' inside faces). */
+function bracketHitBox(W: number, H: number, D: number): THREE.BufferGeometry {
+  return mergeGeometries(bracketLeaves(W, H, D).map(([x, y, z, w, h, d]) => new THREE.BoxGeometry(w - GAP, h, d - GAP).translate(x, y, z)))
+}
+/** Angle Bracket: two metal leaves at a right angle, with a hole through every stud of each (like a bar's). */
+function bracketModel(W: number, H: number, D: number, ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), metal = ghost ?? barMetal
+  for (const [x, y, z, w, h, d] of bracketLeaves(W, H, D)) put(g, new RoundedBoxGeometry(w - GAP, h, d - GAP, 2, 0.0015), metal, x, y, z, true)
+  const holes: THREE.BufferGeometry[] = [], n = Math.round(W / STUD), t = 2 * U
+  for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) * STUD - W / 2
+    holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).rotateX(-Math.PI / 2).translate(x, -H / 2 + t + 0.0002, D / 2 - STUD / 2)) // the flat leaf's front stud
+    holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).translate(x, H / 2 - STUD / 2, -D / 2 + t + 0.0002)) // the upright leaf, facing forward
+    holes.push(new THREE.CircleGeometry(STUD * 0.16, 20).rotateY(Math.PI).translate(x, H / 2 - STUD / 2, -D / 2 - 0.0002)) // and behind
+  }
+  put(g, mergeGeometries(holes), ghost ?? holeDark, 0, 0, 0)
+  return g
+}
+/**
+ * Hinge: a gray block with a metal leaf on top, joined by a pin (knuckle) along its back edge (-z). userData.leaf turns about
+ * its x (the pin) with whatever sits on it; userData.pin is where the pin is.
+ */
+function hingeModel(W: number, H: number, D: number, ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), mat = (m: THREE.Material) => ghost ?? m
+  const leafT = 0.003, r = 0.0035
+  put(g, new THREE.BoxGeometry(W - GAP, H - leafT, D - GAP), mat(partMaterial('hinge')), 0, -leafT / 2, 0, true)
+  const pin = new THREE.Vector3(0, H / 2 - r, -D / 2 + r)
+  for (const k of [-1, 0, 1]) put(g, alongX(new THREE.CylinderGeometry(r, r, W / 3 - 0.001, 16)), mat(metal), k * W / 3, pin.y, pin.z) // the knuckles
+  const leaf = new THREE.Group()
+  leaf.position.copy(pin)
+  put(leaf, new THREE.BoxGeometry(W - GAP, leafT, D - GAP - r), mat(metal), 0, r - leafT / 2, (D - r) / 2 - r / 2, true)
+  for (const k of [-1, 1]) put(leaf, new THREE.CylinderGeometry(0.0022, 0.0022, 0.0006, 12), mat(darkMetal), k * W / 4, r + 0.0003, D / 2 - r) // its screws
+  g.add(leaf)
+  g.userData.leaf = leaf
+  return g
+}
+/** Turntable: a dark square base with a round top on a bearing. userData.horn spins (about y) with whatever sits on it. */
+function turntableModel(W: number, H: number, D: number, ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), mat = (m: THREE.Material) => ghost ?? m
+  put(g, new THREE.BoxGeometry(W - GAP, H * 0.45, D - GAP), mat(partMaterial('turntable')), 0, -H / 2 + H * 0.225, 0, true)
+  put(g, new THREE.CylinderGeometry(W * 0.44, W * 0.44, H * 0.1, 40), mat(metal), 0, -H / 2 + H * 0.5, 0) // the bearing ring
+  const top = new THREE.Group()
+  top.position.y = -H / 2 + H * 0.55
+  put(top, new THREE.CylinderGeometry(W * 0.46, W * 0.46, H * 0.45, 48), mat(mountGray), 0, H * 0.225, 0, true)
+  put(top, new THREE.BoxGeometry(0.003, 0.0006, W * 0.38), mat(partMaterial('turntable')), 0, H * 0.45 + 0.0003, W * 0.2) // a line, so you see it turn
+  g.add(top)
+  g.userData.horn = top
+  return g
+}
 function barHoles(b: Box, H: number, ghost?: THREE.Material): THREE.Mesh {
   const holes: THREE.BufferGeometry[] = []
   for (let i = 0; i < b.w / STUD_U; i++) {

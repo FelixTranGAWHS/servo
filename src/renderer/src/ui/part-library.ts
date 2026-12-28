@@ -15,6 +15,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'brick1x4', name: 'Brick', desc: 'risers, spacers, walls', sizes: ['brick1x4', 'brick1x2', 'brick2x2', 'brick2x4'] },
     { tool: 'bar1x8', name: 'Bar', desc: 'long metal frame with holes', sizes: ['bar1x8', 'bar1x12'] },
     { tool: 'rod4', name: 'Rod', desc: 'goes through bar holes: joins bars, or is an axle', sizes: ['rod4', 'rod8', 'rod12'] },
+    { tool: 'bracket', name: 'Angle Bracket', desc: 'an L: joins a flat part to a standing one', sizes: ['bracket', 'bracket2'] },
   ] },
   { title: 'Motion', items: [
     { tool: 'motor', name: 'Motor', desc: 'spins a wheel' },
@@ -23,6 +24,8 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'gear24', name: 'Gear', desc: 'turns another shaft: slower and stronger, or faster', sizes: ['gear8', 'gear24', 'gear40'] },
     { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },
     { tool: 'caster', name: 'Caster', desc: 'lets robots turn' },
+    { tool: 'hinge', name: 'Hinge', desc: 'a free joint: lids, doors, flaps' },
+    { tool: 'turntable', name: 'Turntable', desc: 'its top spins freely: lazy Susans, rotating bases' },
   ] },
   { title: 'Electronics', items: [
     { tool: 'pi', name: 'Servo Pi', desc: 'runs your code' },

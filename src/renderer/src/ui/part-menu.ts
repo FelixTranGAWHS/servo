@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, pinsBetween, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, isBracket, isPivot, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -100,8 +100,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       const mates = assembly.mates.filter((m) => m.a === id || m.b === id)
         .map((m) => {
           const other = m.a === id ? m.b : m.a, part = assembly.parts.find((p) => p.id === other)
-          const pins = m.kind === 'fixed' && part ? pinsBetween(item, part).length : 0
-          if (m.kind === 'revolute') return part?.type === 'servo' && onHorn(part, item) ? `Turns on the horn of ${title(assembly, other)}` : `Turns ${title(assembly, other)} (on its horn)`
+          const pins = m.kind === 'fixed' && part ? pinsOf(item, part).length : 0
+          if (m.kind === 'revolute') return part && 'type' in part && isPivot(part.type) && onHorn(part, item) ? `Turns on the ${part.type === 'servo' ? 'horn' : part.type === 'hinge' ? 'leaf' : 'top'} of ${title(assembly, other)}` : `Turns ${title(assembly, other)} (on its ${'type' in item && item.type === 'hinge' ? 'leaf' : 'type' in item && item.type === 'turntable' ? 'top' : 'horn'})`
           return `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, other)}${pins ? ` · ${pins} pin${pins > 1 ? 's' : ''}` : ''}`
         })
       rows.push(['Mates', mates.join('\n') || 'None (resting on the floor)'])
@@ -196,6 +196,13 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['About', 'Sees the color below it. Hang it over the floor.'])
       }
       if (item.type === 'pi') rows.push(['About', 'Runs your code. Parts plug into its pins.'])
+      if (isBracket(item.type)) rows.push(['About', 'An L shape: one leaf lies flat, one stands up. Parts snap onto either leaf.'])
+      if (item.type === 'hinge' || item.type === 'turntable') {
+        const on = assembly.onServoHorn(item.id)
+        rows.push([item.type === 'hinge' ? 'On its leaf' : 'On its top', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet'])
+        if (assembly.jammedPivots().includes(item)) rows.push(['Careful', "It can't turn: what's on it touches other parts."])
+        rows.push(['About', item.type === 'hinge' ? 'Its top leaf swings up on a pin (0–180°). No motor: gravity and pushes move it.' : 'Its top spins freely all the way round. No motor: push it, or let a gear or wheel turn it.'])
+      }
       if (item.type === 'driver') driverRows(item, rows)
       if (isBattery(item.type)) batteryRows(item, rows)
     }

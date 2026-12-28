@@ -8,6 +8,7 @@ export type PartType =
   | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
+  | 'bracket' | 'bracket2' | 'hinge' | 'turntable'
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
@@ -16,7 +17,7 @@ export type PartType =
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
 /** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
-export const isStructure = (type: PartType) => /^(plate|brick|bar|rod)/.test(type)
+export const isStructure = (type: PartType) => /^(plate|brick|bar|rod|bracket)/.test(type)
 /** Rods: thin metal rods that go through the holes of bars, joining them, and spin wheels or gears on their ends like an axle. */
 export const isRod = (type: PartType) => type.startsWith('rod')
 /** Parts with a shaft that takes a wheel or gear on each end: motors, axles and rods. */
@@ -110,6 +111,28 @@ const mid = (b: Box, i: number) => lo(b, i) + len(b, i) / 2
 /** The two axes across axis i. */
 const across = (i: number) => [0, 1, 2].filter((k) => k !== i)
 
+/** Angle Brackets: an L, a flat leaf (one layer) with an upright leaf (a stud tall) along its back edge. */
+export const isBracket = (type: PartType) => type.startsWith('bracket')
+/** Parts whose top turns: a Servo Motor's horn (to an angle), a Turntable's top (freely, around its up) and a Hinge's leaf (freely, around its pin). */
+export const isPivot = (type: PartType) => type === 'servo' || type === 'turntable' || type === 'hinge'
+/**
+ * The solid blocks a part is made of, in the world (grid steps): its box, except a bracket, which is two blocks (its leaves),
+ * leaving the corner inside the L free for other parts.
+ */
+export function cellsOf(p: Placed & { type: PartType }): Box[] {
+  if (!isBracket(p.type)) return [p]
+  const m = orientation(p.up, p.rot)
+  const size = [p.w, p.h, p.d]
+  const local = [0, 1, 2].map((j) => size[[0, 1, 2].find((r) => m[3 * r + j] !== 0)!]) // the part's own width, height and depth
+  const leaves = [[0, local[0], 0, 2, 0, local[2]], [0, local[0], 2, local[1], 0, 2]] // [x0, x1, y0, y1, z0, z1], from its corner
+  return leaves.map(([x0, x1, y0, y1, z0, z1]) => {
+    // Turn each corner about the part's middle, then put it in the world.
+    const corner = (lx: number, ly: number, lz: number) => [0, 1, 2].map((r) => m[3 * r] * (lx - local[0] / 2) + m[3 * r + 1] * (ly - local[1] / 2) + m[3 * r + 2] * (lz - local[2] / 2) + lo(p, r) + size[r] / 2)
+    const a = corner(x0, y0, z0), b = corner(x1, y1, z1)
+    return { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), z: Math.min(a[2], b[2]), w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]), d: Math.abs(b[2] - a[2]) }
+  })
+}
+
 /** A gear's pitch radius in grid steps. 16 teeth per stud of radius, so an 8- and a 24-tooth gear mesh 2 studs apart. */
 export const gearRadius = (teeth: Teeth) => (teeth * STUD_U) / 16
 /** A wheel's or gear's disk on its shaft end: along the shaft (axis a) from a0 to a1, centered at (u, v) across it, outer radius r. */
@@ -192,6 +215,11 @@ export function pinsBetween(a: Box, b: Box): Pin[] {
     return { x: p[0], y: p[1], z: p[2], axis: AXES[i] }
   }))
 }
+
+/** Pins between two parts, leaf by leaf for brackets. */
+export const pinsOf = (a: Box & Partial<Part>, b: Box & Partial<Part>) =>
+  cellsBox(a).flatMap((x) => cellsBox(b).flatMap((y) => pinsBetween(x, y)))
+const cellsBox = (p: Box & Partial<Part>) => (p.type ? cellsOf(p as Part) : [p])
 
 /**
  * Is (u, v), across axis a, the middle of one of this bar's holes? A bar has a hole through every stud of its face,
@@ -365,10 +393,13 @@ export class Assembly {
    * Parts touching this box face to face, on any side: the parts it would snap onto (fixed mates). Parts under it come first,
    * so a part resting on a plate hangs under that plate in the build tree.
    */
-  contactsOf(box: Box): Part[] {
-    const below = this.parts.filter((p) => p.y + p.h === box.y && footprintsOverlap(p, box))
-    return [...below, ...this.parts.filter((p) => !below.includes(p) && [0, 1, 2].some((i) => touchOn(p, box, i)))]
+  contactsOf(box: Box, cells: Box[] = [box]): Part[] {
+    const pairs = (p: Part, test: (a: Box, b: Box) => boolean) => cellsOf(p).some((a) => cells.some((b) => test(a, b)))
+    const below = this.parts.filter((p) => pairs(p, (a, b) => a.y + a.h === b.y && footprintsOverlap(a, b)))
+    return [...below, ...this.parts.filter((p) => !below.includes(p) && pairs(p, (a, b) => [0, 1, 2].some((i) => touchOn(a, b, i))))]
   }
+  /** Whether this box runs into any part's solid blocks (a bracket's corner is free). */
+  private hits(box: Box): Part[] { return this.parts.filter((p) => cellsOf(p).some((c) => overlaps(c, box))) }
 
   /**
    * The bars a rod in this box would go through, or null if it would go through anything else (only bars' holes take a rod,
@@ -376,7 +407,7 @@ export class Assembly {
    */
   rodThrough(box: Box): Part[] | null {
     const a = rodAxis(box), [i, k] = across(a)
-    const hit = this.parts.filter((p) => overlaps(p, box))
+    const hit = this.hits(box)
     return hit.every((p) => barHoleAt(p, a, mid(box, i), mid(box, k))) ? hit : null
   }
 
@@ -384,7 +415,7 @@ export class Assembly {
   canPlace(box: Box, type?: PartType): boolean {
     if (box.y < 0) return false
     if (type && isRod(type)) { if (!this.rodThrough(box)?.length) return false }
-    else if (this.parts.some((p) => overlaps(p, box))) return false
+    else if (this.hits(box).length) return false // shortcut: a new bracket needs its whole box clear, corner too; parts can sit in its corner after
     if (this.wheels.some((w) => diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w, this.outset(w.motorId, w.side, w.teeth)), box))) return false
     return box.y === 0 || (!!type && isRod(type)) || this.contactsOf(box).length > 0 // a rod is held by its bars
   }
@@ -396,7 +427,7 @@ export class Assembly {
    * Null if nothing fits.
    */
   restingY(box: Box, from = 0): number | null {
-    const tops = this.parts.filter((p) => footprintsOverlap(p, box)).map((p) => p.y + p.h)
+    const tops = this.parts.flatMap(cellsOf).filter((c) => footprintsOverlap(c, box)).map((c) => c.y + c.h)
     return [...new Set([0, ...tops])].filter((y) => y >= from).sort((a, b) => a - b).find((y) => this.canPlace({ ...box, y })) ?? null
   }
 
@@ -405,7 +436,7 @@ export class Assembly {
     const heights = new Set([from])
     for (const c of clip.parts) {
       const at = { ...c.box, x: c.box.x + x, z: c.box.z + z }
-      for (const p of this.parts) if (footprintsOverlap(p, at)) heights.add(p.y + p.h - c.box.y)
+      for (const p of this.parts.flatMap(cellsOf)) if (footprintsOverlap(p, at)) heights.add(p.y + p.h - c.box.y)
     }
     return [...heights].filter((y) => y >= from).sort((a, b) => a - b).find((y) => this.canPaste(clip, x, y, z)) ?? null
   }
@@ -435,9 +466,9 @@ export class Assembly {
       const slot = [0, 1, 2, 3].find((s) => !taken.has(s))
       if (slot !== undefined) part.slot = slot // a 5th driver is a spare: the header has pins for 4
     }
-    const joined = new Set([...(isRod(type) ? this.rodThrough(box)! : []), ...this.contactsOf(box)]) // a rod also holds the bars it goes through
+    const joined = new Set([...(isRod(type) ? this.rodThrough(box)! : []), ...this.contactsOf(box, cellsOf({ ...box, type, rot: part.rot, up: part.up }))]) // a rod also holds the bars it goes through
     for (const s of joined) {
-      const turns = (s.type === 'servo' && onHorn(s, box)) || (type === 'servo' && onHorn(part, s)) // on a servo's horn, it turns with it
+      const turns = (isPivot(s.type) && onHorn(s, box)) || (isPivot(type) && onHorn(part, s)) // on a servo's horn (or a turntable or hinge), it turns with it
       this.mates.push({ kind: turns ? 'revolute' : 'fixed', a: part.id, b: s.id })
     }
     this.parts.push(part)
@@ -615,9 +646,11 @@ export class Assembly {
     return [...gone]
   }
 
-  /** The parts sitting on this Servo Motor's horn (they turn with it). */
+  /** The parts sitting on this Servo Motor's horn, or a Turntable's top or a Hinge's leaf (they turn with it). */
   onServoHorn(servoId: number): number[] {
+    const pivot = this.parts.find((p) => p.id === servoId)
     return this.mates.filter((m) => m.kind === 'revolute' && (m.a === servoId || m.b === servoId)).map((m) => (m.a === servoId ? m.b : m.a))
+      .filter((id) => { const p = this.parts.find((q) => q.id === id); return !!pivot && !!p && onHorn(pivot, p) }) // not the horn it sits on itself
   }
 
   /**
@@ -625,8 +658,12 @@ export class Assembly {
    * like a plate on the horn that also rests on a brick beside the servo. A real one would stall and buzz.
    */
   jammedServos(): Part[] {
+    return this.jammedPivots().filter((p) => p.type === 'servo')
+  }
+  /** Servo Motors, Turntables and Hinges that can't turn (see jammedServos). */
+  jammedPivots(): Part[] {
     const groupOf = new Map(this.groups().flatMap((g, i) => g.map((p) => [p.id, i] as const)))
-    return this.parts.filter((p) => p.type === 'servo' && this.onServoHorn(p.id).some((id) => groupOf.get(id) === groupOf.get(p.id)))
+    return this.parts.filter((p) => isPivot(p.type) && this.onServoHorn(p.id).some((id) => groupOf.get(id) === groupOf.get(p.id)))
   }
 
   /** Motors not mounted on any structure (plate, brick or bar). On Play they roll their own body around their wheels. */
@@ -645,7 +682,7 @@ export class Assembly {
     const root = new Map(this.parts.map((p) => [p.id, p.id]))
     const find = (id: number): number => (root.get(id) === id ? id : find(root.get(id)!))
     for (const m of this.mates) if (m.kind === 'fixed') root.set(find(m.a), find(m.b))
-    for (const servo of this.parts.filter((p) => p.type === 'servo')) {
+    for (const servo of this.parts.filter((p) => isPivot(p.type))) {
       const [first, ...rest] = this.onServoHorn(servo.id)
       for (const id of rest) root.set(find(id), find(first))
     }

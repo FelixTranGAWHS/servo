@@ -24,6 +24,7 @@ export const PHYSICS = {
   // jitters: a tiny error kicks it past the target and back every physics step.
   servoStiffness: 10, // N·m per radian
   servoDamping: 0.5, // N·m per rad/s: enough that a long arm (a 2×8 plate) settles without swinging past its angle
+  hingeFriction: 0.004, // N·m a free Hinge or Turntable takes to turn: a little, so a bump doesn't swing it forever
   servoFriction: 0.05, // N·m it takes to turn the horn by hand with no signal (its gears resist)
 }
 

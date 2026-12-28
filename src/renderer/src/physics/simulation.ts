@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
 import { CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
-import { gearRadius, isBattery, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
+import { cellsOf, gearRadius, isBattery, isPivot, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -33,7 +33,7 @@ export class Simulation {
    * where the program wants it (null: no signal, so it goes limp). joint and horn (the body on it) are null when nothing
    * sits on the horn: then nothing holds it back, and the horn just follows the target. A jammed servo can't turn at all.
    */
-  private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null }[] = []
+  private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null; free: boolean; spin: 'x' | 'y' }[] = []
   private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
@@ -62,13 +62,16 @@ export class Simulation {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, lift, 0).setCanSleep(false))
       for (const p of group) {
         const c = partCenter(p)
-        const collider = RAPIER.ColliderDesc.cuboid((p.w * U) / 2, (p.h * U) / 2, (p.d * U) / 2)
-          .setTranslation(c.x, c.y, c.z)
-          .setFriction(PHYSICS.partFriction)
-          .setRestitution(PHYSICS.restitution)
-        // Batteries get their real mass (cells are dense); other parts the average plastic density.
-        if (isBattery(p.type)) collider.setMass(partMass(p.type, p)); else collider.setDensity(PHYSICS.partDensity)
-        this.world.createCollider(collider, body)
+        for (const cell of cellsOf(p)) { // one block, or a bracket's two leaves
+          const at = partCenter(cell)
+          const collider = RAPIER.ColliderDesc.cuboid((cell.w * U) / 2, (cell.h * U) / 2, (cell.d * U) / 2)
+            .setTranslation(at.x, at.y, at.z)
+            .setFriction(PHYSICS.partFriction)
+            .setRestitution(PHYSICS.restitution)
+          // Batteries get their real mass (cells are dense); other parts the average plastic density.
+          if (isBattery(p.type)) collider.setMass(partMass(p.type, p)); else collider.setDensity(PHYSICS.partDensity)
+          this.world.createCollider(collider, body)
+        }
         if (p.type === 'caster') {
           // The ball is part of the robot's body (so it can poke through the plate without colliding with it).
           // shortcut: a frictionless sliding ball stands in for a rolling one; fine on flat floors, upgrade to a ball joint for slopes.
@@ -128,11 +131,16 @@ export class Simulation {
     }
     // Each Servo Motor's horn: a hinge along the servo's up, at the middle of its top face, between the servo's body and the
     // body of what's built on the horn (see Assembly.groups). Its motor is told to go to an angle, not to spin.
-    const jammed = new Set(assembly.jammedServos().map((p) => p.id))
-    for (const part of assembly.parts.filter((p) => p.type === 'servo')) {
-      const base = bodyOf.get(part.id)!
-      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(partQuaternion(part)).round()
-      const pivot = partCenter(part).addScaledVector(axis, (Math.abs(axis.dot(new THREE.Vector3(part.w, part.h, part.d))) * U) / 2)
+    // A Turntable's top turns the same way, freely; a Hinge's leaf turns about the pin along its back edge (the part's own x).
+    const jammed = new Set(assembly.jammedPivots().map((p) => p.id))
+    for (const part of assembly.parts.filter((p) => isPivot(p.type))) {
+      const base = bodyOf.get(part.id)!, turn = partQuaternion(part), hinge = part.type === 'hinge', free = part.type !== 'servo'
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(turn).round()
+      const axis = hinge ? new THREE.Vector3(1, 0, 0).applyQuaternion(turn).round() : up
+      const model = meshes.get(part.id)?.children[0]
+      const pin = model?.userData.leaf ? (model.userData.leaf as THREE.Object3D).position.clone() : null // the hinge's pin, in its own frame
+      const pivot = hinge && pin ? pin.applyQuaternion(turn).add(partCenter(part))
+        : partCenter(part).addScaledVector(up, (Math.abs(up.dot(new THREE.Vector3(part.w, part.h, part.d))) * U) / 2)
       const on = assembly.onServoHorn(part.id)[0]
       const horn = on !== undefined && !jammed.has(part.id) ? bodyOf.get(on)! : null
       let joint: RAPIER.RevoluteImpulseJoint | null = null
@@ -140,10 +148,11 @@ export class Simulation {
         joint = this.world.createImpulseJoint(RAPIER.JointData.revolute(pivot, pivot, axis), base, horn, true) as RAPIER.RevoluteImpulseJoint
         joint.setContactsEnabled(false) // the horn's load rests on the servo's top: that mustn't drag
         joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
-        joint.setLimits(-Math.PI / 2, Math.PI / 2) // 0° to 180°
+        if (part.type === 'servo') joint.setLimits(-Math.PI / 2, Math.PI / 2) // 0° to 180°
+        if (hinge) joint.setLimits(-Math.PI, 0) // from shut (lying on it) up and over, flat the other side
       }
-      const hornMesh = (meshes.get(part.id)?.children[0]?.userData.horn as THREE.Object3D | undefined) ?? null
-      this.servos.push({ part, joint, base, horn, axis, angle: 0, target: 0, goal: null, jammed: jammed.has(part.id), hornMesh })
+      const hornMesh = ((hinge ? model?.userData.leaf : model?.userData.horn) as THREE.Object3D | undefined) ?? null
+      this.servos.push({ part, joint, base, horn, axis, angle: 0, target: 0, goal: null, jammed: jammed.has(part.id), hornMesh, free, spin: hinge ? 'x' : 'y' })
     }
     this.setMotorPowers(() => 0)
     this.setServos(() => null)
@@ -155,6 +164,7 @@ export class Simulation {
    */
   setServos(goalOf: (servo: Part) => number | null): void {
     for (const s of this.servos) {
+      if (s.free) continue // a Turntable or Hinge has no motor
       const deg = goalOf(s.part)
       s.goal = deg === null ? null : ((Math.max(0, Math.min(180, deg)) - 90) * Math.PI) / 180
     }
@@ -194,7 +204,7 @@ export class Simulation {
         }
       } else if (s.joint) {
         s.target = s.angle // limp: when a signal comes back, it starts from where the horn is
-        s.joint.setMotorMaxForce(PHYSICS.servoFriction)
+        s.joint.setMotorMaxForce(s.free ? PHYSICS.hingeFriction : PHYSICS.servoFriction)
         s.joint.configureMotorVelocity(0, 1)
       } else s.target = s.angle
       if (!s.joint) s.angle = s.target // nothing on the horn: nothing holds it back
@@ -213,7 +223,7 @@ export class Simulation {
         if (s.angle > Math.PI) s.angle -= 2 * Math.PI
         if (s.angle < -Math.PI) s.angle += 2 * Math.PI
       }
-      if (s.hornMesh) s.hornMesh.rotation.y = s.angle // the horn is drawn the part's own way up: its y is the servo's axis
+      if (s.hornMesh) s.hornMesh.rotation[s.spin] = s.angle // drawn the part's own way up: its y (or a hinge's x) is the axis
     }
   }
 
@@ -287,7 +297,7 @@ export class Simulation {
       mesh.position.copy(home)
       mesh.quaternion.copy(homeTurn)
     }
-    for (const s of this.servos) if (s.hornMesh) s.hornMesh.rotation.y = 0
+    for (const s of this.servos) if (s.hornMesh) s.hornMesh.rotation[s.spin] = 0
     this.world.free()
   }
 }

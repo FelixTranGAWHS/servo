@@ -585,3 +585,15 @@ test('a Rack meshes with a gear whose pitch circle touches its teeth; it slides 
   a.place('brick1x2', { x: 15, y: 2, z: 10, w: 5, h: 6, d: 10 })
   assert.deepEqual(a.jammedRacks().map((p) => p.id), [rack.id])
 })
+
+test('a Conveyor Belt is driven at its head roller: a motor in line beside its far end turns it, one at its middle does not', () => {
+  const a = new Assembly()
+  const belt = a.place('conveyor', { x: 0, y: 0, z: 0, w: 10, h: 4, d: 40 })!
+  const middle = a.place('motor', { x: 10, y: 0, z: 15, w: 5, h: 4, d: 10 })!
+  assert.equal(a.driveOf(belt.id), null)
+  a.remove(middle.id)
+  const head = a.place('motor', { x: 10, y: 0, z: 33, w: 5, h: 4, d: 10 })! // its middle (z 38) lines up with the roller (z 36–40)
+  assert.equal(a.driveOf(belt.id)?.motor, head)
+  assert.equal(a.canAttachWheel(belt.id, -1), false) // a belt takes a gear on its roller, not a wheel
+  assert.equal(a.canAttachWheel(belt.id, -1, 8), true)
+})

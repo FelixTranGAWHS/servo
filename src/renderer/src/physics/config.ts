@@ -24,6 +24,9 @@ export const PHYSICS = {
   // jitters: a tiny error kicks it past the target and back every physics step.
   servoStiffness: 10, // N·m per radian
   servoDamping: 0.5, // N·m per rad/s: enough that a long arm (a 2×8 plate) settles without swinging past its angle
+  beltGrip: 0.8, // how hard a Conveyor Belt pulls what sits on it toward its speed, like friction (× weight)
+  parcelFriction: 0.3, // a story's cardboard parcels on plastic: they slide along a fence or arm easily
+  beltSlide: 0.1, // its friction any other way: low, so a fence across it can slide parcels off its side (beltGrip does the carrying)
   hingeFriction: 0.004, // N·m a free Hinge or Turntable takes to turn: a little, so a bump doesn't swing it forever
   servoFriction: 0.05, // N·m it takes to turn the horn by hand with no signal (its gears resist)
 }

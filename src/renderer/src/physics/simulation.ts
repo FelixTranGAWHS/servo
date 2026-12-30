@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
-import { CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
+import { BELT_ROLLER, CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
 import { cellsOf, gearRadius, isBattery, isPivot, isRack, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
@@ -34,6 +34,11 @@ export class Simulation {
    * sits on the horn: then nothing holds it back, and the horn just follows the target. A jammed servo can't turn at all.
    */
   private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null; free: boolean; spin: 'x' | 'y' }[] = []
+  /**
+   * Every Conveyor Belt: its collider, the motor turning its roller (and the ratio), the belt's speed now (m/s, along the part's
+   * own +z on top), and its cleats' mesh, slid to show it running.
+   */
+  private belts: { part: Part; body: RAPIER.RigidBody; collider: RAPIER.Collider; drive: { motor: Part; ratio: number } | null; speed: number; run: number; cleats: THREE.Object3D | null; spacing: number }[] = []
   private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
@@ -70,7 +75,12 @@ export class Simulation {
             .setRestitution(PHYSICS.restitution)
           // Batteries get their real mass (cells are dense); other parts the average plastic density.
           if (isBattery(p.type)) collider.setMass(partMass(p.type, p)); else collider.setDensity(PHYSICS.partDensity)
-          this.world.createCollider(collider, body)
+          if (p.type === 'conveyor') collider.setFriction(PHYSICS.beltSlide).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+          const made = this.world.createCollider(collider, body)
+          if (p.type === 'conveyor') {
+            const model = meshes.get(p.id)?.children[0]
+            this.belts.push({ part: p, body, collider: made, drive: assembly.driveOf(p.id), speed: 0, run: 0, cleats: (model?.userData.belt as THREE.Object3D) ?? null, spacing: (model?.userData.spacing as number) ?? 1 })
+          }
         }
         if (p.type === 'caster') {
           // The ball is part of the robot's body (so it can poke through the plate without colliding with it).
@@ -257,6 +267,13 @@ export class Simulation {
    * and stronger.
    */
   setMotorPowers(powerOf: (motor: Part) => number, voltsOf: (motor: Part) => number = () => ELECTRIC.motorRatedVolts): void {
+    // A belt's roller turns like a driven wheel's would with no load; its top moves at that spin × the roller's radius.
+    // shortcut: what rides the belt doesn't slow its motor; fine for light boxes, upgrade to a roller body for heavy loads.
+    for (const b of this.belts) {
+      const power = b.drive ? Math.max(-1, Math.min(1, powerOf(b.drive.motor))) : 0, scale = b.drive ? Math.max(0, voltsOf(b.drive.motor) / ELECTRIC.motorRatedVolts) : 0
+      // The roller drives the belt's under side, so its top runs the other way to the roller's top: a motor's forward runs it +z.
+      b.speed = b.drive ? power * PHYSICS.motorNoLoadSpeed * scale * b.drive.ratio * BELT_ROLLER : 0
+    }
     for (const { joint, motor, ratio, reach = 1 } of this.motors) {
       const power = Math.max(-1, Math.min(1, powerOf(motor)))
       const scale = voltsOf(motor) / ELECTRIC.motorRatedVolts
@@ -300,6 +317,7 @@ export class Simulation {
     this.leftover += Math.min(dt, 0.1) // after a pause or a slow frame, don't try to catch up all at once
     while (this.leftover >= PHYSICS.timestep) {
       this.stepServos(PHYSICS.timestep)
+      this.stepBelts(PHYSICS.timestep)
       this.world.step()
       this.measureServos()
       this.leftover -= PHYSICS.timestep
@@ -311,6 +329,55 @@ export class Simulation {
       mesh.position.copy(offset).applyQuaternion(turn).add(body.translation() as THREE.Vector3)
       mesh.quaternion.copy(turn).multiply(homeTurn) // the body's turn on top of the way the part was built
     }
+  }
+
+  /**
+   * Each running belt pulls what rests on its top toward its speed, along its length, as friction would: never more than
+   * beltGrip × the thing's weight, so a box held back by an arm slips on the belt instead of shooting off.
+   */
+  private stepBelts(dt: number): void {
+    const q = new THREE.Quaternion(), along = new THREE.Vector3(), up = new THREE.Vector3()
+    for (const b of this.belts) {
+      b.run += b.speed * dt
+      if (b.cleats) b.cleats.position.z = ((b.run % b.spacing) + b.spacing) % b.spacing - b.spacing / 2
+      if (b.speed === 0) continue // a stopped belt holds things by plain friction
+      const r = b.body.rotation()
+      q.set(r.x, r.y, r.z, r.w).multiply(partQuaternion(b.part))
+      along.set(0, 0, 1).applyQuaternion(q)
+      up.set(0, 1, 0).applyQuaternion(q)
+      const own = new THREE.Vector3(0, 1, 0).applyQuaternion(partQuaternion(b.part)) // its top, as built (the box is in world sizes)
+      const half = ((Math.abs(own.x) * b.part.w + Math.abs(own.y) * b.part.h + Math.abs(own.z) * b.part.d) * U) / 2
+      const top = new THREE.Vector3().copy(b.collider.translation() as THREE.Vector3).dot(up) + half
+      this.world.contactPairsWith(b.collider, (other) => {
+        const body = other.parent()
+        if (!body || body === b.body || !body.isDynamic()) return
+        let touching = false
+        this.world.contactPair(b.collider, other, (m) => { if (m.numContacts() > 0) touching = true })
+        if (!touching || new THREE.Vector3().copy(other.translation() as THREE.Vector3).dot(up) < top) return // only what's on top
+        const v = body.linvel(), base = b.body.linvel()
+        const slip = b.speed - ((v.x - base.x) * along.x + (v.y - base.y) * along.y + (v.z - base.z) * along.z)
+        const most = PHYSICS.beltGrip * -PHYSICS.gravity * dt
+        const dv = Math.max(-most, Math.min(most, slip)), m = body.mass()
+        body.applyImpulse({ x: along.x * dv * m, y: along.y * dv * m, z: along.z * dv * m }, true)
+      })
+    }
+  }
+
+  /**
+   * Adds a loose box (a story's parcel) at this spot, size in meters, its mesh following it. Gone when the run ends.
+   */
+  addProp(mesh: THREE.Object3D, size: THREE.Vector3): void {
+    const at = mesh.position
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z).setCanSleep(false))
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2).setDensity(PHYSICS.partDensity).setFriction(PHYSICS.parcelFriction).setRestitution(PHYSICS.restitution), body)
+    this.links.push({ mesh, body, offset: new THREE.Vector3(), home: at.clone(), homeTurn: new THREE.Quaternion() })
+  }
+  /** Takes a loose box away (it went into its bin). */
+  removeProp(mesh: THREE.Object3D): void {
+    const link = this.links.find((l) => l.mesh === mesh)
+    if (!link) return
+    this.world.removeRigidBody(link.body)
+    this.links = this.links.filter((l) => l !== link)
   }
 
   /** Frees the physics world and puts every part back where it was built. */

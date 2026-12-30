@@ -197,6 +197,11 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['About', 'Sees the color below it. Hang it over the floor.'])
       }
       if (item.type === 'pi') rows.push(['About', 'Runs your code. Parts plug into its pins.'])
+      if (item.type === 'conveyor') {
+        const drive = assembly.driveOf(item.id)
+        rows.push(['Driven by', drive ? `${title(assembly, drive.motor.id)}${drive.ratio !== 1 ? ` · ${ratioWords(drive.ratio)}` : ''}` : 'Nothing yet: put a motor against its side at its far end, in line with the roller (or a gear on it)'])
+        rows.push(['About', 'Its belt carries what sits on it toward its far end (where the roller hub is), with the motor forward.'])
+      }
       if (isRack(item.type)) {
         const gear = assembly.rackGear(item), shaft = gear && assembly.parts.find((p) => p.id === gear.motorId)
         const turn = gear ? Math.round(2 * Math.PI * gearRadius(gear.teeth!) * U * 1000) : 0

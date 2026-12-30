@@ -286,6 +286,24 @@ export function serverRoomScene(): THREE.Group {
   return passThrough(g)
 }
 
+/** Warehouse: a concrete floor with yellow lane lines, pallets of parcels, and a red bin and a blue bin. */
+export function warehouseScene(): THREE.Group {
+  const g = new THREE.Group()
+  const H = 3 * S, T = 0.025, wall = 0xd6d9dd, left = -0.55, right = 1.05, back = -0.45, front = 0.85
+  floorPatch(g, 0xa9aba8, left, right, back, front)
+  block(g, wall, left - T, right, 0, H, back - T, back)
+  for (const z of [-0.3, 0.7]) floorPatch(g, 0xf2c200, left, right, z, z + 0.012, FLAT.path) // lane lines
+  for (let i = 0; i < 3; i++) {
+    const x0 = -0.4 + i * 0.4
+    block(g, 0x9a7a52, x0, x0 + 0.3, 0, 0.03, back + 0.03, back + 0.23) // a pallet
+    for (let k = 0; k < 4; k++) block(g, i === 1 ? 0x1e63d6 : 0xe53935, x0 + 0.02 + (k % 2) * 0.14, x0 + 0.14 + (k % 2) * 0.14, 0.03, 0.12 - (k > 1 ? 0.04 : 0), back + 0.05 + Math.floor(k / 2) * 0.09, back + 0.13 + Math.floor(k / 2) * 0.09)
+  }
+  block(g, 0xc62828, 0.66, 0.84, 0, 0.1, 0.05, 0.25) // the red bin, off the belt's side
+  block(g, 0x1e63d6, 0.1, 0.3, 0, 0.1, 0.68, 0.84) // the blue bin, past its end
+  buildMat(g)
+  return passThrough(g)
+}
+
 /** Stockroom: a concrete floor, shelves of boxes along the back wall, and a loft above them with a yellow rail: the next floor. */
 export function stockroomScene(): THREE.Group {
   const g = new THREE.Group()

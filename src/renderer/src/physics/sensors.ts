@@ -50,9 +50,12 @@ function cast(mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>, range: 
   return { from, to: from.clone().addScaledVector(dir, distance), distance, object }
 }
 
-/** Every shown part's mesh but this one (a wheel or gear is a group: its pieces), for a ray to hit. */
+/** Loose things a story puts in the scene (its parcels): sensors see them too, by their own color. */
+export const props: THREE.Mesh[] = []
+
+/** Every shown part's mesh but this one (a wheel or gear is a group: its pieces), and the props, for a ray to hit. */
 const othersThan = (mesh: THREE.Object3D, meshes: Map<number, THREE.Object3D>) =>
-  [...meshes.values()].filter((m) => m.visible && m !== mesh).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children))
+  [...[...meshes.values()].filter((m) => m.visible && m !== mesh).flatMap((m) => (m instanceof THREE.Mesh ? [m] : m.children)), ...props]
 
 /** The shown sensors of this type, with their meshes (a hidden sensor isn't read). */
 const sensorsOf = (assembly: Assembly, meshes: Map<number, THREE.Object3D>, type: 'distance' | 'color' | 'motion' | 'lightSensor' | 'line' | 'limit') =>

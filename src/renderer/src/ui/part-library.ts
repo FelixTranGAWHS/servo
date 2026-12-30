@@ -25,6 +25,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },
     { tool: 'caster', name: 'Caster', desc: 'lets robots turn' },
     { tool: 'rack8', name: 'Rack', desc: 'a gear slides it in a straight line: lifts, doors, pushers', sizes: ['rack8', 'rack12'] },
+    { tool: 'conveyor', name: 'Conveyor Belt', desc: 'carries things along: a motor beside its far end runs it' },
     { tool: 'hinge', name: 'Hinge', desc: 'a free joint: lids, doors, flaps' },
     { tool: 'turntable', name: 'Turntable', desc: 'its top spins freely: lazy Susans, rotating bases' },
   ] },

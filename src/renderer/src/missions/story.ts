@@ -95,11 +95,17 @@ export interface Frame {
   pump?: boolean
   /** How high each Cargo Box's bottom is now (m), in the order they were added. */
   cargo?: number[]
+  /**
+   * The story's parcels now, in the order they were dropped, measured on the first Conveyor Belt: along it from its start
+   * end (its −z, m), across it from its middle (m), and up from its belt (m). Empty without a belt.
+   */
+  items?: Item[]
 }
+export interface Item { color: string; along: number; across: number; up: number }
 /** The air and the soil, as the story's sensors read them: °C, and how wet the soil is (0 dry – 1 soaked). */
 export interface Climate { temperature: number; moisture: number }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; buttons?: number; colors?: Set<string> }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; conveyor?: boolean; colorSensor?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -131,6 +137,8 @@ export interface Story {
   light?(t: number): { ambient: number; hour?: number; lamps: Lamp[] }
   /** The story's air and soil now, if it sets them (otherwise the ☀ panel's), for Temperature and Moisture Sensors. */
   climate?(t: number): Climate
+  /** Parcels it drops onto the start of the build's first Conveyor Belt: when (s) and what color. */
+  drops?: { t: number; color: string }[]
   /** A way to solve it: what to build (shown as holograms) and a block program for the build's own parts. */
   solution?(part: PartOf): Solution
 }
@@ -198,6 +206,8 @@ export const ADD = {
   rack: 'Add a Rack standing up, with a gear on its teeth.',
   motor: 'Add a TT Motor (and a Motor Driver) to turn the gear.',
   cargo: 'Put two Cargo Boxes on the lift.',
+  conveyor: 'Add a Conveyor Belt, turned by a motor.',
+  colorSensor: 'Add a Color Sensor looking down at the belt.',
 }
 
 /**

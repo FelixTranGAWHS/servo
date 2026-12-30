@@ -8,7 +8,7 @@ export type PartType =
   | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
-  | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12'
+  | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12' | 'conveyor'
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
@@ -22,7 +22,7 @@ export const isRack = (type: PartType) => type.startsWith('rack')
 /** Rods: thin metal rods that go through the holes of bars, joining them, and spin wheels or gears on their ends like an axle. */
 export const isRod = (type: PartType) => type.startsWith('rod')
 /** Parts with a shaft that takes a wheel or gear on each end: motors, axles and rods. */
-export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' || isRod(type)
+export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' || isRod(type) || type === 'conveyor' // a Conveyor Belt's head roller is a shaft (see shaftBox)
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
 /** Parts on one GPIO pin (and ground): LEDs, Push Buttons, Buzzers, Motion, Light and Line Sensors, and Servo Motors. */
@@ -123,16 +123,30 @@ export const isPivot = (type: PartType) => type === 'servo' || type === 'turntab
  */
 export function cellsOf(p: Placed & { type: PartType }): Box[] {
   if (!isBracket(p.type)) return [p]
-  const m = orientation(p.up, p.rot)
-  const size = [p.w, p.h, p.d]
-  const local = [0, 1, 2].map((j) => size[[0, 1, 2].find((r) => m[3 * r + j] !== 0)!]) // the part's own width, height and depth
-  const leaves = [[0, local[0], 0, 2, 0, local[2]], [0, local[0], 2, local[1], 0, 2]] // [x0, x1, y0, y1, z0, z1], from its corner
-  return leaves.map(([x0, x1, y0, y1, z0, z1]) => {
-    // Turn each corner about the part's middle, then put it in the world.
-    const corner = (lx: number, ly: number, lz: number) => [0, 1, 2].map((r) => m[3 * r] * (lx - local[0] / 2) + m[3 * r + 1] * (ly - local[1] / 2) + m[3 * r + 2] * (lz - local[2] / 2) + lo(p, r) + size[r] / 2)
-    const a = corner(x0, y0, z0), b = corner(x1, y1, z1)
-    return { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), z: Math.min(a[2], b[2]), w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]), d: Math.abs(b[2] - a[2]) }
-  })
+  const [W, H, D] = ownSize(p)
+  return [localBox(p, [0, W, 0, 2, 0, D]), localBox(p, [0, W, 2, H, 0, 2])] // the flat leaf, and the upright one at its back
+}
+/** The part's own width, height and depth (grid steps), before it was turned. */
+function ownSize(p: Placed): number[] {
+  const m = orientation(p.up, p.rot), size = [p.w, p.h, p.d]
+  return [0, 1, 2].map((j) => size[[0, 1, 2].find((r) => m[3 * r + j] !== 0)!])
+}
+/** A block given in the part's own frame ([x0, x1, y0, y1, z0, z1] from its corner, as built), in the world. */
+function localBox(p: Placed, [x0, x1, y0, y1, z0, z1]: number[]): Box {
+  const m = orientation(p.up, p.rot), size = [p.w, p.h, p.d], local = ownSize(p)
+  // Turn each corner about the part's middle, then put it in the world.
+  const corner = (lx: number, ly: number, lz: number) => [0, 1, 2].map((r) => m[3 * r] * (lx - local[0] / 2) + m[3 * r + 1] * (ly - local[1] / 2) + m[3 * r + 2] * (lz - local[2] / 2) + lo(p, r) + size[r] / 2)
+  const a = corner(x0, y0, z0), b = corner(x1, y1, z1)
+  return { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), z: Math.min(a[2], b[2]), w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]), d: Math.abs(b[2] - a[2]) }
+}
+/**
+ * Where a part's shaft runs, as a box (for couplers, gears and wheels): the part itself, or a Conveyor Belt's drive roller,
+ * at its head (its +z end, where things come off), so a motor beside it there leaves both sides clear.
+ */
+export function shaftBox<T extends Placed & { type?: PartType }>(p: T): Placed {
+  if (p.type !== 'conveyor') return p
+  const [W, H, D] = ownSize(p)
+  return { ...localBox(p, [0, W, 0, H, D - H, D]), rot: p.rot, up: p.up }
 }
 
 /** A gear's pitch radius in grid steps. 16 teeth per stud of radius, so an 8- and a 24-tooth gear mesh 2 studs apart. */
@@ -150,7 +164,8 @@ export const WHEEL_U = { radius: 45 / 8, bigRadius: 70 / 8, width: 25 / 8, gap: 
 export const STACK_U = GEAR_U.gap + GEAR_U.width
 /** What goes on a shaft end: a gear (teeth), a Large Wheel (big), or else a wheel. */
 export interface Fit { teeth?: Teeth; big?: boolean }
-function shaftDisk(shaft: Placed, side: 1 | -1, fit: Fit, outset = 0): Disk {
+function shaftDisk(part: Placed & { type?: PartType }, side: 1 | -1, fit: Fit, outset = 0): Disk {
+  const shaft = shaftBox(part)
   const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
   const [width, gap, r] = fit.teeth ? [GEAR_U.width, GEAR_U.gap, gearRadius(fit.teeth) + GEAR_U.tooth]
     : [WHEEL_U.width, WHEEL_U.gap, fit.big ? WHEEL_U.bigRadius : WHEEL_U.radius]
@@ -243,8 +258,8 @@ const rodAxis = (b: Box) => [0, 1, 2].reduce((best, i) => (len(b, i) > len(b, be
  */
 const SLACK = 0.5 + 1e-6
 
-function shaftsMeet(a: Placed, b: Placed): boolean {
-  const axis = shaftAxis(a), i = AXES.indexOf(axis)
+function shaftsMeet(pa: Part, pb: Part): boolean {
+  const a = shaftBox(pa), b = shaftBox(pb), axis = shaftAxis(a), i = AXES.indexOf(axis)
   return shaftAxis(b) === axis && across(i).every((k) => Math.abs(mid(a, k) - mid(b, k)) <= SLACK) && touchOn(a, b, i)
 }
 
@@ -370,10 +385,10 @@ export class Assembly {
     return this.wheels.filter((h) => {
       const other = h.teeth && h.id !== gear.id && h.side === gear.side && this.parts.find((p) => p.id === h.motorId)
       if (!other || other === shaft || shaftAxis(other) !== shaftAxis(shaft)) return false
-      const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
+      const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a), s = shaftBox(shaft), o = shaftBox(other)
       const end = (b: Box) => (gear.side > 0 ? lo(b, a) + len(b, a) : lo(b, a))
-      if (end(other) !== end(shaft)) return false
-      return Math.abs(Math.hypot(mid(other, i) - mid(shaft, i), mid(other, k) - mid(shaft, k)) - gearRadius(teeth) - gearRadius(h.teeth!)) <= SLACK
+      if (end(o) !== end(s)) return false
+      return Math.abs(Math.hypot(mid(o, i) - mid(s, i), mid(o, k) - mid(s, k)) - gearRadius(teeth) - gearRadius(h.teeth!)) <= SLACK
     })
   }
 
@@ -612,7 +627,7 @@ export class Assembly {
    */
   canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): boolean {
     const motor = this.parts.find((p) => p.id === motorId)
-    return !!motor && isShaft(motor.type) && !this.wheels.some((w) => w.motorId === motorId && w.side === side && !w.teeth === !teeth)
+    return !!motor && isShaft(motor.type) && (motor.type !== 'conveyor' || !!teeth) && !this.wheels.some((w) => w.motorId === motorId && w.side === side && !w.teeth === !teeth)
       && !this.blockedBy(motorId, side, { teeth, big })
   }
 

@@ -34,18 +34,6 @@
    },
    {
     "id": 4,
-    "type": "motion",
-    "x": 5,
-    "y": 2,
-    "z": 25,
-    "w": 5,
-    "h": 4,
-    "d": 5,
-    "rot": 3,
-    "gpio": 4
-   },
-   {
-    "id": 5,
     "type": "buzzer",
     "x": 20,
     "y": 2,
@@ -53,7 +41,7 @@
     "w": 5,
     "h": 4,
     "d": 5,
-    "gpio": 14
+    "gpio": 4
    }
   ],
   "mates": [
@@ -76,15 +64,10 @@
     "kind": "fixed",
     "a": 4,
     "b": 1
-   },
-   {
-    "kind": "fixed",
-    "a": 5,
-    "b": 1
    }
   ],
   "wheels": [],
-  "nextId": 6,
+  "nextId": 5,
   "raised": 0
  },
  "code": {
@@ -95,7 +78,7 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "p_{[l7nUx]Lssua|u+{:",
+      "id": "K[B)cBDC#=([|RMS0Cn?",
       "x": 24,
       "y": 24
      }

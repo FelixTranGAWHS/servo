@@ -45,25 +45,13 @@
    },
    {
     "id": 5,
-    "type": "relay",
-    "x": 15,
-    "y": 2,
-    "z": 30,
-    "w": 5,
-    "h": 4,
-    "d": 5,
-    "gpio": 14
-   },
-   {
-    "id": 6,
     "type": "fan",
     "x": 25,
     "y": 2,
     "z": 30,
     "w": 5,
     "h": 6,
-    "d": 5,
-    "relay": 5
+    "d": 5
    }
   ],
   "mates": [
@@ -91,15 +79,10 @@
     "kind": "fixed",
     "a": 5,
     "b": 1
-   },
-   {
-    "kind": "fixed",
-    "a": 6,
-    "b": 1
    }
   ],
   "wheels": [],
-  "nextId": 7,
+  "nextId": 6,
   "raised": 0
  },
  "code": {
@@ -110,7 +93,7 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "CBKZ`]HOz{zeluDsV@P5",
+      "id": "J,eY7A`8#k}KL0L!tC=c",
       "x": 24,
       "y": 24
      }

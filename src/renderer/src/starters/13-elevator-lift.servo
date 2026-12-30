@@ -56,52 +56,6 @@
    },
    {
     "id": 6,
-    "type": "brick1x2",
-    "x": 20,
-    "y": 2,
-    "z": 32,
-    "w": 5,
-    "h": 6,
-    "d": 10
-   },
-   {
-    "id": 7,
-    "type": "brick1x2",
-    "x": 20,
-    "y": 8,
-    "z": 32,
-    "w": 5,
-    "h": 6,
-    "d": 10
-   },
-   {
-    "id": 8,
-    "type": "axle",
-    "x": 20,
-    "y": 14,
-    "z": 32,
-    "w": 5,
-    "h": 10,
-    "d": 4,
-    "up": "z+"
-   },
-   {
-    "id": 9,
-    "type": "motor",
-    "x": 20,
-    "y": 24,
-    "z": 32,
-    "w": 5,
-    "h": 10,
-    "d": 4,
-    "up": "z+",
-    "pins": {
-     "forward": 17,
-     "backward": 18
-    }
-   },
-   {
-    "id": 13,
     "type": "rack8",
     "x": 15,
     "y": 2,
@@ -112,7 +66,7 @@
     "up": "z+"
    },
    {
-    "id": 14,
+    "id": 7,
     "type": "plate2x4",
     "x": 10,
     "y": 42,
@@ -122,7 +76,7 @@
     "d": 20
    },
    {
-    "id": 15,
+    "id": 8,
     "type": "cargo",
     "x": 10,
     "y": 44,
@@ -132,7 +86,7 @@
     "d": 10
    },
    {
-    "id": 16,
+    "id": 9,
     "type": "cargo",
     "x": 10,
     "y": 44,
@@ -179,7 +133,7 @@
     "b": 3
    },
    {
-    "kind": "fixed",
+    "kind": "slide",
     "a": 6,
     "b": 1
    },
@@ -196,70 +150,16 @@
    {
     "kind": "fixed",
     "a": 9,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
     "b": 8
-   },
-   {
-    "kind": "concentric",
-    "a": 10,
-    "b": 9
-   },
-   {
-    "kind": "concentric",
-    "a": 11,
-    "b": 8
-   },
-   {
-    "kind": "concentric",
-    "a": 12,
-    "b": 8
-   },
-   {
-    "kind": "slide",
-    "a": 13,
-    "b": 1
-   },
-   {
-    "kind": "fixed",
-    "a": 14,
-    "b": 13
-   },
-   {
-    "kind": "fixed",
-    "a": 15,
-    "b": 14
-   },
-   {
-    "kind": "fixed",
-    "a": 16,
-    "b": 14
-   },
-   {
-    "kind": "fixed",
-    "a": 16,
-    "b": 15
    }
   ],
-  "wheels": [
-   {
-    "id": 10,
-    "motorId": 9,
-    "side": 1,
-    "teeth": 8
-   },
-   {
-    "id": 11,
-    "motorId": 8,
-    "side": 1,
-    "teeth": 24
-   },
-   {
-    "id": 12,
-    "motorId": 8,
-    "side": -1,
-    "teeth": 8
-   }
-  ],
-  "nextId": 17,
+  "wheels": [],
+  "nextId": 10,
   "raised": 0
  },
  "code": {
@@ -270,7 +170,7 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "LOioQ7mm!_i^/uIExUd^",
+      "id": "1`2H=,|Y:cZl[i8THJ5J",
       "x": 24,
       "y": 24
      }

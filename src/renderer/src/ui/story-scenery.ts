@@ -1,4 +1,5 @@
 import { RIVER } from '../missions/drawbridge'
+import { VEND } from '../missions/vending'
 import * as THREE from 'three'
 import { ROOM } from '../missions/burglar'
 import { PORCH } from '../missions/doorbell'
@@ -437,6 +438,33 @@ export function riverScene(): THREE.Group {
   for (const z of [-0.38, 0.38]) lifeBlock(deck, 0xd63a3a, 0, far.x - hinge.x, 0, 0.35, z - 0.03, z + 0.03) // red railings
   g.add(deck)
   g.userData.open = (k: number) => { deck.rotation.z = k * (Math.PI / 2) * 0.85 }
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Vending machine: a snack machine against the wall behind the build (its glass front full of snacks), and its pickup tray, where each snack the build drops lands. */
+export function vendingScene(): THREE.Group {
+  const g = new THREE.Group()
+  const { back, tray } = VEND, x0 = tray.x - 0.15, x1 = tray.x + 0.15 // about 1.2 m wide, life-size
+  floorPatch(g, 0xb9b4ab, -0.6, 1.2, back - 0.25, 1.2)
+  block(g, 0xc0392b, x0, x1, 0, 0.47, back - 0.2, back) // the machine
+  block(g, 0x1b2a3a, x0 + 0.02, x1 - 0.07, 0.14, 0.44, back - 0.005, back + 0.002) // its glass front, dark
+  const snack = [0xf1c40f, 0x3498db, 0x2ecc71, 0xe67e22, 0x9b59b6]
+  for (let row = 0; row < 5; row++) for (let col = 0; col < 4; col++) {
+    const x = x0 + 0.03 + col * 0.052, y = 0.155 + row * 0.056
+    block(g, snack[(row + col) % 5], x, x + 0.04, y, y + 0.032, back - 0.02, back + 0.004) // a snack behind the glass
+  }
+  block(g, 0x2c3e50, x1 - 0.055, x1 - 0.015, 0.3, 0.42, back - 0.005, back + 0.004) // the keypad panel
+  block(g, 0x111111, x0 + 0.03, x1 - 0.07, 0.04, 0.1, back - 0.005, back + 0.003) // the pickup flap
+  // Snacks in the tray in front of the flap: one shows for each the build has dropped.
+  const dropped = Array.from({ length: 6 }, (_, i) => {
+    const x = x0 + 0.01 + i * 0.047
+    const m = block(g, snack[i % 5], x, x + 0.04, 0.002, 0.028, tray.z - 0.03, tray.z + 0.03)
+    m.visible = false
+    return m
+  })
+  block(g, 0x8a8f96, x0, x1, 0, 0.002, tray.z - 0.035, tray.z + 0.035) // the tray
+  g.userData.open = (n: number) => dropped.forEach((m, i) => { m.visible = i < n })
   buildMat(g)
   return passThrough(g)
 }

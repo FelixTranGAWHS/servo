@@ -8,7 +8,7 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => [], dials: () => Part[] = () => [], relays: () => Part[] = () => [], temps: () => Part[] = () => [], claws: () => Part[] = () => []): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => [], dials: () => Part[] = () => [], relays: () => Part[] = () => [], temps: () => Part[] = () => [], claws: () => Part[] = () => [], spinners: () => Part[] = () => []): void {
   /** A dropdown of the build's parts of one kind ("Push Button #4 (pin 5)"), or a hint to add one. */
   const onePinOptions = (list: () => Part[], none: string) => (): [string, string][] => {
     const parts = list()
@@ -23,6 +23,8 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   const relayOptions = onePinOptions(relays, '(add a Relay first)')
   const tempOptions = onePinOptions(temps, '(add a Temperature Sensor first)')
   const clawOptions = onePinOptions(claws, '(add a Claw first)')
+  const spinOptions = onePinOptions(() => spinners().filter((p) => p.type === 'servo360'), '(add a Continuous Servo first)')
+  const stepperOptions = onePinOptions(() => spinners().filter((p) => p.type === 'stepper'), '(add a Stepper Motor first)')
   const rgbOptions = (): [string, string][] => rgbs().length ? rgbs().map((p): [string, string] => [`RGB LED #${p.id}`, String(p.id)]) : [['(add an RGB LED first)', 'none']]
   /** Each Knob, and each Joystick's x and y: its id, and ':y' for a joystick's y. */
   const dialOptions = (): [string, string][] => {
@@ -94,6 +96,28 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setNextStatement(true)
         this.setColour(45)
         this.setTooltip('Turn the Servo Motor\'s horn to an angle from 0° to 180°, and hold it there. 90° is the middle (how you built it).')
+      },
+    },
+    servo_spin: {
+      init(this: Blockly.Block) {
+        this.appendValueInput('SPEED').setCheck('Number').appendField('spin').appendField(new Blockly.FieldDropdown(spinOptions), 'SERVO').appendField('at')
+        this.appendDummyInput().appendField('% speed')
+        this.setInputsInline(true)
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(45)
+        this.setTooltip('Spin the Continuous Servo: 100 is full speed forward, -100 full backward, 0 stops it.')
+      },
+    },
+    servo_step: {
+      init(this: Blockly.Block) {
+        this.appendValueInput('STEPS').setCheck('Number').appendField('step').appendField(new Blockly.FieldDropdown(stepperOptions), 'STEPPER')
+        this.appendDummyInput().appendField('steps')
+        this.setInputsInline(true)
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(45)
+        this.setTooltip('Turn the Stepper Motor an exact number of steps (200 is one whole turn, negative turns it back), and wait until it gets there.')
       },
     },
     servo_claw: {
@@ -383,6 +407,24 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       return `${name}.angle = ${angle}${js ? ';' : ''}\n`
     }
     const pick = (list: () => Part[], block: Blockly.Block, field: string) => list().find((p) => String(p.id) === block.getFieldValue(field))
+    gen.forBlock.servo_spin = (block: Blockly.Block) => {
+      const servo = pick(spinners, block, 'SERVO')
+      if (servo?.gpio === undefined) return js ? '// (Continuous Servo not found: pick one in the block)\n' : '# (Continuous Servo not found: pick one in the block)\n'
+      const name = `spin_servo_${servo.id}`
+      defs(gen)[name] = js ? `const ${name} = new Servo(${servo.gpio})` : `${name} = Servo(${servo.gpio})`
+      if (!js) defs(gen)['import_gpiozero_Servo'] = 'from gpiozero import Servo'
+      const speed = gen.valueToCode(block, 'SPEED', js ? JsOrder.DIVISION : PyOrder.MULTIPLICATIVE) || '0'
+      return js ? `${name}.value = Math.max(-1, Math.min(1, ${speed} / 100));\n` : `${name}.value = max(-1, min(1, ${speed} / 100))\n`
+    }
+    gen.forBlock.servo_step = (block: Blockly.Block) => {
+      const stepper = pick(spinners, block, 'STEPPER')
+      if (stepper?.gpio === undefined) return js ? '// (Stepper Motor not found: pick one in the block)\n' : '# (Stepper Motor not found: pick one in the block)\n'
+      const name = `stepper_${stepper.id}`
+      defs(gen)[name] = js ? `const ${name} = new Stepper(${stepper.gpio})` : `${name} = Stepper(${stepper.gpio})`
+      if (!js) defs(gen)['import_servo_Stepper'] = 'from servo import Stepper'
+      const steps = gen.valueToCode(block, 'STEPS', js ? JsOrder.NONE : PyOrder.NONE) || '0'
+      return js ? `await ${name}.step(Math.round(${steps}));\n` : `${name}.step(round(${steps}))\n`
+    }
     gen.forBlock.servo_claw = (block: Blockly.Block) => {
       const claw = pick(claws, block, 'CLAW')
       if (claw?.gpio === undefined) return js ? '// (Claw not found: pick one in the block)\n' : '# (Claw not found: pick one in the block)\n'
@@ -529,6 +571,8 @@ export const TOOLBOX = {
       { kind: 'block', type: 'servo_motor_run' },
       { kind: 'block', type: 'servo_motor_stop' },
       { kind: 'block', type: 'servo_servo_angle', inputs: { ANGLE: { shadow: { type: 'math_number', fields: { NUM: 90 } } } } },
+      { kind: 'block', type: 'servo_spin', inputs: { SPEED: { shadow: { type: 'math_number', fields: { NUM: 50 } } } } },
+      { kind: 'block', type: 'servo_step', inputs: { STEPS: { shadow: { type: 'math_number', fields: { NUM: 200 } } } } },
       { kind: 'block', type: 'servo_claw' },
       { kind: 'block', type: 'servo_relay' },
     ] },

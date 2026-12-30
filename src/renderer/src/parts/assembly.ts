@@ -9,7 +9,7 @@ export type PartType =
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
   | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12' | 'conveyor'
-  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'claw'
+  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'claw'
   | 'driver' | 'battery' | 'battery2s' | 'solar' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
   | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'oled' | 'temp' | 'moisture' | 'relay' | 'fan' | 'pump'
@@ -26,7 +26,7 @@ export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' |
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
 /** Parts on one GPIO pin (and ground): LEDs, Push Buttons, Buzzers, Motion, Light and Line Sensors, and Servo Motors. */
-export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'lightSensor' || type === 'line' || type === 'limit' || type === 'servo' || type === 'claw' || type === 'temp' || type === 'relay'
+export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'lightSensor' || type === 'line' || type === 'limit' || hasHorn(type) || type === 'claw' || type === 'temp' || type === 'relay'
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
@@ -116,7 +116,9 @@ const across = (i: number) => [0, 1, 2].filter((k) => k !== i)
 /** Angle Brackets: an L, a flat leaf (one layer) with an upright leaf (a stud tall) along its back edge. */
 export const isBracket = (type: PartType) => type.startsWith('bracket')
 /** Parts whose top turns: a Servo Motor's horn (to an angle), a Turntable's top (freely, around its up) and a Hinge's leaf (freely, around its pin). */
-export const isPivot = (type: PartType) => type === 'servo' || type === 'turntable' || type === 'hinge'
+/** A Servo Motor, Continuous Servo or Stepper Motor: a motor on one pin that turns a horn on its top. */
+export const hasHorn = (type: PartType) => type === 'servo' || type === 'servo360' || type === 'stepper'
+export const isPivot = (type: PartType) => hasHorn(type) || type === 'turntable' || type === 'hinge'
 /**
  * The solid blocks a part is made of, in the world (grid steps): its box, except a bracket, which is two blocks (its leaves),
  * leaving the corner inside the L free for other parts.
@@ -711,7 +713,7 @@ export class Assembly {
    * like a plate on the horn that also rests on a brick beside the servo. A real one would stall and buzz.
    */
   jammedServos(): Part[] {
-    return this.jammedPivots().filter((p) => p.type === 'servo')
+    return this.jammedPivots().filter((p) => hasHorn(p.type))
   }
   /** Servo Motors, Turntables and Hinges that can't turn (see jammedServos). */
   jammedPivots(): Part[] {

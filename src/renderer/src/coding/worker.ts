@@ -9,6 +9,7 @@ import type { SensorReadings } from './runner'
 import SERVO_PY from './servo.py?raw'
 import PYODIDE_DEV_URL from 'pyodide/pyodide.mjs?url'
 import { pythonError } from './python-error'
+import { PHYSICS } from '../physics/config'
 
 export {} // a module, so names like `print` don't clash with the browser's globals
 
@@ -285,6 +286,41 @@ class Claw extends AngularServo {
   close(): void { this.angle = 0 }
 }
 
+/** A Continuous Servo, like gpiozero's Servo: .value from -1 (full backward) to 1 (full forward); 0 stops. Same pulses as AngularServo. */
+class Servo {
+  private pin: number
+  private now: number | null = null
+  constructor(pin: number, options: { initial_value?: number | null } = {}) {
+    this.pin = checkPin(pin, 'Servo pin')
+    this.value = options.initial_value === undefined ? 0 : options.initial_value
+  }
+  get value(): number | null { return this.now }
+  set value(v: number | null) {
+    if (v === null) { this.now = null; setPin(this.pin, 0); return }
+    if (typeof v !== 'number' || !(v >= -1 && v <= 1)) throw new Error(`Servo value must be from -1 (full backward) to 1 (full forward), but it was ${String(v)}`)
+    this.now = v
+    setPin(this.pin, (1.5 + v / 2) / 20) // 1–2 ms of every 20 ms
+  }
+  min(): void { this.value = -1 }
+  mid(): void { this.value = 0 }
+  max(): void { this.value = 1 }
+  detach(): void { this.value = null }
+}
+
+/** A Stepper Motor: await new Stepper(17).step(200) turns it exactly one turn and waits until it's there. Its pin carries the step it should be at. */
+class Stepper {
+  private pin: number
+  private at = 0
+  constructor(pin: number) { this.pin = checkPin(pin, 'Stepper pin'); setPin(this.pin, 0) }
+  async step(steps = 1): Promise<void> {
+    if (!Number.isInteger(steps)) throw new Error(`steps must be a whole number (200 is one turn), but it was ${String(steps)}`)
+    this.at += steps
+    setPin(this.pin, this.at)
+    await sleep(Math.abs(steps) / PHYSICS.stepperRate)
+  }
+  get position(): number { return this.at }
+}
+
 const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, seconds) * 1000))
 const print = (...values: unknown[]) => post({ type: 'print', text: values.map(String).join(' ') })
 
@@ -324,6 +360,7 @@ async function runPython(code: string): Promise<void> {
     has_color: () => !!sensors.color,
     color: () => sensors.color?.name ?? 'black',
     rgb: () => sensors.color?.rgb ?? [0, 0, 0],
+    stepper_rate: PHYSICS.stepperRate,
   })
   py.runPython(SERVO_PY, { filename: 'servo.py' }) // its own name, so an error's line number is always the student's
   post({ type: 'ready' })
@@ -339,9 +376,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'Claw', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'Claw', 'Servo', 'Stepper', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, Claw, sleep, print)
+      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, Claw, Servo, Stepper, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

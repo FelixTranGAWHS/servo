@@ -6,7 +6,7 @@
 // No Three.js or DOM here, so it can be unit tested on its own.
 
 import { BATTERIES, ELECTRIC, PHYSICS, type BatteryType } from '../physics/config.ts'
-import { isBattery, isLed, onOnePin, onRelay, type Assembly, type Part, type WireEnd } from '../parts/assembly.ts'
+import { hasHorn, isBattery, isLed, onOnePin, onRelay, type Assembly, type Part, type WireEnd } from '../parts/assembly.ts'
 
 /** What the program asks of one motor this step. speed: how fast its wheels turn (rad/s), or null if it turns none. */
 export interface MotorDemand { motor: Part; power: number; speed: number | null }
@@ -114,9 +114,9 @@ export class PowerSystem {
 
     const drivers = this.assembly.parts.filter((p) => p.type === 'driver' && this.assembly.driverPins(p.id))
     // LEDs and Buzzers on their pins (a Push Button only reads its pin: it draws nothing).
-    const leds = this.assembly.parts.filter((p) => onOnePin(p.type) && p.type !== 'button' && p.type !== 'servo' && p.type !== 'claw' && p.type !== 'temp' && p.gpio !== undefined && pin(p.gpio) > 0)
+    const leds = this.assembly.parts.filter((p) => onOnePin(p.type) && p.type !== 'button' && !hasHorn(p.type) && p.type !== 'claw' && p.type !== 'temp' && p.gpio !== undefined && pin(p.gpio) > 0)
     // A Servo Motor takes its power from the battery (its signal pin only tells it where to go), so it needs no Motor Driver.
-    const servos = this.assembly.parts.filter((p) => (p.type === 'servo' || p.type === 'claw') && this.assembly.hasPi()) // a Claw has a servo inside
+    const servos = this.assembly.parts.filter((p) => (hasHorn(p.type) || p.type === 'claw') && this.assembly.hasPi()) // a Claw has a servo inside
     const ledAmps = (p: Part) => pin(p.gpio!) * (p.type === 'buzzer' ? ELECTRIC.buzzerAmps : p.type === 'relay' ? ELECTRIC.relayAmps : ELECTRIC.ledAmps) // shortcut: counted straight at the battery, not through the Pi's regulator; it's tiny
     const motorVolts = (v: number) => (this.unlimited ? RATED : Math.max(0, v - ELECTRIC.driverDropVolts))
     // An RGB LED is three LEDs: each lit leg draws like one.
@@ -184,7 +184,7 @@ export function powerBudget(assembly: Assembly): Budget {
   const motors = assembly.parts.filter((p) => p.type === 'motor' && assembly.isPlugged(p))
   const onDriver = motors.filter((m) => assembly.onDriver(m, 'forward') && assembly.onDriver(m, 'backward'))
   const drivers = assembly.parts.filter((p) => p.type === 'driver' && assembly.driverPins(p.id)).length
-  const servos = assembly.hasPi() ? assembly.parts.filter((p) => p.type === 'servo' || p.type === 'claw').length : 0
+  const servos = assembly.hasPi() ? assembly.parts.filter((p) => hasHorn(p.type) || p.type === 'claw').length : 0
   const base = (assembly.hasPi() ? piAmps(volts) : 0) + drivers * ELECTRIC.driverAmps + servos * ELECTRIC.servoIdleAmps
   const mv = Math.max(0, volts - ELECTRIC.driverDropVolts)
   const free = (mv / RATED) * PHYSICS.motorNoLoadSpeed

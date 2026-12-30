@@ -3,7 +3,8 @@ import { javascriptGenerator } from 'blockly/javascript'
 import { pythonGenerator } from 'blockly/python'
 import { TOOLBOX, defineServoBlocks, motorIdsOf } from '../coding/blocks'
 import type { ProgramRunner } from '../coding/runner'
-import { isLed, type Assembly } from '../parts/assembly'
+import { hasHorn, isLed, type Assembly } from '../parts/assembly'
+import { CATALOG } from '../parts/catalog'
 import type { SaveFile } from '../parts/save-file'
 import { setupCodeReference } from './code-reference'
 
@@ -56,7 +57,8 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     () => assembly.parts.filter((p) => p.type === 'button' || p.type === 'limit'), () => assembly.parts.filter((p) => p.type === 'buzzer'),
     () => assembly.parts.filter((p) => p.type === 'motion'), () => assembly.parts.filter((p) => p.type === 'servo'),
     () => assembly.parts.filter((p) => p.type === 'lightSensor'), () => assembly.parts.filter((p) => p.type === 'line'), () => assembly.parts.filter((p) => p.type === 'rgb'), () => assembly.parts.filter((p) => p.type === 'knob' || p.type === 'joystick' || p.type === 'moisture'),
-    () => assembly.parts.filter((p) => p.type === 'relay'), () => assembly.parts.filter((p) => p.type === 'temp'), () => assembly.parts.filter((p) => p.type === 'claw'))
+    () => assembly.parts.filter((p) => p.type === 'relay'), () => assembly.parts.filter((p) => p.type === 'temp'), () => assembly.parts.filter((p) => p.type === 'claw'),
+    () => assembly.parts.filter((p) => p.type === 'servo360' || p.type === 'stepper'))
   const workspace = Blockly.inject('blockly-area', {
     toolbox: TOOLBOX,
     renderer: 'zelos', // rounded, Scratch-like blocks
@@ -139,7 +141,7 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     codeLog(language === 'python' ? 'Starting Python…' : 'Running…', 'info')
     for (const m of assembly.parts) {
       if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`Gear Motor #${m.id} has no wheel. Put one on its shaft.`, 'error')
-      if (m.type === 'servo' && assembly.jammedServos().includes(m)) codeLog(`Servo Motor #${m.id} is stuck: what's on its horn touches other parts.`, 'error')
+      if (hasHorn(m.type) && assembly.jammedServos().includes(m)) codeLog(`${CATALOG[m.type].name} #${m.id} is stuck: what's on its horn touches other parts.`, 'error')
       if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`Gear Motor #${m.id} has a loose wire. Click the plug, then where it goes.`, 'error')
     }
     runner.run(code, {

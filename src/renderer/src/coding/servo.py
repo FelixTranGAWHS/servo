@@ -464,6 +464,69 @@ class Claw(AngularServo):
         self.angle = 0
 
 
+class Servo:
+    """A Continuous Servo on a GPIO pin, like gpiozero's Servo: set .value from -1 (full backward) to 1 (full forward); 0 stops.
+
+    Its pin sends the same pulses as an AngularServo's: 1 ms is -1, 1.5 ms is 0, 2 ms is 1.
+    """
+
+    def __init__(self, pin, initial_value=0.0, **_):
+        self._pin = _pin(pin, "Servo pin")
+        self._value = None
+        self.value = initial_value
+
+    @property
+    def value(self):
+        return self._value
+
+    @value.setter
+    def value(self, v):
+        if v is None:
+            self._value = None
+            _servo.set_pin(self._pin, 0)
+            return
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not -1 <= v <= 1:
+            raise ValueError(f"Servo value must be from -1 (full backward) to 1 (full forward), but it was {v!r}")
+        self._value = v
+        _servo.set_pin(self._pin, (1.5 + v / 2) / 20)  # 1-2 ms of every 20 ms
+
+    def min(self):
+        self.value = -1
+
+    def mid(self):
+        self.value = 0
+
+    def max(self):
+        self.value = 1
+
+    def detach(self):
+        """Stops the pulses: it goes limp (like value = None)."""
+        self.value = None
+
+
+class Stepper:
+    """A Stepper Motor on a GPIO pin: Stepper(17).step(200) turns it exactly one turn (200 steps) and waits until it's there.
+
+    step(-50) turns it back a quarter turn. .position is the step it's at (0 where it started).
+    """
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "Stepper pin")
+        self._at = 0
+        _servo.set_pin(self._pin, 0)
+
+    def step(self, steps=1):
+        if isinstance(steps, bool) or not isinstance(steps, int):
+            raise ValueError(f"steps must be a whole number (200 is one turn), but it was {steps!r}")
+        self._at += steps
+        _servo.set_pin(self._pin, self._at)
+        sleep(abs(steps) / _servo.stepper_rate)  # it steps at a set rate: wait until it's there
+
+    @property
+    def position(self):
+        return self._at
+
+
 gpiozero = types.ModuleType("gpiozero")
 gpiozero.Motor, gpiozero.LED, gpiozero.Button, gpiozero.Buzzer, gpiozero.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo = types.ModuleType("servo")
@@ -483,5 +546,7 @@ oled.OLED = OLED
 sys.modules["oled"] = oled
 gpiozero.AngularServo = servo.AngularServo = AngularServo
 servo.Claw = Claw
+gpiozero.Servo = servo.Servo = Servo
+servo.Stepper = Stepper
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

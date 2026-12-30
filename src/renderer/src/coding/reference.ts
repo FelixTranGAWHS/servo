@@ -54,6 +54,12 @@ export const REFERENCE: Section[] = [
     { title: 'Claw', about: 'A gripper with its own little servo. close() grabs what is between its jaws; open() lets it go.',
       py: 'claw = Claw(9)\nclaw.close()\nclaw.open()', pyImport: 'from servo import Claw',
       js: 'const claw = new Claw(9)\nclaw.close()\nclaw.open()' },
+    { title: 'Continuous Servo', about: 'Spins and keeps spinning. value is its speed: 1 full forward, -1 full backward, 0 stops.',
+      py: 'wheel = Servo(10)\nwheel.value = 0.5\nwheel.value = 0', pyImport: GPIO('Servo'),
+      js: 'const wheel = new Servo(10)\nwheel.value = 0.5\nwheel.value = 0' },
+    { title: 'Stepper Motor', about: 'Turns an exact number of steps and holds there: 200 steps is one turn. step() waits until it gets there.',
+      py: 'stepper = Stepper(11)\nstepper.step(50)   # a quarter turn\nstepper.step(-50)  # and back', pyImport: 'from servo import Stepper',
+      js: 'const stepper = new Stepper(11)\nawait stepper.step(50)\nawait stepper.step(-50)' },
     { title: 'Relay (Fan, Water Pump)', about: 'A GPIO pin can’t power a fan or pump, so a Relay switches battery power to it. on() runs it; off() stops it.',
       py: 'fan = OutputDevice(17)\nfan.on()\nsleep(5)\nfan.off()', pyImport: GPIO('OutputDevice'),
       js: 'const fan = new OutputDevice(17)\nfan.on()\nawait sleep(5)\nfan.off()' },
@@ -122,7 +128,7 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
   for (const p of assembly.parts) {
     const v = (base: string) => `${base}_${p.id}`
     const make = (cls: string, args: string, jsArgs = args) =>
-      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: cls === 'TemperatureSensor' || cls === 'Claw' ? `from servo import ${cls}` : GPIO(cls) })
+      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: cls === 'TemperatureSensor' || cls === 'Claw' || cls === 'Stepper' ? `from servo import ${cls}` : GPIO(cls) })
     if (p.type === 'motor') {
       const pins = assembly.codePins(p)
       if (pins) make('Motor', `forward=${pins.forward}, backward=${pins.backward}`, `{ forward: ${pins.forward}, backward: ${pins.backward} }`)
@@ -141,8 +147,8 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
 }
 
 /** The variable names blocks use for each part, so code from blocks and from here match. */
-const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'lightSensor' ? 'light_sensor' : p.type === 'line' ? 'line_sensor' : p.type === 'limit' ? 'limit_switch' : p.type === 'temp' ? 'temperature_sensor' : p.type === 'moisture' ? 'moisture_sensor' : p.type === 'servo' ? 'servo_motor' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
+const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type === 'lightSensor' ? 'light_sensor' : p.type === 'line' ? 'line_sensor' : p.type === 'limit' ? 'limit_switch' : p.type === 'temp' ? 'temperature_sensor' : p.type === 'moisture' ? 'moisture_sensor' : p.type === 'servo' ? 'servo_motor' : p.type === 'servo360' ? 'spin_servo' : p.type === 'distance' ? 'distance_sensor' : p.type.startsWith('led') ? 'led' : p.type)
 
 /** The gpiozero class for a part on one pin (not a Servo Motor: AngularServo takes its angles too). */
 export const onePinClass = (type: Part['type']) =>
-  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : type === 'relay' ? 'OutputDevice' : type === 'temp' ? 'TemperatureSensor' : type === 'claw' ? 'Claw' : 'LED'
+  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : type === 'relay' ? 'OutputDevice' : type === 'temp' ? 'TemperatureSensor' : type === 'claw' ? 'Claw' : type === 'servo360' ? 'Servo' : type === 'stepper' ? 'Stepper' : 'LED'

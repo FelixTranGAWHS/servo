@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, isRack, isBracket, isPivot, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, isRack, isBracket, isPivot, hasHorn, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, TREAD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -103,7 +103,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
           const other = m.a === id ? m.b : m.a, part = assembly.parts.find((p) => p.id === other)
           const pins = m.kind === 'fixed' && part ? pinsOf(item, part).length : 0
           if (m.kind === 'slide') return m.a === id ? `Slides on ${title(assembly, other)}` : `${title(assembly, other)} slides on it`
-          if (m.kind === 'revolute') return part && 'type' in part && isPivot(part.type) && onHorn(part, item) ? `Turns on the ${part.type === 'servo' ? 'horn' : part.type === 'hinge' ? 'leaf' : 'top'} of ${title(assembly, other)}` : `Turns ${title(assembly, other)} (on its ${'type' in item && item.type === 'hinge' ? 'leaf' : 'type' in item && item.type === 'turntable' ? 'top' : 'horn'})`
+          if (m.kind === 'revolute') return part && 'type' in part && isPivot(part.type) && onHorn(part, item) ? `Turns on the ${hasHorn(part.type) ? 'horn' : part.type === 'hinge' ? 'leaf' : 'top'} of ${title(assembly, other)}` : `Turns ${title(assembly, other)} (on its ${'type' in item && item.type === 'hinge' ? 'leaf' : 'type' in item && item.type === 'turntable' ? 'top' : 'horn'})`
           return `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, other)}${pins ? ` · ${pins} pin${pins > 1 ? 's' : ''}` : ''}`
         })
       rows.push(['Mates', mates.join('\n') || 'None (resting on the floor)'])
@@ -121,14 +121,18 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       if (onOnePin(item.type) && item.gpio !== undefined) {
         rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
-        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : item.type === 'claw' ? `claw = Claw(${item.gpio})\nclaw.close()` : `${onePinClass(item.type)}(${item.gpio})`])
-        if (item.type === 'servo') {
+        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : item.type === 'servo360' ? `wheel = Servo(${item.gpio})\nwheel.value = 0.5` : item.type === 'stepper' ? `stepper = Stepper(${item.gpio})\nstepper.step(200)` : item.type === 'claw' ? `claw = Claw(${item.gpio})\nclaw.close()` : `${onePinClass(item.type)}(${item.gpio})`])
+        if (hasHorn(item.type)) {
           const on = assembly.onServoHorn(item.id)
           rows.push(['On its horn', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet'])
           if (assembly.jammedServos().includes(item)) rows.push(['Careful', "It can't turn: its horn touches other parts."])
         }
         rows.push(['About', item.type === 'servo'
           ? 'Turns its horn to an angle (0–180°) and holds it.'
+          : item.type === 'servo360'
+          ? 'Its horn keeps spinning, at the speed you set (Servo(pin).value, -1 to 1). It can’t go to an angle.'
+          : item.type === 'stepper'
+          ? 'Turns its hub an exact number of steps (200 a turn) and holds there while it has power.'
           : item.type === 'claw'
           ? 'Its jaws reach out the front. close() grabs what is between them (up to 0.5 kg); open() lets go.'
           : item.type === 'button'

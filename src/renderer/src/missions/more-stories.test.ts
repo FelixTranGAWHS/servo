@@ -5,6 +5,7 @@ import { crosswalk } from './crosswalk.ts'
 import { parkingGarage } from './garage.ts'
 import { CODE, escapeRoom } from './escape-room.ts'
 import { drawbridge } from './drawbridge.ts'
+import { vendingMachine } from './vending.ts'
 
 const fixed = () => 0.5
 const all: Has = { motion: false, buzzer: false, led: true, button: true, lightSensor: false, servo: true, buttons: 4, colors: new Set(['red', 'green']) }
@@ -93,4 +94,29 @@ test('Drawbridge: up when a boat shows up, long enough for it to pass, down afte
   const lift = lateS.cast[0].walk.arrivals[0] + 2 + 4 // 4 s after the boat should have gone
   assert.deepEqual(play(lateS, (t) => ({ servos: [(t >= lift && t < lift + 4) || lateS.cast.slice(1).some((c) => t >= c.walk.start && t < c.walk.start + 10) ? 0 : 90] })), [true, false, true])
   assert.ok(lateS.cast[1].walk.start > plannedSecond + 3)
+})
+
+test('Vending machine: one whole turn per press, lined up', () => {
+  /** The coil turns `per` degrees (at 360°/s) once each press starts; `late` waits that long first. */
+  const run = (per: number, late = 0.5, s = vendingMachine(fixed)) => {
+    let goal = 0, deg = 0, wasPressed = false
+    const r = play(s, (_t, p) => {
+      if (p === true && !wasPressed) goal += per
+      wasPressed = p === true
+      deg = Math.min(goal, deg + 360 / 30)
+      return { steppers: [late > 0 ? deg : 0] }
+    })
+    return { r, notes: s.notes({ ...all, stepper: true }).join(' ') }
+  }
+  assert.deepEqual(run(360).r, [true, true, true])
+  const two = run(720)
+  assert.deepEqual(two.r, [true, false, true])
+  assert.match(two.notes, /nobody paid for/)
+  const short = run(300)
+  assert.deepEqual(short.r.slice(0, 1), [false])
+  assert.match(short.notes, /no snack fell/)
+  const drift = run(380) // a timed motor, a little over each time: by the third, out of line
+  assert.deepEqual(drift.r[2], false)
+  assert.match(drift.notes, /out of line/)
+  assert.deepEqual(run(0, 0).r, [false, true, true])
 })

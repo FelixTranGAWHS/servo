@@ -30,6 +30,14 @@ export const PHYSICS = {
   clawLoad: 0.5, // kg: the most a Claw can grab (heavier things, like the robot it's built on, slip out)
   hingeFriction: 0.004, // N·m a free Hinge or Turntable takes to turn: a little, so a bump doesn't swing it forever
   servoFriction: 0.05, // N·m it takes to turn the horn by hand with no signal (its gears resist)
+  // Continuous Servo: the same case, but its pulse sets a speed: 1 ms full backward, 1.5 ms stop, 2 ms full forward.
+  spinServoSpeed: 6, // rad/s at full speed (about 57 rpm)
+  spinServoTorque: 0.6, // N·m
+  // Stepper Motor (its driver built in): 200 steps a turn, stepped at stepperRate. It holds where it stops while powered.
+  stepsPerTurn: 200,
+  stepperRate: 200, // steps a second (1 turn a second): step(n) in code takes n ÷ this many seconds
+  stepperTorque: 0.4, // N·m it holds or turns with (a small square stepper); more load and it skips (falls behind)
+  stepperGain: 20, // 1/s: how fast it closes a gap to where it should be (so it lands on its step exactly, no drift)
 }
 
 /**

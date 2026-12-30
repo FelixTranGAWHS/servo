@@ -39,7 +39,7 @@ import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
-import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene, marsScene, riverScene } from './ui/story-scenery'
+import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene, marsScene, riverScene, vendingScene } from './ui/story-scenery'
 import { elevator } from './missions/elevator'
 import { warehouseSorter } from './missions/sorter'
 import { pickAndPlace } from './missions/pick-place'
@@ -48,6 +48,7 @@ import { createParcels } from './ui/parcels'
 import { serverRoom } from './missions/server-room'
 import { greenhouse } from './missions/greenhouse'
 import { BED, BOWL, petFeeder } from './missions/pet-feeder'
+import { vendingMachine } from './missions/vending'
 import { setupMissionMenu } from './ui/mission-menu'
 import { ROOM, stopTheBurglar } from './missions/burglar'
 import { PORCH, smartDoorbell } from './missions/doorbell'
@@ -277,6 +278,7 @@ const stories = [
   storyOf({ make: () => marsRover(), scenery: marsScene, walls: [], view: { position: [0.7, 0.45, 0.7], target: [0.15, 0.03, 0.1] } }),
   storyOf({ make: () => pickAndPlace(), scenery: warehouseScene, walls: [], view: { position: [0.62, 0.32, 0.72], target: [0.26, 0.05, 0.26] } }),
   storyOf({ make: () => drawbridge(), scenery: riverScene, walls: [], view: { position: [-1.0, 1.25, 2.0], target: [0.45, 0.02, 0.35] } }),
+  storyOf({ make: () => vendingMachine(), scenery: vendingScene, walls: [], view: { position: [0.75, 0.6, 1.4], target: [0.25, 0.08, 0.1] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
@@ -290,6 +292,7 @@ const missions = setupMissionMenu([
   { id: 'cleaning', title: 'Cleaning robot', about: 'Push the dust off the carpet.', set: courseMissions[3].set },
   { id: 'rescue', title: 'Search and rescue', about: 'Find a survivor behind a wall.', set: courseMissions[4].set },
   { id: 'drawbridge', title: 'Drawbridge', about: 'Lift the bridge for each sailboat.', set: stories[14].set },
+  { id: 'vending', title: 'Vending machine', about: 'One snack per press: a whole turn.', set: stories[15].set },
   { id: 'burglar', title: 'Stop the burglar', about: 'Buzz for the robber, not the cat.', set: stories[0].set },
   { id: 'doorbell', title: 'Smart doorbell', about: 'Porch light and a doorbell.', set: stories[1].set },
   { id: 'streetLights', title: 'Street lights', about: 'On at night, off by day.', set: stories[2].set },
@@ -452,7 +455,7 @@ view.renderer.setAnimationLoop(() => {
   }
   sim?.setMotorPowers((m) => driveOf(m)?.power ?? 0, (m) => driveOf(m)?.volts ?? 0)
   const live = reading?.state === 'ok' || reading?.state === 'unlimited' // the Servo Pi has power
-  sim?.setServos((s) => (live && s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
+  sim?.setServos((s) => (live && s.gpio !== undefined ? (s.type === 'stepper' ? runner.pin(s.gpio) : runner.servoAngle(s.gpio)) : null)) // a Stepper's pin carries the step it should be at
   parcels.stage(story?.crates() ?? [], story?.pad() ?? null)
   if (sim && story) { parcels.start(sim); parcels.update(sim, story.drops(), story.time(), dt, assembly, meshes) }
   sim?.step(dt)
@@ -516,11 +519,12 @@ view.renderer.setAnimationLoop(() => {
     beam: [...lights.values()].some((r) => r.lit.some((l) => l.beam)),
     colors: new Set(assembly.parts.filter((p) => isLed(p.type) && on((q) => q === p)).map((p) => LED_COLOR[p.type] ?? 'red')),
     servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
+    steppers: sim ? assembly.parts.filter((p) => p.type === 'stepper').map((p) => (sim!.servoAngle(p.id) ?? 90) - 90) : [],
     items: story ? parcels.items(assembly, meshes) : [],
     crates: parcels.crates(sim),
     solar: Math.max(0, ...solarShares(story?.sun() ?? null)),
     cargo: story ? assembly.parts.filter((p) => p.type === 'cargo').map((p) => new THREE.Box3().setFromObject(meshes.get(p.id)!).min.y) : [],
-    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
+    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), stepper: has((p) => p.type === 'stepper'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
       temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump'),
       cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor'), conveyor: has((p) => p.type === 'conveyor'), colorSensor: has((p) => p.type === 'color'), claw: has((p) => p.type === 'claw'), solar: has((p) => p.type === 'solar') },
   }, dt)

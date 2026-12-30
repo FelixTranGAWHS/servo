@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { PROP, rampProfile, type PropKind } from '../missions/course'
 import { ELECTRIC, PHYSICS } from './config'
 import { BELT_ROLLER, CASTER, CLAW, GEAR, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
-import { cellsOf, gearRadius, isBattery, isPivot, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
+import { cellsOf, gearRadius, hasHorn, isBattery, isPivot, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -38,7 +38,7 @@ export class Simulation {
    * where the program wants it (null: no signal, so it goes limp). joint and horn (the body on it) are null when nothing
    * sits on the horn: then nothing holds it back, and the horn just follows the target. A jammed servo can't turn at all.
    */
-  private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null; free: boolean; spin: 'x' | 'y' }[] = []
+  private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null; free: boolean; spin: 'x' | 'y'; raw: number }[] = []
   /**
    * Every Conveyor Belt: its collider, the motor turning its roller (and the ratio), the belt's speed now (m/s, along the part's
    * own +z on top), and its cleats' mesh, slid to show it running.
@@ -170,7 +170,7 @@ export class Simulation {
     // A Turntable's top turns the same way, freely; a Hinge's leaf turns about the pin along its back edge (the part's own x).
     const jammed = new Set(assembly.jammedPivots().map((p) => p.id))
     for (const part of assembly.parts.filter((p) => isPivot(p.type))) {
-      const base = bodyOf.get(part.id)!, turn = partQuaternion(part), hinge = part.type === 'hinge', free = part.type !== 'servo'
+      const base = bodyOf.get(part.id)!, turn = partQuaternion(part), hinge = part.type === 'hinge', free = !hasHorn(part.type)
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(turn).round()
       const axis = hinge ? new THREE.Vector3(1, 0, 0).applyQuaternion(turn).round() : up
       const model = meshes.get(part.id)?.children[0]
@@ -188,7 +188,7 @@ export class Simulation {
         if (hinge) joint.setLimits(-Math.PI, 0) // from shut (lying on it) up and over, flat the other side
       }
       const hornMesh = ((hinge ? model?.userData.leaf : model?.userData.horn) as THREE.Object3D | undefined) ?? null
-      this.servos.push({ part, joint, base, horn, axis, angle: 0, target: 0, goal: null, jammed: jammed.has(part.id), hornMesh, free, spin: hinge ? 'x' : 'y' })
+      this.servos.push({ part, joint, base, horn, axis, angle: 0, target: 0, goal: null, jammed: jammed.has(part.id), hornMesh, free, spin: hinge ? 'x' : 'y', raw: 0 })
     }
     // Each Rack its gear meshes with slides on a straight track (a prismatic joint) along its length, against the body that
     // holds the gear's shaft. The gear's spin pushes it: speed = spin × the gear's radius, force = torque ÷ the radius (the
@@ -228,7 +228,10 @@ export class Simulation {
     for (const s of this.servos) {
       if (s.free) continue // a Turntable or Hinge has no motor
       const deg = goalOf(s.part)
-      s.goal = deg === null ? null : ((Math.max(0, Math.min(180, deg)) - 90) * Math.PI) / 180
+      // A Continuous Servo's goal is a speed (rad/s), a Stepper's the steps it should be at (as an angle), a Servo's an angle.
+      s.goal = deg === null ? null : s.part.type === 'servo360' ? ((Math.max(0, Math.min(180, deg)) - 90) / 90) * PHYSICS.spinServoSpeed
+        : s.part.type === 'stepper' ? (Math.round(deg) * 2 * Math.PI) / PHYSICS.stepsPerTurn
+        : ((Math.max(0, Math.min(180, deg)) - 90) * Math.PI) / 180
     }
   }
 
@@ -246,6 +249,8 @@ export class Simulation {
     const s = this.servos.find((v) => v.part.id === id)
     if (!s || s.goal === null) return 0
     if (s.jammed) return s.goal === 0 ? 0 : 1
+    if (s.part.type === 'servo360') return Math.abs(s.goal) / PHYSICS.spinServoSpeed
+    if (s.part.type === 'stepper') return Math.min(1, 0.3 + (Math.abs(s.target - s.angle) * PHYSICS.stepperGain * PHYSICS.servoDamping) / PHYSICS.stepperTorque) // its coils hold even standing still
     return Math.min(1, (Math.abs(s.target - s.angle) * PHYSICS.servoStiffness) / PHYSICS.servoTorque)
   }
 
@@ -256,6 +261,22 @@ export class Simulation {
   private stepServos(dt: number): void {
     for (const s of this.servos) {
       if (s.jammed) continue
+      const spins = s.part.type === 'servo360', stepper = s.part.type === 'stepper'
+      if ((spins || stepper) && s.goal !== null) {
+        // These spin past ±180°, which Rapier's angle target can't follow: drive a speed instead, from the unwrapped angle.
+        const rate = (PHYSICS.stepperRate * 2 * Math.PI) / PHYSICS.stepsPerTurn, step = rate * dt
+        let speed = s.goal
+        if (stepper) {
+          const feed = Math.abs(s.goal - s.target) > step ? Math.sign(s.goal - s.target) * rate : 0
+          s.target = feed ? s.target + Math.sign(s.goal - s.target) * step : s.goal
+          speed = feed + PHYSICS.stepperGain * (s.target - s.angle)
+        }
+        if (s.joint) {
+          s.joint.setMotorMaxForce(stepper ? PHYSICS.stepperTorque : PHYSICS.spinServoTorque)
+          s.joint.configureMotorVelocity(speed, PHYSICS.servoDamping)
+        } else s.angle = stepper ? s.target : s.angle + speed * dt // nothing on it: nothing holds it back
+        continue
+      }
       if (s.goal !== null) {
         const step = PHYSICS.servoSpeed * dt
         const speed = Math.abs(s.goal - s.target) > step ? Math.sign(s.goal - s.target) * PHYSICS.servoSpeed : 0
@@ -281,9 +302,16 @@ export class Simulation {
         const a = s.base.rotation(), b = s.horn.rotation()
         qa.set(a.x, a.y, a.z, a.w); qb.set(b.x, b.y, b.z, b.w)
         const rel = qa.invert().multiply(qb) // horn in the servo's frame
-        s.angle = 2 * Math.atan2(rel.x * s.axis.x + rel.y * s.axis.y + rel.z * s.axis.z, rel.w)
-        if (s.angle > Math.PI) s.angle -= 2 * Math.PI
-        if (s.angle < -Math.PI) s.angle += 2 * Math.PI
+        let raw = 2 * Math.atan2(rel.x * s.axis.x + rel.y * s.axis.y + rel.z * s.axis.z, rel.w)
+        if (raw > Math.PI) raw -= 2 * Math.PI
+        if (raw < -Math.PI) raw += 2 * Math.PI
+        if (s.part.type === 'servo360' || s.part.type === 'stepper') { // these keep count of whole turns
+          let d = raw - s.raw
+          if (d > Math.PI) d -= 2 * Math.PI
+          if (d < -Math.PI) d += 2 * Math.PI
+          s.angle += d
+        } else s.angle = raw
+        s.raw = raw
       }
       if (s.hornMesh) s.hornMesh.rotation[s.spin] = s.angle // drawn the part's own way up: its y (or a hinge's x) is the axis
     }

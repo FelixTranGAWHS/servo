@@ -46,7 +46,7 @@ export function createHolograms(scene: THREE.Scene, assembly: Assembly, camera: 
     for (const type of new Set(moved.map((h) => h.type))) {
       const gear = teeth(type), shafted = onShaft(type)
       // A gear (or wheel) counts when its shaft (where the hologram's box is) has one that size on that end.
-      const theirs = shafted ? assembly.wheels.filter((w) => (gear ? w.teeth === gear : !w.teeth && !w.big)).map((w) => ({ ...assembly.parts.find((p) => p.id === w.motorId)!, side: w.side }))
+      const theirs = shafted ? assembly.wheels.filter((w) => (gear ? w.teeth === gear : !w.teeth && !w.big && !w.tread)).map((w) => ({ ...assembly.parts.find((p) => p.id === w.motorId)!, side: w.side }))
         : assembly.parts.filter((p) => p.type === type)
       const at = (h: HoloPart) => theirs.some((p) => p.x === h.box[0] && p.y === h.box[1] && p.z === h.box[2] && (!shafted || ('side' in p && p.side === h.side)))
       const open = moved.filter((h) => h.type === type && !at(h))

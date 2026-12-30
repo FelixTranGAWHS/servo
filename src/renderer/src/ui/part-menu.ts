@@ -1,5 +1,5 @@
 import { LAYER_U, STUD_U, canRecolor, isRod, isRack, isBracket, isPivot, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
-import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
+import { CATALOG, GEAR, LAYER, STUD, TREAD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
 import { openVolts } from '../electricity/power'
@@ -86,10 +86,11 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       const drive = assembly.driveOf(item.motorId)
       if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}`])
     } else if ('motorId' in item) {
-      const R = wheelRadius(item.big)
-      rows.push(['Size', `⌀ ${mm(R * 2)} × ${mm(WHEEL.width)}`])
-      rows.push(['Mass', grams(Math.PI * R ** 2 * WHEEL.width * PHYSICS.partDensity)])
+      const R = wheelRadius(item.big), rollers = item.tread ? 3 : 1
+      rows.push(['Size', item.tread ? `${mm(4 * TREAD.spread / 2 + R * 2)} long × ${mm(R * 2)} tall × ${mm(WHEEL.width)}` : `⌀ ${mm(R * 2)} × ${mm(WHEEL.width)}`])
+      rows.push(['Mass', grams(rollers * Math.PI * R ** 2 * WHEEL.width * PHYSICS.partDensity)])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
+      if (item.tread) rows.push(['About', 'Three rollers in a track, all turned by its shaft: it grips like three wheels and turns by skidding. Put one on each side.'])
     } else {
       const c = CATALOG[item.type]
       rows.push(['Size', isRod(item.type) ? `${c.w} studs long (${mm(c.w * STUD)})`

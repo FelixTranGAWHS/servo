@@ -103,8 +103,8 @@ export const GEAR_TEETH: Teeth[] = [8, 24, 40]
  * A wheel, or a gear (teeth set), on one end of a motor's or axle's shaft. side is +1 or -1 along the shaft axis.
  * color: a wheel's hub color or a gear's color, if recolored (a wheel's tire stays black).
  */
-/** A wheel or (with teeth) a gear on a shaft end. big: the Large Wheel. */
-export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }
+/** A wheel or (with teeth) a gear on a shaft end. big: the Large Wheel. tread: a Tank Tread (see TREAD_U). */
+export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number }
 
 /** A box's start and length along axis i (0 = x, 1 = y, 2 = z), and its middle. */
 const lo = (b: Box, i: number) => (i === 0 ? b.x : i === 1 ? b.y : b.z)
@@ -162,15 +162,23 @@ export const WHEEL_U = { radius: 45 / 8, bigRadius: 70 / 8, width: 25 / 8, gap: 
  * the wheel goes outside it, this much further out (grid steps): like a real kit wheel with a gear on its hub.
  */
 export const STACK_U = GEAR_U.gap + GEAR_U.width
-/** What goes on a shaft end: a gear (teeth), a Large Wheel (big), or else a wheel. */
-export interface Fit { teeth?: Teeth; big?: boolean }
-function shaftDisk(part: Placed & { type?: PartType }, side: 1 | -1, fit: Fit, outset = 0): Disk {
+/**
+ * A Tank Tread: a rubber loop round three wheel-sized rollers in a row along its motor (or axle), this far apart (grid
+ * steps), the middle one on the shaft. Physics drives all three rollers: real track links shake apart.
+ */
+export const TREAD_U = { spread: 60 / 8 }
+/** What goes on a shaft end: a gear (teeth), a Large Wheel (big), a Tank Tread (tread), or else a wheel. */
+export interface Fit { teeth?: Teeth; big?: boolean; tread?: boolean }
+/** Which way a Tank Tread runs: along its motor's or axle's length (its own z), across the shaft. */
+export const treadAxis = (p: Placed): Axis => worldAxis(orientation(p.up, p.rot), 2)
+function shaftDisk(part: Placed & { type?: PartType }, side: 1 | -1, fit: Fit, outset = 0, shift = 0): Disk {
   const shaft = shaftBox(part)
   const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
   const [width, gap, r] = fit.teeth ? [GEAR_U.width, GEAR_U.gap, gearRadius(fit.teeth) + GEAR_U.tooth]
     : [WHEEL_U.width, WHEEL_U.gap, fit.big ? WHEEL_U.bigRadius : WHEEL_U.radius]
   const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * (gap + outset), far = near + side * width
-  return { a, a0: Math.min(near, far), a1: Math.max(near, far), u: mid(shaft, i), v: mid(shaft, k), r }
+  const t = AXES.indexOf(treadAxis(part)) // a tread's front and back rollers sit shift along its length
+  return { a, a0: Math.min(near, far), a1: Math.max(near, far), u: mid(shaft, i) + (t === i ? shift : 0), v: mid(shaft, k) + (t === k ? shift : 0), r }
 }
 /** Does the wheel or gear cut into this box? (A circle against a rectangle, across the shaft, where the two overlap along it.) */
 function diskHits(d: Disk, b: Box): boolean {
@@ -183,7 +191,7 @@ function diskHits(d: Disk, b: Box): boolean {
 /** How the turning passes from a motor to a shaft: the shaft's speed = ratio × the motor's (negative: the other way). */
 export interface Drive { motor: Part; ratio: number }
 /** "Wheel" or "Gear 24T". */
-export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : 'Wheel')
+export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : w.tread ? 'Tank Tread' : 'Wheel')
 /** A gear ratio in plain words: "3× slower, 3× stronger · turns the other way". */
 export function ratioWords(ratio: number): string {
   const r = Math.abs(ratio), n = (v: number) => `${Math.round(v * 10) / 10}×`
@@ -268,7 +276,7 @@ function shaftsMeet(pa: Part, pb: Part): boolean {
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number; raised?: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
-export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; color?: number }[] }
+export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -294,7 +302,7 @@ export class Assembly {
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
       parts: parts.map((p) => ({ type: p.type, rot: p.rot, up: p.up, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
-      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, color: w.color })),
+      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, tread: w.tread, color: w.color })),
     }
   }
 
@@ -317,7 +325,7 @@ export class Assembly {
     }
     const wheels: number[] = []
     for (const w of clip.wheels) {
-      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big)
+      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big, w.tread)
       if (!wheel) { this.load(before); return null } // its wheel or gear would cut into a part here
       if (w.color !== undefined) wheel.color = w.color
       wheels.push(wheel.id)
@@ -625,10 +633,11 @@ export class Assembly {
    * A wheel or gear fits on a motor's, axle's or rod's shaft end if that end has no wheel (or no gear) yet and it wouldn't
    * cut into a part (see blockedBy). One of each may share an end (see STACK_U).
    */
-  canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): boolean {
+  canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean): boolean {
     const motor = this.parts.find((p) => p.id === motorId)
-    return !!motor && isShaft(motor.type) && (motor.type !== 'conveyor' || !!teeth) && !this.wheels.some((w) => w.motorId === motorId && w.side === side && !w.teeth === !teeth)
-      && !this.blockedBy(motorId, side, { teeth, big })
+    return !!motor && isShaft(motor.type) && (motor.type !== 'conveyor' || !!teeth) && (!tread || motor.type === 'motor' || motor.type === 'axle')
+      && !this.wheels.some((w) => w.motorId === motorId && w.side === side && !w.teeth === !teeth)
+      && !this.blockedBy(motorId, side, { teeth, big, tread })
   }
 
   /** How much further out (grid steps) a wheel sits on this shaft end because a gear shares it; 0 for gears. */
@@ -646,18 +655,20 @@ export class Assembly {
     if (!shaft) return null
     const hits = (disk: Disk) => this.parts.find((p) => p !== shaft && !(disk === gearDisk && isRack(p.type)) && diskHits(disk, p)) ?? null // a gear's teeth go into a rack's
     const gearDisk = fit.teeth ? shaftDisk(shaft, side, fit, this.outset(motorId, side, fit.teeth)) : null
-    const hit = hits(gearDisk ?? shaftDisk(shaft, side, fit, this.outset(motorId, side, fit.teeth)))
+    const out = this.outset(motorId, side, fit.teeth)
+    const hit = gearDisk ? hits(gearDisk) : (fit.tread ? [0, -TREAD_U.spread, TREAD_U.spread] : [0]).map((s) => hits(shaftDisk(shaft, side, fit, out, s))).find((p) => p) ?? null
     // A gear pushes a wheel already on this end outward: there must be room for it there too.
     const wheel = fit.teeth && this.wheels.find((w) => !w.teeth && w.motorId === motorId && w.side === side)
     return hit ?? (wheel ? hits(shaftDisk(shaft, side, wheel, STACK_U)) : null)
   }
 
   /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
-  attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean): Wheel | null {
-    if (!this.canAttachWheel(motorId, side, teeth, big)) return null
+  attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean): Wheel | null {
+    if (!this.canAttachWheel(motorId, side, teeth, big, tread)) return null
     const wheel: Wheel = { id: this.nextId++, motorId, side }
     if (teeth) wheel.teeth = teeth
     else if (big) wheel.big = true
+    else if (tread) wheel.tread = true
     this.wheels.push(wheel)
     this.mates.push({ kind: 'concentric', a: wheel.id, b: motorId })
     return wheel

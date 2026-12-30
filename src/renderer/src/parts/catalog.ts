@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { LAYER_U, STUD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Box, type PartType, type Placed, type Teeth } from './assembly'
+import { LAYER_U, STUD_U, TREAD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Box, type PartType, type Placed, type Teeth } from './assembly'
 import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
@@ -91,6 +91,8 @@ export function partMass(type: PartType, b: Pick<Box, 'w' | 'h' | 'd'>): number 
 
 /** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
 export const WHEEL = { radius: WHEEL_U.radius * U, width: WHEEL_U.width * U, gap: WHEEL_U.gap * U, bigRadius: WHEEL_U.bigRadius * U }
+/** A Tank Tread's rollers, front and back of the middle one (m): see TREAD_U. */
+export const TREAD = { spread: TREAD_U.spread * U }
 /** A wheel's radius: the Large Wheel is tall enough to lift its axle above a 24T gear's teeth, so it can be geared down. */
 export const wheelRadius = (big?: boolean) => (big ? WHEEL.bigRadius : WHEEL.radius)
 
@@ -1001,6 +1003,52 @@ export function makeWheelMesh(axis: Axis, ghost?: THREE.Material, color?: number
   group.add(new THREE.Mesh(big ? bigTireGeo : tireGeo, ghost ?? rubber), new THREE.Mesh(big ? bigHubGeo : hubGeo, ghost ?? hub))
   group.children.forEach((c) => orient(c, axis))
   return group
+}
+
+/**
+ * Tank Tread, built with its shaft along x and its length along z (like a motor's): three rollers in a row, and a loop of
+ * rubber track links round them, each with a lug outside. Turn it with its motor's partQuaternion. runTread slides the links.
+ */
+export function makeTreadMesh(ghost?: THREE.Material, color?: number): THREE.Group {
+  const group = new THREE.Group()
+  const hub = color === undefined ? hubMat : own(hubMat)
+  if (color !== undefined) hub.color.setHex(color)
+  const roller = new THREE.CylinderGeometry(WHEEL.radius * 0.6, WHEEL.radius * 0.6, WHEEL.width * 0.8, 24).rotateZ(Math.PI / 2)
+  for (const z of [-TREAD.spread, 0, TREAD.spread]) { const m = new THREE.Mesh(roller, ghost ?? hub); m.position.z = z; group.add(m) }
+  const links: THREE.Object3D[] = []
+  for (let i = 0; i < TREAD_LINKS; i++) {
+    const link = new THREE.Group()
+    const lug = new THREE.Mesh(lugGeo, ghost ?? rubber)
+    lug.position.y = -0.004
+    link.add(new THREE.Mesh(linkGeo, ghost ?? rubber), lug)
+    group.add(link)
+    links.push(link)
+  }
+  group.userData.links = links
+  runTread(group, 0)
+  return group
+}
+const TREAD_LINKS = 30
+const BELT_R = WHEEL.radius - 0.002 // the links' middle: their outside (with the lugs) reaches the wheel's radius
+const BELT_LENGTH = 4 * TREAD.spread + 2 * Math.PI * BELT_R
+const linkGeo = new THREE.BoxGeometry(WHEEL.width, 0.003, (BELT_LENGTH / TREAD_LINKS) * 0.9)
+const lugGeo = new THREE.BoxGeometry(WHEEL.width, 0.003, (BELT_LENGTH / TREAD_LINKS) * 0.35)
+/**
+ * Puts each link of a Tank Tread run (m) along its loop: along the bottom toward +z, up round the front roller, back along
+ * the top, down round the back one. Each link's own +y faces in, so its lug (at −y) faces out.
+ */
+export function runTread(group: THREE.Object3D, run: number): void {
+  const L = TREAD.spread, R = BELT_R, P = BELT_LENGTH
+  ;(group.userData.links as THREE.Object3D[]).forEach((link, i) => {
+    const s = (((i / TREAD_LINKS) * P + run) % P + P) % P
+    let y: number, z: number, a: number // a: the link's turn about x (0 along the bottom)
+    if (s < 2 * L) { y = -R; z = -L + s; a = 0 }
+    else if (s < 2 * L + Math.PI * R) { const t = (s - 2 * L) / R; y = -R * Math.cos(t); z = L + R * Math.sin(t); a = -t }
+    else if (s < 4 * L + Math.PI * R) { y = R; z = L - (s - 2 * L - Math.PI * R); a = -Math.PI }
+    else { const t = (s - 4 * L - Math.PI * R) / R; y = R * Math.cos(t); z = -L - R * Math.sin(t); a = -Math.PI - t }
+    link.position.set(0, y, z)
+    link.rotation.set(a, 0, 0)
+  })
 }
 
 /** The usual color of a recolorable part, of a wheel's hub, or of a gear. */

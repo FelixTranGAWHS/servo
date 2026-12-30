@@ -597,3 +597,20 @@ test('a Conveyor Belt is driven at its head roller: a motor in line beside its f
   assert.equal(a.canAttachWheel(belt.id, -1), false) // a belt takes a gear on its roller, not a wheel
   assert.equal(a.canAttachWheel(belt.id, -1, 8), true)
 })
+
+test('a Tank Tread goes on a motor or axle and needs room for its front and back rollers', () => {
+  const a = new Assembly()
+  a.place('bar1x8', S({ x: 0, y: 0, z: 0, w: 1, h: 1, d: 8 }))
+  const motor = a.place('motor', S({ x: 0, y: 1, z: 2, w: 1, h: 2, d: 2 }))!
+  const axle = a.place('axle', S({ x: 0, y: 1, z: 6, w: 1, h: 2, d: 2 }))!
+  assert.ok(a.attachWheel(axle.id, -1, undefined, undefined, true))
+  // A plate on the floor beside the shaft end, just past where a wheel reaches: a tread's front roller doesn't clear it.
+  const brick = a.place('plate', plateAt(1, 5))!
+  assert.ok(brick)
+  assert.ok(a.canAttachWheel(motor.id, 1))
+  assert.equal(a.attachWheel(motor.id, 1, undefined, undefined, true), null)
+  a.remove(brick.id)
+  const tread = a.attachWheel(motor.id, 1, undefined, undefined, true)!
+  assert.equal(tread.tread, true)
+  assert.equal(wheelName(tread), 'Tank Tread')
+})

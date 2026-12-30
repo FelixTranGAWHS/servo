@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
-import { BELT_ROLLER, CASTER, CLAW, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
-import { cellsOf, gearRadius, isBattery, isPivot, isRack, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
+import { BELT_ROLLER, CASTER, CLAW, GEAR, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
+import { cellsOf, gearRadius, isBattery, isPivot, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -15,6 +15,8 @@ const tire = (radius: number) => new Float32Array(Array.from({ length: 128 }, (_
   return [-1, 1].flatMap((y) => [Math.cos(a) * radius, (y * WHEEL.width) / 2, Math.sin(a) * radius])
 }).flat())
 const TIRE = tire(WHEEL.radius), BIG_TIRE = tire(WHEEL.bigRadius)
+/** A Tank Tread's rollers overlap (they're closer than their size), so they skip each other but touch everything else. */
+const TREAD_GROUPS = (0x0002 << 16) | 0xfffd
 
 /** A mesh that follows a body. offset is the mesh's spot in the body's frame; home is where it was built, turned homeTurn. */
 interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3; home: THREE.Vector3; homeTurn: THREE.Quaternion }
@@ -27,7 +29,9 @@ export class Simulation {
    * Every driven wheel's (or gear's) hinge, with the bodies on both sides of it (to measure how fast it turns), and its gear
    * ratio: it turns at ratio × the motor's speed, with the motor's torque ÷ ratio (1 straight on the motor or a coupled axle).
    */
-  private motors: { joint: RAPIER.UnitImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3; reach?: number }[] = []
+  private motors: { joint: RAPIER.UnitImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3; reach?: number; share?: number }[] = []
+  /** Every Tank Tread's mesh (it rides on the robot), its middle roller and the robot, its shaft, and how far its links have run (m). */
+  private treads: { mesh: THREE.Object3D; roller: RAPIER.RigidBody; chassis: RAPIER.RigidBody; axis: THREE.Vector3; run: number }[] = []
   /**
    * Every Servo Motor. angle and target are the horn's turn from where it was built (radians; built = 90°), and goal is
    * where the program wants it (null: no signal, so it goes limp). joint and horn (the body on it) are null when nothing
@@ -107,8 +111,13 @@ export class Simulation {
     const spun = new Set<number>()
     for (const w of assembly.wheels) {
       const motor = partOf(assembly, w.motorId)
-      const c = wheelCenter(motor, w.side, w.teeth, assembly.outset(w.motorId, w.side, w.teeth))
-      const axis = axisVector(shaftAxis(motor))
+      const center = wheelCenter(motor, w.side, w.teeth, assembly.outset(w.motorId, w.side, w.teeth))
+      const axis = axisVector(shaftAxis(motor)), chassis = bodyOf.get(motor.id)!
+      // A Tank Tread is three hidden wheels in a row along its motor, each with a third of the motor's torque: the loop of
+      // links round them is only drawn (real track links shake apart in physics). It turns by skidding, like a real tank.
+      const along = w.tread ? axisVector(treadAxis(motor)) : null
+      const rollers = along ? [0, -1, 1].map((k) => center.clone().addScaledVector(along, k * TREAD.spread)) : [center]
+      for (const [n, c] of rollers.entries()) {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x, c.y + lift, c.z).setCanSleep(false))
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis) // Rapier cylinders stand on y
       this.world.createCollider(
@@ -120,7 +129,8 @@ export class Simulation {
             .setRotation(q)
             .setDensity(PHYSICS.partDensity)
             .setFriction(PHYSICS.wheelFriction)
-            .setRestitution(PHYSICS.restitution),
+            .setRestitution(PHYSICS.restitution)
+            .setCollisionGroups(along ? TREAD_GROUPS : 0xffffffff),
         body
       )
       // The chassis body's origin is the world origin (raised by lift), so the build-space point c is its local anchor.
@@ -132,17 +142,24 @@ export class Simulation {
       // A wheel on a motor is driven by it; so is a wheel on a shaft a motor turns through a coupler or gears (Assembly.driveOf).
       // shortcut: each driven wheel gets the motor's full torque, so a motor driving 3 wheels is 3× too strong; split it when tuning to the real robot.
       const drive = assembly.driveOf(motor.id)
-      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(motor.id)!, wheel: body, axis })
+      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(motor.id)!, wheel: body, axis, share: 1 / rollers.length })
       else {
         // Axle wheels spin freely, but a real bearing has a little friction: without it a bump rolls the robot forever.
         joint.setMotorMaxForce(PHYSICS.axleFriction)
         joint.configureMotorVelocity(0, 1)
       }
+      if (along && n === 0) { // the middle roller: the tread's mesh rides on the robot, its links turned by this roller
+        const mesh = meshes.get(w.id)!
+        this.links.push({ mesh, body: chassis, offset: c, home: c, homeTurn: mesh.quaternion.clone() })
+        this.treads.push({ mesh, roller: body, chassis, axis, run: 0 })
+      }
+      if (along) continue
       this.links.push({ mesh: meshes.get(w.id)!, body, offset: new THREE.Vector3(), home: c, homeTurn: new THREE.Quaternion() })
       // A rod is the wheel's axle, so its mesh turns with the wheel (its collider stays on the chassis).
       // shortcut: a rod with a wheel on each end follows the first one; fine while both turn together.
       const rod = isRod(motor.type) ? this.links.find((l) => l.mesh === meshes.get(motor.id)) : undefined
       if (rod && !spun.has(motor.id)) { spun.add(motor.id); rod.body = body; rod.offset = rod.home.clone().sub(c) }
+      }
     }
     // Each Servo Motor's horn: a hinge along the servo's up, at the middle of its top face, between the servo's body and the
     // body of what's built on the horn (see Assembly.groups). Its motor is told to go to an angle, not to spin.
@@ -284,18 +301,18 @@ export class Simulation {
       // The roller drives the belt's under side, so its top runs the other way to the roller's top: a motor's forward runs it +z.
       b.speed = b.drive ? power * PHYSICS.motorNoLoadSpeed * scale * b.drive.ratio * BELT_ROLLER : 0
     }
-    for (const { joint, motor, ratio, reach = 1 } of this.motors) {
+    for (const { joint, motor, ratio, reach = 1, share = 1 } of this.motors) {
       const power = Math.max(-1, Math.min(1, powerOf(motor)))
       const scale = voltsOf(motor) / ELECTRIC.motorRatedVolts
       const r = Math.abs(ratio)
       // A rack's slide is the gear's spin times its radius (reach, m): speed × reach, force ÷ reach.
       if (power === 0 || scale <= 0) {
         // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction.
-        joint.setMotorMaxForce(PHYSICS.motorGearFriction / r / reach)
+        joint.setMotorMaxForce((PHYSICS.motorGearFriction * share) / r / reach)
         joint.configureMotorVelocity(0, 1)
       } else {
-        joint.setMotorMaxForce((PHYSICS.motorStallTorque * scale) / r / reach)
-        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale * ratio * reach, PHYSICS.motorStallTorque / (PHYSICS.motorNoLoadSpeed * r * r * reach * reach))
+        joint.setMotorMaxForce((PHYSICS.motorStallTorque * scale * share) / r / reach)
+        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale * ratio * reach, (PHYSICS.motorStallTorque * share) / (PHYSICS.motorNoLoadSpeed * r * r * reach * reach))
       }
     }
   }
@@ -339,6 +356,13 @@ export class Simulation {
       turn.set(q.x, q.y, q.z, q.w)
       mesh.position.copy(offset).applyQuaternion(turn).add(body.translation() as THREE.Vector3)
       mesh.quaternion.copy(turn).multiply(homeTurn) // the body's turn on top of the way the part was built
+    }
+    // Each tread's links run at its rollers' spin (relative to the robot) times their radius: the bottom ones backward.
+    for (const t of this.treads) {
+      const r = t.chassis.rotation(), w = t.roller.angvel(), c = t.chassis.angvel()
+      const a = t.axis.clone().applyQuaternion(turn.set(r.x, r.y, r.z, r.w))
+      t.run -= ((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z) * WHEEL.radius * Math.min(dt, 0.1) // so the links on the ground stay still
+      runTread(t.mesh, t.run)
     }
   }
 
@@ -451,6 +475,7 @@ export class Simulation {
       mesh.quaternion.copy(homeTurn)
     }
     for (const s of this.servos) if (s.hornMesh) s.hornMesh.rotation[s.spin] = 0
+    for (const t of this.treads) runTread(t.mesh, 0)
     for (const c of this.claws) c.jaws.forEach((jaw, i) => { jaw.position.x = (i ? 1 : -1) * (CLAW.open + CLAW.thick / 2) })
     this.world.free()
   }

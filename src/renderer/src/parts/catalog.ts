@@ -366,20 +366,42 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
     for (const [z, y] of [[back + 0.0055, yMid + 0.0045], [back + 0.0055, yMid - 0.0045]]) {
       put(g, alongX(new THREE.CylinderGeometry(0.0017, 0.0017, 0.0004, 16)), mat(holeDark), face + side * 0.0001, y, z)
     }
-    for (const z of [0.004, 0.017]) put(g, alongX(new THREE.CylinderGeometry(0.0015, 0.0015, 0.0007, 12)), mat(metal), face + side * 0.0003, (z > 0.01 ? -1 : 1) * 0.0068, z)
+    for (const z of [0.004, 0.017]) {
+      const y = (z > 0.01 ? -1 : 1) * 0.0068
+      put(g, alongX(new THREE.CylinderGeometry(0.0015, 0.0015, 0.0007, 12)), mat(metal), face + side * 0.0003, y, z)
+      for (const turn of [0, Math.PI / 2]) put(g, new THREE.BoxGeometry(0.0003, 0.0019, 0.0004), mat(holeDark), face + side * 0.0007, y, z).rotation.x = turn // its cross
+    }
+    if (side > 0) put(g, alongX(new THREE.CylinderGeometry(0.0013, 0.0013, 0.0022, 14)), yellow, face + 0.0011, yMid - 0.0055, nose + 0.002) // the locating peg
+  }
+  // Molded ribs across the gearbox top, and a raised ring round the shaft hole where it leaves each side.
+  for (const z of [0.0, 0.006, 0.012]) put(g, new RoundedBoxGeometry(boxW - 0.003, 0.0008, 0.0012, 1, 0.0003), yellow, 0, top + 0.0003, z)
+  for (const side of [1, -1]) {
+    put(g, new THREE.TorusGeometry(0.0034, 0.00045, 6, 20).rotateY(Math.PI / 2), mat(whitePlastic), side * (boxW / 2 + 0.0014), 0, 0) // the shaft's collar
   }
 
-  // Motor can out the back: silver, two rolled ridges, a clear strap round it, and a black end cap.
-  const canR = 0.0105, canBack = -0.035
-  put(g, alongZ(new THREE.CylinderGeometry(canR, canR, back - canBack, 36)), mat(metal), 0, yMid, (back + canBack) / 2)
+  // Motor can out the back: silver with two flats (top and bottom), two rolled ridges, a clear strap round it, and a
+  // black end cap with vent slots, a brass bearing bush and the brush holders' rivets.
+  const canR = 0.0105, canBack = -0.035, flat = 0.0088
+  const can = new THREE.Shape()
+  { const a = Math.asin(flat / canR); can.absarc(0, 0, canR, -a, a, false).absarc(0, 0, canR, Math.PI - a, Math.PI + a, false).closePath() }
+  const canGeo = new THREE.ExtrudeGeometry(can, { depth: back - canBack, bevelEnabled: false, curveSegments: 36 }) // its flats on top and bottom
+  put(g, canGeo, mat(metal), 0, yMid, canBack)
   for (const z of [back - 0.002, canBack + 0.0035]) put(g, new THREE.TorusGeometry(canR, 0.00045, 6, 36), mat(darkMetal), 0, yMid, z)
+  put(g, new THREE.BoxGeometry(0.0006, 0.0004, back - canBack - 0.004), mat(darkMetal), canR + 0.0001, yMid, (back + canBack) / 2) // the can's seam
   put(g, alongZ(new THREE.CylinderGeometry(canR + 0.0006, canR + 0.0006, 0.005, 36, 1, true)), mat(clearStrap), 0, yMid, -0.023)
-  put(g, alongZ(new THREE.CylinderGeometry(canR - 0.0008, canR, 0.003, 36)), mat(capBlack), 0, yMid, canBack - 0.0015, true)
+  put(g, alongZ(new THREE.CylinderGeometry(canR, canR - 0.0008, 0.003, 36)), mat(capBlack), 0, yMid, canBack - 0.0015, true)
+  for (const a of [0.5, 1.5, 2.5, 3.5].map((k) => (k * Math.PI) / 2)) {
+    put(g, new THREE.BoxGeometry(0.0022, 0.0012, 0.0004), mat(holeDark), Math.cos(a) * 0.0068, yMid + Math.sin(a) * 0.0068, canBack - 0.0031).rotation.z = a + Math.PI / 2
+  }
   put(g, alongZ(new THREE.CylinderGeometry(0.0022, 0.0022, 0.0012, 16)), mat(brass), 0, yMid, canBack - 0.0034) // the bearing bush
-  // Copper terminal tabs with a red and a black wire. Where the stubs end, cables to the Servo Pi start.
+  put(g, alongZ(new THREE.CylinderGeometry(0.0008, 0.0008, 0.0012, 10)), mat(metal), 0, yMid, canBack - 0.0042) // the rotor's shaft end
+  // Copper terminal tabs (a solder hole in each, a blob of solder) with a red and a black wire bending up and back.
   for (const [x, wire] of [[-0.0055, wireRed], [0.0055, wireBlack]] as const) {
     put(g, new THREE.BoxGeometry(0.0025, 0.0055, 0.0006), mat(copper), x, yMid + 0.004, canBack - 0.0033)
-    put(g, alongZ(new THREE.CylinderGeometry(0.0012, 0.0012, 0.006, 8)), mat(wire), x, yMid + 0.006, canBack - 0.006)
+    put(g, alongZ(new THREE.CylinderGeometry(0.0006, 0.0006, 0.0008, 10)), mat(holeDark), x, yMid + 0.0052, canBack - 0.0033)
+    put(g, new THREE.SphereGeometry(0.0011, 10, 8), mat(solder), x, yMid + 0.0052, canBack - 0.0040)
+    put(g, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(x, yMid + 0.0052, canBack - 0.004),
+      new THREE.Vector3(x, yMid + 0.0062, canBack - 0.0055), new THREE.Vector3(x, yMid + 0.006, canBack - 0.009)), 8, 0.0011, 8), mat(wire), 0, 0, 0)
   }
   g.userData.terminals = { forward: new THREE.Vector3(-0.0055, yMid + 0.006, canBack - 0.009), backward: new THREE.Vector3(0.0055, yMid + 0.006, canBack - 0.009) }
 
@@ -393,6 +415,7 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
   return g
 }
 const seamDark = plastic(0x6d5a10)
+const solder = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.9, roughness: 0.25 })
 const capBlack = plastic(0x1d1f22)
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a54a, metalness: 0.85, roughness: 0.35 })
 const clearStrap = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.2, transparent: true, opacity: 0.55, side: THREE.DoubleSide })

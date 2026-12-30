@@ -324,44 +324,78 @@ function addMount(g: THREE.Group, ghost?: THREE.Material, w = 1, d = 2): void {
   put(g, new THREE.BoxGeometry(w * STUD - 0.002, h, d * STUD - 0.002), ghost ?? mountGray, 0, CELL_BOTTOM + h / 2, 0, true)
 }
 
-/** Yellow TT gear motor: gearbox with a rounded nose, silver motor can with a strap, terminals and wires, white D-shaft. */
+/** A flat 2D outline (u, v), extruded along x by width and centered on x = 0, with softly beveled edges. u maps to z, v to y. */
+function sideProfile(shape: THREE.Shape, width: number, bevel = 0.0008): THREE.BufferGeometry {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 24 })
+  return geo.translate(0, 0, -(width - 2 * bevel) / 2).rotateY(-Math.PI / 2) // shape (u, v, depth) → (z, y, x)
+}
+/** A D-shaft's cross-section: a circle of radius r with two flats d from its middle. */
+function dShape(r: number, d: number): THREE.Shape {
+  const a = Math.acos(d / r), s = new THREE.Shape()
+  s.absarc(0, 0, r, a, Math.PI - a, false)
+  s.absarc(0, 0, r, Math.PI + a, 2 * Math.PI - a, false)
+  s.closePath()
+  return s
+}
+
+/**
+ * Yellow TT gear motor: a two-shell gearbox (rounded nose, seam down the middle, mounting holes, screws and shaft bosses), a
+ * silver motor can with a clear strap and a black end cap with copper tabs and wires, and a white double-D shaft.
+ */
 function motorModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
   const mat = (m: THREE.Material) => ghost ?? m
   const yellow = mat(partMaterial('motor'))
   addMount(g, ghost)
 
-  // Gearbox: a box, rounded at the front by a cylinder. The shaft (y = 0, z = 0) runs through it.
+  // Gearbox: two shells, each a side profile (square back, round nose round the shaft at y = 0, z = 0) with soft edges.
   const boxW = 0.026, top = 0.014, bottom = MOUNT_TOP, r = (top - bottom) / 2, yMid = (top + bottom) / 2
   const back = -0.012, nose = 0.036 - r
-  put(g, new THREE.BoxGeometry(boxW, top - bottom, nose - back), yellow, 0, yMid, (nose + back) / 2, true)
-  put(g, alongX(new THREE.CylinderGeometry(r, r, boxW, 28)), yellow, 0, yMid, nose, true)
-  // Screw heads on both sides of the gearbox.
+  const outline2d = new THREE.Shape()
+  outline2d.moveTo(back + 0.002, bottom).lineTo(nose, bottom).absarc(nose, yMid, r, -Math.PI / 2, Math.PI / 2, false)
+    .lineTo(back + 0.002, top).quadraticCurveTo(back, top, back, top - 0.002).lineTo(back, bottom + 0.002).quadraticCurveTo(back, bottom, back + 0.002, bottom)
+  const half = boxW / 2 - 0.0004
+  for (const side of [1, -1]) put(g, sideProfile(outline2d, half), yellow, side * (half / 2 + 0.0004), 0, 0)
+  // The dark gap between the shells, a hair inside them, reads as the seam.
+  put(g, sideProfile(outline2d, 0.0012, 0.0002), mat(seamDark), 0, 0, 0)
+
   for (const side of [1, -1]) {
-    for (const z of [back + 0.005, nose]) put(g, alongX(new THREE.CylinderGeometry(0.0018, 0.0018, 0.001, 10)), mat(darkMetal), side * (boxW / 2 + 0.0004), yMid, z)
+    const face = side * (boxW / 2)
+    // A round boss round the shaft, and the two mounting holes that go right through the gearbox.
+    put(g, alongX(new THREE.CylinderGeometry(0.0055, 0.006, 0.0014, 28)), yellow, face + side * 0.0007, 0, 0)
+    for (const [z, y] of [[back + 0.0055, yMid + 0.0045], [back + 0.0055, yMid - 0.0045]]) {
+      put(g, alongX(new THREE.CylinderGeometry(0.0017, 0.0017, 0.0004, 16)), mat(holeDark), face + side * 0.0001, y, z)
+    }
+    for (const z of [0.004, 0.017]) put(g, alongX(new THREE.CylinderGeometry(0.0015, 0.0015, 0.0007, 12)), mat(metal), face + side * 0.0003, (z > 0.01 ? -1 : 1) * 0.0068, z)
   }
 
-  // Motor can sticking out the back, with a white strap around it and a dark end cap.
-  const canR = 0.0105, canBack = -0.037
-  put(g, alongZ(new THREE.CylinderGeometry(canR, canR, back - canBack, 28)), mat(metal), 0, yMid, (back + canBack) / 2, true)
-  put(g, alongZ(new THREE.CylinderGeometry(canR + 0.0007, canR + 0.0007, 0.004, 28)), mat(whitePlastic), 0, yMid, -0.024)
-  put(g, alongZ(new THREE.CylinderGeometry(0.007, 0.007, 0.0015, 20)), mat(darkMetal), 0, yMid, canBack - 0.0007)
-
-  // Copper terminal tabs with a red and a black wire.
+  // Motor can out the back: silver, two rolled ridges, a clear strap round it, and a black end cap.
+  const canR = 0.0105, canBack = -0.035
+  put(g, alongZ(new THREE.CylinderGeometry(canR, canR, back - canBack, 36)), mat(metal), 0, yMid, (back + canBack) / 2)
+  for (const z of [back - 0.002, canBack + 0.0035]) put(g, new THREE.TorusGeometry(canR, 0.00045, 6, 36), mat(darkMetal), 0, yMid, z)
+  put(g, alongZ(new THREE.CylinderGeometry(canR + 0.0006, canR + 0.0006, 0.005, 36, 1, true)), mat(clearStrap), 0, yMid, -0.023)
+  put(g, alongZ(new THREE.CylinderGeometry(canR - 0.0008, canR, 0.003, 36)), mat(capBlack), 0, yMid, canBack - 0.0015, true)
+  put(g, alongZ(new THREE.CylinderGeometry(0.0022, 0.0022, 0.0012, 16)), mat(brass), 0, yMid, canBack - 0.0034) // the bearing bush
+  // Copper terminal tabs with a red and a black wire. Where the stubs end, cables to the Servo Pi start.
   for (const [x, wire] of [[-0.0055, wireRed], [0.0055, wireBlack]] as const) {
-    put(g, new THREE.BoxGeometry(0.0025, 0.005, 0.0016), mat(copper), x, yMid + 0.004, canBack - 0.0012)
-    put(g, alongZ(new THREE.CylinderGeometry(0.0012, 0.0012, 0.008, 8)), mat(wire), x, yMid + 0.006, canBack - 0.005)
+    put(g, new THREE.BoxGeometry(0.0025, 0.0055, 0.0006), mat(copper), x, yMid + 0.004, canBack - 0.0033)
+    put(g, alongZ(new THREE.CylinderGeometry(0.0012, 0.0012, 0.006, 8)), mat(wire), x, yMid + 0.006, canBack - 0.006)
   }
-  // Where the red (forward) and black (backward) wire stubs end: cables to the Servo Pi start here.
   g.userData.terminals = { forward: new THREE.Vector3(-0.0055, yMid + 0.006, canBack - 0.009), backward: new THREE.Vector3(0.0055, yMid + 0.006, canBack - 0.009) }
 
-  // White plastic D-shaft out of both sides.
-  const shaftLen = SHAFT_REACH - boxW / 2
+  // White double-D shaft out of both sides.
+  const shaftLen = SHAFT_REACH - boxW / 2 - 0.0014
+  const shaft = new THREE.ExtrudeGeometry(dShape(0.0028, 0.0019), { depth: shaftLen, bevelEnabled: false, curveSegments: 12 }).rotateY(Math.PI / 2)
   for (const side of [1, -1]) {
-    put(g, alongX(new THREE.CylinderGeometry(0.0028, 0.0028, shaftLen, 12)), mat(whitePlastic), side * (boxW / 2 + shaftLen / 2), 0, 0)
+    const m = put(g, shaft, mat(whitePlastic), side * (boxW / 2 + 0.0014), 0, 0)
+    if (side < 0) m.scale.x = -1
   }
   return g
 }
+const seamDark = plastic(0x6d5a10)
+const capBlack = plastic(0x1d1f22)
+const brass = new THREE.MeshStandardMaterial({ color: 0xc9a54a, metalness: 0.85, roughness: 0.35 })
+const clearStrap = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.2, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
 
 /** Ball caster: a round housing on a 1×1 stud mount, with a steel ball on a short neck below the plate. */
 function casterModel(ghost?: THREE.Material): THREE.Group {
@@ -533,21 +567,50 @@ function servoModel(ghost?: THREE.Material): THREE.Group {
  */
 export const CLAW = { reach: 0.05, open: 0.046, shut: 0.008, thick: 0.005, tall: 0.022 }
 /**
- * Claw: a dark case on a 2 × 1 stud mount with its servo inside, and two orange jaws that reach out of the front (+z).
- * userData.jaws: the two jaws (x < 0 first); the simulation slides them. userData.pins: the servo's wire ends.
+ * Claw: a parallel gripper on a 2 × 1 stud mount. A rounded dark case holds its servo (a blue top with a white horn and two
+ * silver gears it turns); two steel guide rods run across its front, and an orange jaw slides on them each side: a carriage
+ * block and a finger that tapers to its tip, with ridged rubber pads on the inside. userData.jaws: the two jaws (x < 0
+ * first); the simulation slides them. userData.pins: the servo's wire ends.
  */
 function clawModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
   const mat = (m: THREE.Material) => ghost ?? m
   addMount(g, ghost, 2, 1)
-  const caseH = LAYER - MOUNT_TOP - 0.001
-  put(g, new THREE.BoxGeometry(2 * STUD - 0.006, caseH, STUD - 0.006), mat(partMaterial('claw')), 0, MOUNT_TOP + caseH / 2, 0, true)
-  const front = STUD / 2, y = MOUNT_TOP + caseH / 2
-  put(g, new THREE.BoxGeometry(2 * CLAW.open + 2 * CLAW.thick, 0.004, 0.006), mat(barMetal), 0, y, front + 0.003) // the rail the jaws slide on
+  const caseH = LAYER - MOUNT_TOP - 0.001, caseW = 2 * STUD - 0.006, caseD = STUD - 0.006
+  const y = MOUNT_TOP + caseH / 2, caseTop = MOUNT_TOP + caseH, front = STUD / 2
+  put(g, new RoundedBoxGeometry(caseW, caseH, caseD, 3, 0.0025), mat(partMaterial('claw')), 0, y, 0)
+  // The servo inside, seen from above: its blue top, a white horn, and the two gears it turns.
+  put(g, new RoundedBoxGeometry(0.03, 0.002, 0.018, 2, 0.0008), mat(servoBlue), -0.016, caseTop + 0.0006, -0.002)
+  put(g, new THREE.CylinderGeometry(0.0035, 0.0035, 0.0012, 20), mat(whitePlastic), -0.008, caseTop + 0.0022, -0.002)
+  put(g, new RoundedBoxGeometry(0.014, 0.001, 0.003, 1, 0.0005), mat(whitePlastic), -0.008, caseTop + 0.0028, -0.002)
+  for (const [x, r] of [[0.012, 0.0062], [0.025, 0.0048]]) {
+    const teeth = Array.from({ length: 14 }, (_, i) => new THREE.BoxGeometry(0.0014, 0.0012, 0.0014).translate(r, 0, 0).rotateY((i / 14) * 2 * Math.PI))
+    put(g, mergeGeometries([new THREE.CylinderGeometry(r, r, 0.0012, 24), ...teeth]), mat(metal), x, caseTop + 0.0007, -0.002)
+    put(g, new THREE.CylinderGeometry(0.001, 0.001, 0.0016, 10), mat(darkMetal), x, caseTop + 0.0009, -0.002)
+  }
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    put(g, new THREE.CylinderGeometry(0.0013, 0.0013, 0.0006, 12), mat(metal), x * (caseW / 2 - 0.004), caseTop + 0.0003, z * (caseD / 2 - 0.004))
+  }
+  // A front plate with two steel guide rods across it, wide enough for the jaws wide open.
+  const railW = 2 * (CLAW.open + 2 * CLAW.thick)
+  put(g, new RoundedBoxGeometry(railW, CLAW.tall * 0.9, 0.003, 2, 0.001), mat(barMetal), 0, y, front + 0.0015)
+  for (const dy of [0.0055, -0.0055]) put(g, alongX(new THREE.CylinderGeometry(0.0012, 0.0012, railW + 0.004, 12)), mat(metal), 0, y + dy, front + 0.0046)
+  for (const side of [1, -1]) for (const dy of [0.0055, -0.0055]) {
+    put(g, alongX(new THREE.CylinderGeometry(0.0022, 0.0022, 0.002, 14)), mat(darkMetal), side * (railW / 2 + 0.001), y + dy, front + 0.0046) // the rods' end caps
+  }
+  // Each jaw: a carriage on the rods and a finger out the front, its rubber pads on the side that faces the other jaw.
+  const finger = new THREE.Shape() // side profile: z forward from the carriage, y up; tall at the root, narrower at the tip
+  const root = 0.008, tip = front + CLAW.reach, half = CLAW.tall / 2
+  finger.moveTo(front + root, y - half).lineTo(tip - 0.002, y - half * 0.55).quadraticCurveTo(tip, y - half * 0.55, tip, y - half * 0.35)
+    .lineTo(tip, y + half * 0.35).quadraticCurveTo(tip, y + half * 0.55, tip - 0.002, y + half * 0.55).lineTo(front + root, y + half).closePath()
+  const fingerGeo = sideProfile(finger, CLAW.thick, 0.0006)
+  const ridges = mergeGeometries(Array.from({ length: 6 }, (_, i) => new THREE.BoxGeometry(0.0008, CLAW.tall * 0.55, 0.0024).translate(0, y, front + root + 0.004 + i * 0.0062)))
   const jaws = [-1, 1].map((side) => {
     const jaw = new THREE.Group()
     jaw.position.x = side * (CLAW.open + CLAW.thick / 2)
-    put(jaw, new THREE.BoxGeometry(CLAW.thick, CLAW.tall, CLAW.reach), mat(jawOrange), 0, y, front + CLAW.reach / 2, true)
+    put(jaw, new RoundedBoxGeometry(CLAW.thick * 1.6, CLAW.tall * 0.9, root - 0.003, 2, 0.001), mat(jawOrange), side * CLAW.thick * 0.3, y, front + 0.003 + (root - 0.003) / 2)
+    put(jaw, fingerGeo, mat(jawOrange), 0, 0, 0)
+    put(jaw, ridges, mat(gripRubber), -side * (CLAW.thick / 2 + 0.0002), 0, 0)
     g.add(jaw)
     return jaw
   })
@@ -558,6 +621,8 @@ function clawModel(ghost?: THREE.Material): THREE.Group {
   g.userData.pins = { signal: new THREE.Vector3(-STUD - 0.002, wireY, 0.0026), ground: new THREE.Vector3(-STUD - 0.002, wireY, -0.0026) }
   return g
 }
+const servoBlue = plastic(0x2f6fd6)
+const gripRubber = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.9 })
 const jawOrange = plastic(0xf08a24)
 /** Solar Panel: a silver frame on a 2 × 2 stud mount, with a 4 × 4 grid of dark blue cells facing up. */
 function solarModel(ghost?: THREE.Material): THREE.Group {
@@ -1006,33 +1071,63 @@ export function makeWheelMesh(axis: Axis, ghost?: THREE.Material, color?: number
 }
 
 /**
- * Tank Tread, built with its shaft along x and its length along z (like a motor's): three rollers in a row, and a loop of
- * rubber track links round them, each with a lug outside. Turn it with its motor's partQuaternion. runTread slides the links.
+ * Tank Tread, built with its shaft along x and its length along z (like a motor's): a big wheel at each end that fills the
+ * track's curve, a small road wheel on the bottom run and a return roller under the top one, all split in two halves (the
+ * links' guide teeth run in the gap) with bolted hub caps, and a loop of rubber links round them, each with a lug outside.
+ * Turn it with its motor's partQuaternion. runTread slides the links and spins the wheels. Its first two children are
+ * wheels: paintMesh recolors them all, as they share one material.
  */
 export function makeTreadMesh(ghost?: THREE.Material, color?: number): THREE.Group {
   const group = new THREE.Group()
-  const hub = color === undefined ? hubMat : own(hubMat)
+  const hub = own(hubMat)
   if (color !== undefined) hub.color.setHex(color)
-  const roller = new THREE.CylinderGeometry(WHEEL.radius * 0.6, WHEEL.radius * 0.6, WHEEL.width * 0.8, 24).rotateZ(Math.PI / 2)
-  for (const z of [-TREAD.spread, 0, TREAD.spread]) { const m = new THREE.Mesh(roller, ghost ?? hub); m.position.z = z; group.add(m) }
+  const small = ROAD_R * 0.42
+  const wheels = ([[-TREAD.spread, 0, ROAD_R], [TREAD.spread, 0, ROAD_R], [0, -ROAD_R + small, small], [0, ROAD_R - small, small]] as const).map(([z, y, r]) => {
+    const wheel = new THREE.Mesh(treadWheelGeo(r), ghost ?? hub)
+    wheel.add(new THREE.Mesh(hubCapGeo(r), ghost ?? darkMetal))
+    wheel.position.set(0, y, z)
+    wheel.userData.radius = r
+    group.add(wheel)
+    return wheel
+  })
+  group.add(new THREE.Mesh(treadFrameGeo, ghost ?? capBlack))
   const links: THREE.Object3D[] = []
   for (let i = 0; i < TREAD_LINKS; i++) {
     const link = new THREE.Group()
-    const lug = new THREE.Mesh(lugGeo, ghost ?? rubber)
-    lug.position.y = -0.004
-    link.add(new THREE.Mesh(linkGeo, ghost ?? rubber), lug)
+    const lug = new THREE.Mesh(lugGeo, ghost ?? rubber), tooth = new THREE.Mesh(toothGeo, ghost ?? rubber)
+    lug.position.y = -0.0025
+    tooth.position.y = 0.003
+    link.add(new THREE.Mesh(linkGeo, ghost ?? rubber), lug, tooth)
     group.add(link)
     links.push(link)
   }
-  group.userData.links = links
+  Object.assign(group.userData, { links, wheels })
   runTread(group, 0)
   return group
 }
-const TREAD_LINKS = 30
-const BELT_R = WHEEL.radius - 0.002 // the links' middle: their outside (with the lugs) reaches the wheel's radius
+const TREAD_LINKS = 36
+const BELT_R = WHEEL.radius - 0.0035 // the links' middle: their outside (with the lugs) reaches the wheel's radius
 const BELT_LENGTH = 4 * TREAD.spread + 2 * Math.PI * BELT_R
-const linkGeo = new THREE.BoxGeometry(WHEEL.width, 0.003, (BELT_LENGTH / TREAD_LINKS) * 0.9)
-const lugGeo = new THREE.BoxGeometry(WHEEL.width, 0.003, (BELT_LENGTH / TREAD_LINKS) * 0.35)
+const LINK_PITCH = BELT_LENGTH / TREAD_LINKS
+const ROAD_R = BELT_R - 0.0015 - 0.0003 // the road wheels just touch the links' inside
+const TREAD_GAP = 0.007 // between a road wheel's two halves: the guide teeth run in it
+const linkGeo = new RoundedBoxGeometry(WHEEL.width, 0.003, LINK_PITCH * 0.86, 2, 0.0008)
+const lugGeo = new RoundedBoxGeometry(WHEEL.width * 0.92, 0.002, LINK_PITCH * 0.38, 2, 0.0006)
+const toothGeo = new THREE.BoxGeometry(TREAD_GAP * 0.55, 0.003, LINK_PITCH * 0.4)
+const halfW = (WHEEL.width - TREAD_GAP) / 2
+/** A tread wheel of radius r: two halves with the guide-tooth gap between them. */
+const treadWheelGeo = (r: number) => mergeGeometries([1, -1].map((side) =>
+  new THREE.CylinderGeometry(r, r, halfW, 36).rotateZ(Math.PI / 2).translate(side * (TREAD_GAP + halfW) / 2, 0, 0)))
+/** Both sides' hub caps for a tread wheel of radius r, with five bolts each. */
+const hubCapGeo = (r: number) => mergeGeometries([1, -1].flatMap((side) => {
+  const face = side * (WHEEL.width / 2)
+  const bolts = Array.from({ length: 5 }, (_, i) => new THREE.CylinderGeometry(r * 0.04, r * 0.04, 0.0008, 8).rotateZ(Math.PI / 2)
+    .translate(face + side * 0.0004, r * 0.5 * Math.cos((i / 5) * 2 * Math.PI), r * 0.5 * Math.sin((i / 5) * 2 * Math.PI)))
+  return [new THREE.CylinderGeometry(r * 0.32, r * 0.32, 0.0012, 20).rotateZ(Math.PI / 2).translate(face + side * 0.0006, 0, 0), ...bolts]
+}))
+const frameShape = new THREE.Shape() // a stadium joining the wheels' axles, well inside the guide teeth
+{ const h = ROAD_R * 0.3, L = TREAD.spread; frameShape.moveTo(-L, -h).lineTo(L, -h).absarc(L, 0, h, -Math.PI / 2, Math.PI / 2, false).lineTo(-L, h).absarc(-L, 0, h, Math.PI / 2, (3 * Math.PI) / 2, false) }
+const treadFrameGeo = sideProfile(frameShape, 0.002, 0.0003)
 /**
  * Puts each link of a Tank Tread run (m) along its loop: along the bottom toward +z, up round the front roller, back along
  * the top, down round the back one. Each link's own +y faces in, so its lug (at −y) faces out.
@@ -1049,6 +1144,7 @@ export function runTread(group: THREE.Object3D, run: number): void {
     link.position.set(0, y, z)
     link.rotation.set(a, 0, 0)
   })
+  for (const w of (group.userData.wheels ?? []) as THREE.Object3D[]) w.rotation.x = -run / w.userData.radius // rolling with the links
 }
 
 /** The usual color of a recolorable part, of a wheel's hub, or of a gear. */

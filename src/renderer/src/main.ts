@@ -338,6 +338,7 @@ addEventListener('keydown', (e) => {
     else pickTool('delete', false)
   }
   if (e.code === 'Escape') { pickTool('select', false); tool.select([]) } // put down the part in hand
+  if (e.code === 'KeyQ') pickTool('select', false) // the same, but what's selected stays selected
 })
 
 const cables = new Cables(view.scene, assembly, meshes)

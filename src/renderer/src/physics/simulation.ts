@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
 import { CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
-import { cellsOf, gearRadius, isBattery, isPivot, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
+import { cellsOf, gearRadius, isBattery, isPivot, isRack, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -27,7 +27,7 @@ export class Simulation {
    * Every driven wheel's (or gear's) hinge, with the bodies on both sides of it (to measure how fast it turns), and its gear
    * ratio: it turns at ratio × the motor's speed, with the motor's torque ÷ ratio (1 straight on the motor or a coupled axle).
    */
-  private motors: { joint: RAPIER.RevoluteImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3 }[] = []
+  private motors: { joint: RAPIER.UnitImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3; reach?: number }[] = []
   /**
    * Every Servo Motor. angle and target are the horn's turn from where it was built (radians; built = 90°), and goal is
    * where the program wants it (null: no signal, so it goes limp). joint and horn (the body on it) are null when nothing
@@ -154,6 +154,27 @@ export class Simulation {
       const hornMesh = ((hinge ? model?.userData.leaf : model?.userData.horn) as THREE.Object3D | undefined) ?? null
       this.servos.push({ part, joint, base, horn, axis, angle: 0, target: 0, goal: null, jammed: jammed.has(part.id), hornMesh, free, spin: hinge ? 'x' : 'y' })
     }
+    // Each Rack its gear meshes with slides on a straight track (a prismatic joint) along its length, against the body that
+    // holds the gear's shaft. The gear's spin pushes it: speed = spin × the gear's radius, force = torque ÷ the radius (the
+    // teeth are faked, like gears'). End stops keep the gear on the rack.
+    const stuck = new Set(assembly.jammedRacks().map((p) => p.id))
+    for (const rack of assembly.parts.filter((p) => isRack(p.type) && !stuck.has(p.id))) {
+      const gear = assembly.rackGear(rack)
+      if (!gear) continue
+      const shaft = partOf(assembly, gear.motorId), reach = gearRadius(gear.teeth!) * U
+      const c = wheelCenter(shaft, gear.side, gear.teeth, assembly.outset(gear.motorId, gear.side, gear.teeth))
+      const a = axisVector(shaftAxis(shaft)), turn = partQuaternion(rack)
+      const toRack = new THREE.Vector3(0, -1, 0).applyQuaternion(turn).round() // from the gear in to the teeth
+      const slide = a.clone().cross(toRack) // the way the teeth move when the gear turns forward about a
+      const along = new THREE.Vector3(0, 0, 1).applyQuaternion(turn).round(), half = (Math.abs(along.dot(new THREE.Vector3(rack.w, rack.h, rack.d))) * U) / 2
+      const offset = partCenter(rack).sub(c).dot(slide) // the rack's middle, past the gear along the slide
+      const joint = this.world.createImpulseJoint(RAPIER.JointData.prismatic(c, c, slide), bodyOf.get(shaft.id)!, bodyOf.get(rack.id)!, true) as RAPIER.PrismaticImpulseJoint
+      joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // contacts stay on: the rack rests on (and slides over) what it was put on
+      joint.setLimits(-half - offset, half - offset) // from one end of the teeth to the other under the gear
+      const drive = assembly.driveOf(shaft.id)
+      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(shaft.id)!, wheel: bodyOf.get(rack.id)!, axis: slide, reach })
+      else { joint.setMotorMaxForce(PHYSICS.axleFriction / reach); joint.configureMotorVelocity(0, 1) }
+    }
     this.setMotorPowers(() => 0)
     this.setServos(() => null)
   }
@@ -236,17 +257,18 @@ export class Simulation {
    * and stronger.
    */
   setMotorPowers(powerOf: (motor: Part) => number, voltsOf: (motor: Part) => number = () => ELECTRIC.motorRatedVolts): void {
-    for (const { joint, motor, ratio } of this.motors) {
+    for (const { joint, motor, ratio, reach = 1 } of this.motors) {
       const power = Math.max(-1, Math.min(1, powerOf(motor)))
       const scale = voltsOf(motor) / ELECTRIC.motorRatedVolts
       const r = Math.abs(ratio)
+      // A rack's slide is the gear's spin times its radius (reach, m): speed × reach, force ÷ reach.
       if (power === 0 || scale <= 0) {
         // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction.
-        joint.setMotorMaxForce(PHYSICS.motorGearFriction / r)
+        joint.setMotorMaxForce(PHYSICS.motorGearFriction / r / reach)
         joint.configureMotorVelocity(0, 1)
       } else {
-        joint.setMotorMaxForce((PHYSICS.motorStallTorque * scale) / r)
-        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale * ratio, PHYSICS.motorStallTorque / (PHYSICS.motorNoLoadSpeed * r * r))
+        joint.setMotorMaxForce((PHYSICS.motorStallTorque * scale) / r / reach)
+        joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale * ratio * reach, PHYSICS.motorStallTorque / (PHYSICS.motorNoLoadSpeed * r * r * reach * reach))
       }
     }
   }
@@ -259,11 +281,11 @@ export class Simulation {
     const mine = this.motors.filter((m) => m.motor.id === motorId)
     if (!mine.length) return null
     let sum = 0
-    for (const { chassis, wheel, axis, ratio } of mine) {
+    for (const { chassis, wheel, axis, ratio, reach } of mine) {
       const q = chassis.rotation()
       const a = axis.clone().applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w))
-      const w = wheel.angvel(), c = chassis.angvel()
-      sum += Math.abs((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z) / Math.abs(ratio) // back to the motor's own speed
+      const w = reach ? wheel.linvel() : wheel.angvel(), c = reach ? chassis.linvel() : chassis.angvel() // a rack slides; a wheel spins
+      sum += Math.abs((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z) / (reach ?? 1) / Math.abs(ratio) // back to the motor's own speed
     }
     return sum / mine.length
   }

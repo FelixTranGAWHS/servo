@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, isBracket, isPivot, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, canRecolor, isRod, isRack, isBracket, isPivot, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -101,6 +101,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         .map((m) => {
           const other = m.a === id ? m.b : m.a, part = assembly.parts.find((p) => p.id === other)
           const pins = m.kind === 'fixed' && part ? pinsOf(item, part).length : 0
+          if (m.kind === 'slide') return m.a === id ? `Slides on ${title(assembly, other)}` : `${title(assembly, other)} slides on it`
           if (m.kind === 'revolute') return part && 'type' in part && isPivot(part.type) && onHorn(part, item) ? `Turns on the ${part.type === 'servo' ? 'horn' : part.type === 'hinge' ? 'leaf' : 'top'} of ${title(assembly, other)}` : `Turns ${title(assembly, other)} (on its ${'type' in item && item.type === 'hinge' ? 'leaf' : 'type' in item && item.type === 'turntable' ? 'top' : 'horn'})`
           return `${m.kind === 'fixed' ? 'Fixed to' : 'Concentric with'} ${title(assembly, other)}${pins ? ` · ${pins} pin${pins > 1 ? 's' : ''}` : ''}`
         })
@@ -196,6 +197,13 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['About', 'Sees the color below it. Hang it over the floor.'])
       }
       if (item.type === 'pi') rows.push(['About', 'Runs your code. Parts plug into its pins.'])
+      if (isRack(item.type)) {
+        const gear = assembly.rackGear(item), shaft = gear && assembly.parts.find((p) => p.id === gear.motorId)
+        const turn = gear ? Math.round(2 * Math.PI * gearRadius(gear.teeth!) * U * 1000) : 0
+        rows.push(['Gear', gear && shaft ? `${wheelName(gear)} on ${title(assembly, shaft.id)} · one turn slides it ${turn} mm` : 'None yet: put a gear’s teeth on its toothed side'])
+        if (assembly.jammedRacks().includes(item)) rows.push(['Careful', "It can't slide: what's built on it is also fixed to its gear's motor."])
+        rows.push(['About', 'A gear turning on its teeth slides it along: spin becomes a straight line. A small gear pushes harder; a big one goes faster.'])
+      }
       if (isBracket(item.type)) rows.push(['About', 'An L shape: one leaf lies flat, one stands up. Parts snap onto either leaf.'])
       if (item.type === 'hinge' || item.type === 'turntable') {
         const on = assembly.onServoHorn(item.id)

@@ -24,6 +24,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'gear24', name: 'Gear', desc: 'turns another shaft: slower and stronger, or faster', sizes: ['gear8', 'gear24', 'gear40'] },
     { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },
     { tool: 'caster', name: 'Caster', desc: 'lets robots turn' },
+    { tool: 'rack8', name: 'Rack', desc: 'a gear slides it in a straight line: lifts, doors, pushers', sizes: ['rack8', 'rack12'] },
     { tool: 'hinge', name: 'Hinge', desc: 'a free joint: lids, doors, flaps' },
     { tool: 'turntable', name: 'Turntable', desc: 'its top spins freely: lazy Susans, rotating bases' },
   ] },

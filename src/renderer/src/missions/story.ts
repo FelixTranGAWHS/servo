@@ -93,11 +93,13 @@ export interface Frame {
   /** Whether a Fan, or a Water Pump, is running now (its Relay on). */
   fan?: boolean
   pump?: boolean
+  /** How high each Cargo Box's bottom is now (m), in the order they were added. */
+  cargo?: number[]
 }
 /** The air and the soil, as the story's sensors read them: °C, and how wet the soil is (0 dry – 1 soaked). */
 export interface Climate { temperature: number; moisture: number }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; buttons?: number; colors?: Set<string> }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -139,8 +141,11 @@ export type PartOf = (type: string, n?: number) => number | null
 export interface Blk { type: string; fields?: Record<string, string | number>; inputs?: Record<string, Blk[] | Blk>; extraState?: object }
 /** build: one short line. blocks: what goes under "when program starts" (null until the build has the parts it uses). */
 export interface Solution { build: string; blocks: Blk[] | null; parts: HoloPart[] }
-/** A part to show as a hologram, where it should go: its grid box [x, y, z, w, h, d] (steps of 8 mm), turn and which way is up. */
-export interface HoloPart { type: string; box: [number, number, number, number, number, number]; rot?: number; up?: string; gpio?: number }
+/**
+ * A part to show as a hologram, where it should go: its grid box [x, y, z, w, h, d] (steps of 8 mm), turn and which way is up.
+ * A gear (type gear8, gear24 or gear40) goes on a shaft end instead: box, rot and up are its motor's or axle's, side its end.
+ */
+export interface HoloPart { type: string; box: [number, number, number, number, number, number]; rot?: number; up?: string; gpio?: number; side?: 1 | -1 }
 /** The start of most builds: a 6×8 Plate with the Servo Pi and a Battery Pack on it. Layouts are laid out from the plate's corner. */
 export const BASE_PARTS: HoloPart[] = [
   { type: 'plate6x8', box: [0, 0, 0, 30, 2, 40] }, { type: 'pi', box: [0, 2, 0, 15, 4, 10] }, { type: 'battery', box: [15, 2, 0, 10, 4, 10] },
@@ -159,6 +164,7 @@ export const B = {
   untilMotion: (id: number): Blk => ({ type: 'servo_motion_wait', fields: { SENSOR: String(id), WHEN: 'motion' } }),
   untilLight: (id: number, when: 'light' | 'dark'): Blk => ({ type: 'servo_light_wait', fields: { SENSOR: String(id), WHEN: when } }),
   relay: (id: number, state: 'on' | 'off'): Blk => ({ type: 'servo_relay', fields: { RELAY: String(id), STATE: state } }),
+  motor: (id: number, dir: 'forward' | 'backward', speed = 100): Blk => ({ type: 'servo_motor_run', fields: { MOTOR: String(id), DIR: dir, SPEED: speed } }),
   num: (n: number): Blk => ({ type: 'math_number', fields: { NUM: n } }),
   temperature: (id: number): Blk => ({ type: 'servo_temperature', fields: { SENSOR: String(id) } }),
   dial: (id: number): Blk => ({ type: 'servo_dial', fields: { DIAL: String(id) } }),
@@ -189,6 +195,9 @@ export const ADD = {
   relay: 'Add a Relay: a GPIO pin can’t power it on its own.',
   fan: 'Add a Fan.',
   pump: 'Add a Water Pump.',
+  rack: 'Add a Rack standing up, with a gear on its teeth.',
+  motor: 'Add a TT Motor (and a Motor Driver) to turn the gear.',
+  cargo: 'Put two Cargo Boxes on the lift.',
 }
 
 /**

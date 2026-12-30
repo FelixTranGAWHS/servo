@@ -8,7 +8,7 @@ export type PartType =
   | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
-  | 'bracket' | 'bracket2' | 'hinge' | 'turntable'
+  | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12'
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo'
   | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
@@ -17,7 +17,8 @@ export type PartType =
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
 /** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
-export const isStructure = (type: PartType) => /^(plate|brick|bar|rod|bracket)/.test(type)
+export const isStructure = (type: PartType) => /^(plate|brick|bar|rod|bracket|rack)/.test(type)
+export const isRack = (type: PartType) => type.startsWith('rack')
 /** Rods: thin metal rods that go through the holes of bars, joining them, and spin wheels or gears on their ends like an axle. */
 export const isRod = (type: PartType) => type.startsWith('rod')
 /** Parts with a shaft that takes a wheel or gear on each end: motors, axles and rods. */
@@ -91,9 +92,10 @@ export const LED_PINS = [4, 14, 15, 7, 8, 9, 10, 11]
  * fixed: rigid snap. concentric: a wheel or gear on a shaft. revolute: a part on a Servo Motor's horn (the arm on its top):
  * it turns with the horn, around the servo's shaft.
  */
-export interface Mate { kind: 'fixed' | 'concentric' | 'revolute'; a: number; b: number }
+/** slide: a Rack resting on what it was put on (it slides over it; what's built on the rack later is fixed and rides along). */
+export interface Mate { kind: 'fixed' | 'concentric' | 'revolute' | 'slide'; a: number; b: number }
 /** Mates that hold a part to the build (everything but a wheel's). */
-const holds = (m: Mate) => m.kind === 'fixed' || m.kind === 'revolute'
+const holds = (m: Mate) => m.kind === 'fixed' || m.kind === 'revolute' || m.kind === 'slide'
 /** Gear sizes, by number of teeth: small, medium and large. */
 export type Teeth = 8 | 24 | 40
 export const GEAR_TEETH: Teeth[] = [8, 24, 40]
@@ -375,6 +377,30 @@ export class Assembly {
     })
   }
 
+  /**
+   * The gear driving this Rack: on a shaft across it, over its length and its width, its pitch circle touching the rack's
+   * toothed side (give or take SLACK). Null if none does.
+   */
+  rackGear(rack: Part): Wheel | null {
+    const m = orientation(rack.up, rack.rot)
+    const L = AXES.indexOf(worldAxis(m, 2)), N = AXES.indexOf(worldAxis(m, 1)), out = m[3 * N + 1] // its length; the way its teeth face
+    const face = out > 0 ? lo(rack, N) + len(rack, N) : lo(rack, N)
+    return this.wheels.find((w) => {
+      const shaft = w.teeth && this.parts.find((p) => p.id === w.motorId)
+      if (!shaft) return false
+      const d = shaftDisk(shaft, w.side, w, this.outset(w.motorId, w.side, w.teeth))
+      if (d.a === L || d.a === N || !(d.a0 < lo(rack, d.a) + len(rack, d.a) && lo(rack, d.a) < d.a1)) return false
+      const c = [0, 0, 0]; [c[across(d.a)[0]], c[across(d.a)[1]]] = [d.u, d.v]
+      return c[L] > lo(rack, L) && c[L] < lo(rack, L) + len(rack, L) && Math.abs((c[N] - face) * out - gearRadius(w.teeth!)) <= SLACK
+    }) ?? null
+  }
+
+  /** Racks that can't slide: their gear's shaft is fixed to what they carry (the rack and its driver are one rigid body). */
+  jammedRacks(): Part[] {
+    const groupOf = new Map(this.groups().flatMap((g, i) => g.map((p) => [p.id, i] as const)))
+    return this.parts.filter((p) => { const g = isRack(p.type) && this.rackGear(p); return !!g && groupOf.get(g.motorId) === groupOf.get(p.id) })
+  }
+
   /** Wheels (not gears) a motor turns: on its own shaft, or on shafts it turns through couplers and gears. */
   wheelsTurnedBy(motorId: number): Wheel[] {
     return this.wheels.filter((w) => !w.teeth && this.driveOf(w.motorId)?.motor.id === motorId)
@@ -416,7 +442,7 @@ export class Assembly {
     if (box.y < 0) return false
     if (type && isRod(type)) { if (!this.rodThrough(box)?.length) return false }
     else if (this.hits(box).length) return false // shortcut: a new bracket needs its whole box clear, corner too; parts can sit in its corner after
-    if (this.wheels.some((w) => diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w, this.outset(w.motorId, w.side, w.teeth)), box))) return false
+    if (this.wheels.some((w) => !(w.teeth && type && isRack(type)) && diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w, this.outset(w.motorId, w.side, w.teeth)), box))) return false
     return box.y === 0 || (!!type && isRod(type)) || this.contactsOf(box).length > 0 // a rod is held by its bars
   }
 
@@ -469,7 +495,7 @@ export class Assembly {
     const joined = new Set([...(isRod(type) ? this.rodThrough(box)! : []), ...this.contactsOf(box, cellsOf({ ...box, type, rot: part.rot, up: part.up }))]) // a rod also holds the bars it goes through
     for (const s of joined) {
       const turns = (isPivot(s.type) && onHorn(s, box)) || (isPivot(type) && onHorn(part, s)) // on a servo's horn (or a turntable or hinge), it turns with it
-      this.mates.push({ kind: turns ? 'revolute' : 'fixed', a: part.id, b: s.id })
+      this.mates.push({ kind: turns ? 'revolute' : isRack(type) ? 'slide' : 'fixed', a: part.id, b: s.id })
     }
     this.parts.push(part)
     return part
@@ -603,8 +629,9 @@ export class Assembly {
   blockedBy(motorId: number, side: 1 | -1, fit: Fit): Part | null {
     const shaft = this.parts.find((p) => p.id === motorId)
     if (!shaft) return null
-    const hits = (disk: Disk) => this.parts.find((p) => p !== shaft && diskHits(disk, p)) ?? null
-    const hit = hits(shaftDisk(shaft, side, fit, this.outset(motorId, side, fit.teeth)))
+    const hits = (disk: Disk) => this.parts.find((p) => p !== shaft && !(disk === gearDisk && isRack(p.type)) && diskHits(disk, p)) ?? null // a gear's teeth go into a rack's
+    const gearDisk = fit.teeth ? shaftDisk(shaft, side, fit, this.outset(motorId, side, fit.teeth)) : null
+    const hit = hits(gearDisk ?? shaftDisk(shaft, side, fit, this.outset(motorId, side, fit.teeth)))
     // A gear pushes a wheel already on this end outward: there must be room for it there too.
     const wheel = fit.teeth && this.wheels.find((w) => !w.teeth && w.motorId === motorId && w.side === side)
     return hit ?? (wheel ? hits(shaftDisk(shaft, side, wheel, STACK_U)) : null)

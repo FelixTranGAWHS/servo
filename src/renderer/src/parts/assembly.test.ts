@@ -565,3 +565,23 @@ test('a hinge and a turntable turn what sits on them, with no motor', () => {
     assert.deepEqual(a.jammedPivots(), [])
   }
 })
+
+test('a Rack meshes with a gear whose pitch circle touches its teeth; it slides on what it was put on, and what rides it is fixed to it', () => {
+  const a = new Assembly()
+  a.place('plate6x8', S({ x: 0, y: 0, z: 0, w: 6, h: 1, d: 8 }))
+  a.place('plate2x4', S({ x: 0, y: 1, z: 0, w: 2, h: 1, d: 4 }))
+  const motor = a.place('motor', { x: 5, y: 4, z: 5, w: 5, h: 4, d: 10 })!
+  const rack = a.place('rack8', { x: 10, y: 2, z: 0, w: 5, h: 2, d: 40 })! // flat on the plate, under where the gear goes
+  assert.equal(a.rackGear(rack), null)
+  const gear = a.attachWheel(motor.id, 1, 8)! // its teeth go into the rack's: allowed
+  assert.equal(a.rackGear(rack), gear)
+  assert.ok(a.mates.filter((m) => m.a === rack.id).every((m) => m.kind === 'slide'))
+  assert.deepEqual(a.jammedRacks(), [])
+  const rider = a.place('brick1x2', { x: 10, y: 4, z: 30, w: 5, h: 6, d: 10 })!
+  assert.equal(a.mates.find((m) => m.a === rider.id)?.kind, 'fixed')
+  assert.deepEqual(a.jammedRacks(), [])
+  // A brick on the rack that also stands on the plate welds it to its motor's side: it can't slide.
+  a.place('brick1x2', { x: 10, y: 4, z: 10, w: 5, h: 6, d: 10 })
+  a.place('brick1x2', { x: 15, y: 2, z: 10, w: 5, h: 6, d: 10 })
+  assert.deepEqual(a.jammedRacks().map((p) => p.id), [rack.id])
+})

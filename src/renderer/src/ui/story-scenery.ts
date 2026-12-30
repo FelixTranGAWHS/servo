@@ -286,6 +286,27 @@ export function serverRoomScene(): THREE.Group {
   return passThrough(g)
 }
 
+/** Stockroom: a concrete floor, shelves of boxes along the back wall, and a loft above them with a yellow rail: the next floor. */
+export function stockroomScene(): THREE.Group {
+  const g = new THREE.Group()
+  const H = 2.8 * S, T = 0.025, wall = 0xe4e0d8, left = -0.55, right = 1.0, back = -0.45, front = 0.85
+  floorPatch(g, 0xb8b4ac, left, right, back, front)
+  block(g, wall, left - T, right, 0, H, back - T, back)
+  block(g, wall, left - T, left, 0, H, back, front)
+  for (let i = 0; i < 3; i++) {
+    const x0 = -0.45 + i * 0.42
+    for (let k = 0; k < 3; k++) {
+      block(g, 0x5a6068, x0, x0 + 0.34, 0.02 + k * 0.11, 0.03 + k * 0.11, back, back + 0.14) // a shelf
+      for (let b = 0; b < 3; b++) block(g, 0xc08a4e, x0 + 0.02 + b * 0.11, x0 + 0.1 + b * 0.11, 0.03 + k * 0.11, 0.09 + k * 0.11, back + 0.02, back + 0.12) // boxes
+    }
+    for (const x of [x0, x0 + 0.33]) block(g, 0x5a6068, x, x + 0.01, 0, 0.35, back + 0.13, back + 0.14) // its posts
+  }
+  block(g, 0x8f8a82, left, right, 0.4, 0.42, back, back + 0.3) // the loft's floor
+  block(g, 0xf2c200, left, right, 0.42, 0.47, back + 0.29, back + 0.3) // its rail
+  buildMat(g)
+  return passThrough(g)
+}
+
 /**
  * Greenhouse: an earth floor under glass walls, with a tomato plant in a pot beside the build's table. userData.show(climate)
  * darkens its soil as it gets wet, and the plant droops as it dries out.

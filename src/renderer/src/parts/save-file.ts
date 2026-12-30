@@ -1,7 +1,7 @@
 import { GEAR_TEETH, type AssemblyState } from './assembly.ts'
 import { orientation, worldSize, type Dir } from './orientation.ts'
 
-const MISSIONS = ['blink', 'delivery', 'lineFollow', 'burglar', 'doorbell', 'streetLights', 'museum', 'crosswalk', 'garage', 'escape', 'serverRoom', 'greenhouse', 'petFeeder'] as const
+const MISSIONS = ['blink', 'delivery', 'lineFollow', 'burglar', 'doorbell', 'streetLights', 'museum', 'crosswalk', 'garage', 'escape', 'serverRoom', 'greenhouse', 'petFeeder', 'elevator'] as const
 export type MissionId = (typeof MISSIONS)[number]
 
 /**
@@ -59,7 +59,7 @@ export function parseSave(text: string, sizeOf: (type: string) => { w: number; h
     ids.add(w.id)
   }
   for (const m of b.mates) {
-    if (!m || !['fixed', 'concentric', 'revolute'].includes(m.kind) || !ids.has(m.a) || !ids.has(m.b)) return 'This Servo file is damaged: two of its parts are joined wrong.'
+    if (!m || !['fixed', 'concentric', 'revolute', 'slide'].includes(m.kind) || !ids.has(m.a) || !ids.has(m.b)) return 'This Servo file is damaged: two of its parts are joined wrong.'
   }
   if (!Number.isInteger(b.nextId) || [...ids].some((id) => id >= b.nextId)) return 'This Servo file is damaged: its part numbers are mixed up.'
   if (b.raised !== undefined && !(num(b.raised) && b.raised >= 0)) return 'This Servo file is damaged: its build is lifted an impossible way.'

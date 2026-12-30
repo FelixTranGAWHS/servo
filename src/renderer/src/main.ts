@@ -36,7 +36,8 @@ import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
-import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene } from './ui/story-scenery'
+import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene } from './ui/story-scenery'
+import { elevator } from './missions/elevator'
 import { serverRoom } from './missions/server-room'
 import { greenhouse } from './missions/greenhouse'
 import { BED, BOWL, petFeeder } from './missions/pet-feeder'
@@ -48,7 +49,7 @@ import { MUSEUM, museumTripwire } from './missions/museum'
 import { crosswalk } from './missions/crosswalk'
 import { GARAGE, parkingGarage } from './missions/garage'
 import { ESCAPE, escapeRoom } from './missions/escape-room'
-import { isLed, onRelay } from './parts/assembly'
+import { isLed, isRack, onRelay } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
 import { createPushButtons } from './ui/push-buttons'
 import { createDials } from './ui/dials'
@@ -247,6 +248,7 @@ const stories = [
   storyOf({ make: () => serverRoom(), scenery: serverRoomScene, walls: [], view: { position: [0.6, 0.6, 1.4], target: [0.1, 0.05, 0.1] } }),
   storyOf({ make: () => greenhouse(), scenery: greenhouseScene, walls: [], view: { position: [0.9, 0.55, 1.35], target: [0.25, 0.05, 0.12] } }),
   storyOf({ make: () => petFeeder(), scenery: kitchenScene(BOWL, BED), walls: [], view: { position: [0.85, 0.6, 1.4], target: [0.3, 0.03, 0.15] } }),
+  storyOf({ make: () => elevator(), scenery: stockroomScene, walls: [], view: { position: [0.6, 0.5, 0.8], target: [0.12, 0.2, 0.14] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
@@ -264,6 +266,7 @@ const missions = setupMissionMenu([
   { id: 'serverRoom', title: 'Server room', about: 'A fan that keeps the computers cool.', set: stories[7].set },
   { id: 'greenhouse', title: 'Greenhouse', about: 'Water a plant when its soil dries.', set: stories[8].set },
   { id: 'petFeeder', title: 'Pet feeder', about: 'Breakfast at 7, dinner at 5. No snacks.', set: stories[9].set },
+  { id: 'elevator', title: 'Elevator', about: 'Lift two boxes one floor. Too heavy? Gear down.', set: stories[10].set },
 ])
 
 const file = setupFileMenu({
@@ -467,8 +470,10 @@ view.renderer.setAnimationLoop(() => {
     beam: [...lights.values()].some((r) => r.lit.some((l) => l.beam)),
     colors: new Set(assembly.parts.filter((p) => isLed(p.type) && on((q) => q === p)).map((p) => LED_COLOR[p.type] ?? 'red')),
     servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
+    cargo: story ? assembly.parts.filter((p) => p.type === 'cargo').map((p) => new THREE.Box3().setFromObject(meshes.get(p.id)!).min.y) : [],
     has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
-      temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump') },
+      temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump'),
+      cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor') },
   }, dt)
   holograms.show(sim ? [] : [...lesson.holograms(), ...(story?.holograms() ?? [])]) // not while it runs: they'd sit in the way
   holograms.update(elapsed)

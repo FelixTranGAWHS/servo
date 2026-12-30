@@ -5,10 +5,11 @@ import { AXES, dirOf, orientation, worldSize, type Axis, type Dir } from '../par
 import { GLOW, Glow } from './glow'
 import { hideHoverLabel, showHoverLabel } from './hover-label'
 import { castShadows } from './scene'
+import { PROP_KINDS, type PropKind } from '../missions/course'
 
 /** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth). */
 export type GearTool = `gear${Teeth}`
-export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | GearTool | 'delete' | 'select' | 'paste' | 'tape' // tape: floor-tape.ts lays it
+export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | GearTool | 'delete' | 'select' | 'paste' | 'tape' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
 /** The teeth of the gear a tool places, or undefined if it isn't a gear. */
 export const teethOf = (tool: Tool): Teeth | undefined => (tool.startsWith('gear') ? (Number(tool.slice(4)) as Teeth) : undefined)
 /** Does this tool put something on a shaft end (a wheel or a gear)? */
@@ -100,6 +101,8 @@ export class BuildTool {
   }
 
   setTool(tool: Tool): void { this.tool = tool; hideHoverLabel(); this.rebuildGhost() }
+  /** Whether this tool works on the floor, not on parts: tape, or a course prop. */
+  floorTool(): boolean { return this.tool === 'tape' || (PROP_KINDS as readonly string[]).includes(this.tool) }
   rotate(): void { this.turns = (this.turns + 1) % 4; this.rebuildGhost() }
   tip(): void { this.tipped = !this.tipped; this.rebuildGhost() }
   lieOnEdge(): void { this.edge = !this.edge; this.rebuildGhost() }
@@ -200,7 +203,7 @@ export class BuildTool {
   private makeGhost(): void {
     this.scene.remove(this.ghost)
     if (this.ghost instanceof THREE.Mesh) this.ghost.geometry.dispose()
-    this.ghost = this.tool === 'delete' || this.tool === 'select' || this.tool === 'tape' ? new THREE.Object3D()
+    this.ghost = this.tool === 'delete' || this.tool === 'select' || this.floorTool() ? new THREE.Object3D()
       : this.tool === 'paste' ? this.clipGhost(this.pasteClip!)
       : onShaft(this.tool) ? shaftMesh({ teeth: teethOf(this.tool), big: this.tool === 'wheelBig', tread: this.tool === 'tread' }, 'x', okMat)
       : makePartMesh(this.tool as PartType, { x: 0, y: 0, z: 0, ...this.size(this.tool as PartType), rot: this.rot, up: this.up }, okMat)
@@ -262,7 +265,7 @@ export class BuildTool {
       if (this.deleteTarget !== null) this.glow.show(this.meshes.get(this.deleteTarget)!, GLOW.danger)
       return
     }
-    if (this.tool === 'tape') return // floor-tape.ts draws it
+    if (this.floorTool()) return // floor-tape.ts and course.ts do these
 
     this.cast(e)    // Not recursive: hits only part blocks and the floor, never studs, shafts or wheels.
     const hit = this.raycaster.intersectObjects([...this.visibleMeshes(), this.floor], false)[0]
@@ -386,7 +389,7 @@ export class BuildTool {
   }
 
   private place(e: PointerEvent): void {
-    if (!this.enabled || this.tool === 'tape') return
+    if (!this.enabled || this.floorTool()) return
     if (this.tool === 'select') {
       const id = this.pick(e)
       if (e.shiftKey) { if (id !== null) this.toggleSelected(id) } // shift-click builds up a selection

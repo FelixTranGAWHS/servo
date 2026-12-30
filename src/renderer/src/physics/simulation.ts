@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
+import { PROP, rampProfile, type PropKind } from '../missions/course'
 import { ELECTRIC, PHYSICS } from './config'
 import { BELT_ROLLER, CASTER, CLAW, GEAR, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
 import { cellsOf, gearRadius, isBattery, isPivot, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
@@ -47,6 +48,9 @@ export class Simulation {
    * Every Claw: its body, its servo's angle now and the program's goal (degrees: 90 open, 0 shut, null limp), its jaws'
    * meshes, the gap they've closed to (each jaw's inside face from the middle, m), and the grip holding what it grabbed.
    */
+  /** Course walls (for touchingWall), and every body that isn't the robot's: props and parcels. */
+  private walls: RAPIER.Collider[] = []
+  private loose = new Set<number>()
   private claws: { part: Part; body: RAPIER.RigidBody; angle: number; goal: number | null; jaws: THREE.Object3D[]; gap: number; grip: RAPIER.ImpulseJoint | null; held: RAPIER.RigidBody | null }[] = []
   private leftover = 0 // seconds not yet simulated
 
@@ -457,8 +461,39 @@ export class Simulation {
   addProp(mesh: THREE.Object3D, size: THREE.Vector3): void {
     const at = mesh.position
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z).setCanSleep(false))
+    this.loose.add(body.handle)
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2).setDensity(PHYSICS.partDensity).setFriction(PHYSICS.parcelFriction).setRestitution(PHYSICS.restitution), body)
     this.links.push({ mesh, body, offset: new THREE.Vector3(), home: at.clone(), homeTurn: new THREE.Quaternion() })
+  }
+  /**
+   * Adds a course prop (see missions/course.ts) where its mesh is. Walls and ramps are fixed; blocks and balls are loose,
+   * their meshes following them, and back where they were when the run ends.
+   */
+  addCourseProp(mesh: THREE.Object3D, kind: PropKind): void {
+    const at = mesh.position, q = mesh.quaternion, loose = kind === 'block' || kind === 'ball'
+    const desc = (loose ? RAPIER.RigidBodyDesc.dynamic().setCanSleep(false) : RAPIER.RigidBodyDesc.fixed()).setTranslation(at.x, at.y, at.z).setRotation(q)
+    const body = this.world.createRigidBody(desc)
+    const { wall, ramp, block, ball } = PROP
+    const shape = kind === 'wall' ? RAPIER.ColliderDesc.cuboid(wall.length / 2, wall.height / 2, wall.thick / 2)
+      : kind === 'block' ? RAPIER.ColliderDesc.cuboid(block.size / 2, block.size / 2, block.size / 2).setMass(block.mass)
+      : kind === 'ball' ? RAPIER.ColliderDesc.ball(ball.radius).setMass(ball.mass).setRestitution(0.4)
+      : RAPIER.ColliderDesc.convexHull(new Float32Array(rampProfile(true).flatMap(([z, y]) => [-ramp.width / 2, y, z, ramp.width / 2, y, z])))!
+    const collider = this.world.createCollider(shape.setFriction(PHYSICS.floorFriction), body)
+    if (kind === 'wall') this.walls.push(collider)
+    this.loose.add(body.handle)
+    if (loose) this.links.push({ mesh, body, offset: new THREE.Vector3(), home: at.clone(), homeTurn: q.clone() })
+  }
+  /** Whether any part of the robot touches a course wall now (loose props bumping one don't count). */
+  touchingWall(): boolean {
+    let hit = false
+    for (const wall of this.walls) {
+      this.world.contactPairsWith(wall, (other) => {
+        const body = other.parent()
+        if (hit || !body || this.loose.has(body.handle) || !body.isDynamic()) return
+        this.world.contactPair(wall, other, (m) => { if (m.numContacts() > 0) hit = true })
+      })
+    }
+    return hit
   }
   /** Takes a loose box away (it went into its bin). */
   removeProp(mesh: THREE.Object3D): void {

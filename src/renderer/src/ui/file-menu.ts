@@ -1,3 +1,4 @@
+import type { Prop } from '../missions/course'
 import type { Assembly } from '../parts/assembly'
 import type { History } from '../parts/history'
 import { CATALOG, partSize } from '../parts/catalog'
@@ -29,6 +30,7 @@ export function setupFileMenu(deps: {
   power: { unlimited(): boolean; setUnlimited(on: boolean): void }
   mission: { current(): MissionId | null; set(id: MissionId | null): void }
   tape: { get(): [number, number][][]; set(t: [number, number][][] | undefined): void }
+  course: { get(): Prop[]; set(p: Prop[] | undefined): void }
   /** Stops Play, if it's on: a build is only opened or changed while building. */
   stopPlay(): void
   /** After a build is opened: redraw what shows it (menus, tree). */
@@ -38,7 +40,7 @@ export function setupFileMenu(deps: {
 }) {
   const { assembly, tool, history, code, power } = deps
   let file: OpenedFile | null = null
-  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.current() ? { mission: deps.mission.current()! } : {}), ...(deps.tape.get().length ? { tape: deps.tape.get() } : {}) })
+  const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.current() ? { mission: deps.mission.current()! } : {}), ...(deps.tape.get().length ? { tape: deps.tape.get() } : {}), ...(deps.course.get().length ? { props: deps.course.get() } : {}) })
   const key = () => JSON.stringify(current())
   let saved = key()
   const dirty = () => key() !== saved
@@ -83,6 +85,7 @@ export function setupFileMenu(deps: {
     power.setUnlimited(f.unlimitedPower)
     deps.mission.set(f.mission ?? null)
     deps.tape.set(f.tape)
+    deps.course.set(f.props)
     const problem = code.set(f.code)
     file = from
     saved = key()

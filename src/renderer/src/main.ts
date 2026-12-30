@@ -31,6 +31,9 @@ import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
 import { createHolograms, onShaft, teeth } from './ui/holograms'
 import { createFloorTape } from './ui/floor-tape'
+import { createCourse } from './ui/course'
+import { createCourseMission } from './ui/course-mission'
+import { MAZE_MISSION, PROP_KINDS, RAMP_MISSION } from './missions/course'
 import { askToReplace, toBlockly } from './ui/solution-box'
 import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
@@ -87,6 +90,9 @@ const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, vi
 // ✏ Line tape on the floor. A part under the mouse wins (it's clicked, not the floor below it).
 const tape = createFloorTape(view.scene, view.camera, view.renderer.domElement, view.controls, () => tool.tool, () => !sim,
   (ray: THREE.Raycaster) => ray.intersectObjects([...meshes.values()].filter((m) => m.visible), false).length > 0)
+// 🧱 Course props on the floor: walls, ramps, blocks and balls.
+const course = createCourse(view.scene, view.camera, view.renderer.domElement, () => tool.tool, () => !sim,
+  (ray: THREE.Raycaster) => ray.intersectObjects([...meshes.values()].filter((m) => m.visible), false).length > 0)
 /** The floor's color where something is painted on it: tape, or a mission's course. */
 const floorPaint = (x: number, z: number) => tape.paint(x, z) ?? mission.paint?.(x, z) ?? lineMission.paint?.(x, z) ?? null
 const edit = createEditActions(tool, assembly, history, (t, clicked) => pickTool(t, clicked))
@@ -102,9 +108,10 @@ function pickTool(next: Tool, clicked = true): void {
   if (clicked && next === tool.tool) next = 'select' // clicking the chosen part or tool again unselects it
   tool.setTool(next)
   document.querySelectorAll<HTMLElement>('[data-part]').forEach((el) => el.classList.toggle('active', el.dataset.part === next))
+  course.toolChanged()
 }
 buildLibrary(document.getElementById('library')!, pickTool)
-for (const t of ['delete', 'select', 'tape'] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
+for (const t of ['delete', 'select', 'tape', ...PROP_KINDS] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
 pickTool('select', false)
 tool.onSelect = menu.showProperties
 tool.onAimed = connectors.show
@@ -143,6 +150,7 @@ function togglePlay(): void {
       view.inset(box.getBoundingSphere(new THREE.Sphere()))
     }
     sim = new Simulation(assembly, meshes)
+    course.start(sim)
     power = new PowerSystem(assembly, meter.unlimited())
     if (!runner.running) document.getElementById('run-code')!.click() // Play runs the program too (Run explains what's missing, if anything)
   }
@@ -220,6 +228,7 @@ const codeUI = setupSecondWindow({
 
 // ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
+const courseMissions = [MAZE_MISSION, RAMP_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission }, def))
 const lineMission = createLineMission({ scene: view.scene, assembly, meshes, pickSensor: () => pickTool('line') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 /** For solutions: the id of the build's nth part of a type, counting from the left, or null if there isn't one. */
@@ -270,6 +279,8 @@ const missions = setupMissionMenu([
   { id: 'blink', title: `Lesson: ${blinkLesson.title}`, about: blinkLesson.about, set: lesson.set },
   { id: 'delivery', title: 'Delivery Bot', about: 'Carry a box from A to B. Fewest parts wins.', set: mission.set },
   { id: 'lineFollow', title: 'Line follow', about: 'Follow the tape round two turns. Fastest wins.', set: lineMission.set },
+  { id: 'maze', title: 'Maze', about: 'Out of a maze without touching a wall.', set: courseMissions[0].set },
+  { id: 'rampClimb', title: 'Ramp climb', about: 'Up a steep ramp; stop on top.', set: courseMissions[1].set },
   { id: 'burglar', title: 'Stop the burglar', about: 'Buzz for the robber, not the cat.', set: stories[0].set },
   { id: 'doorbell', title: 'Smart doorbell', about: 'Porch light and a doorbell.', set: stories[1].set },
   { id: 'streetLights', title: 'Street lights', about: 'On at night, off by day.', set: stories[2].set },
@@ -287,7 +298,7 @@ const missions = setupMissionMenu([
 ])
 
 const file = setupFileMenu({
-  assembly, tool, history, code: codeUI.code, power: meter, mission: missions, tape,
+  assembly, tool, history, code: codeUI.code, power: meter, mission: missions, tape, course,
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
   opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
   photo: () => view.photo([...meshes.values()]),
@@ -347,7 +358,7 @@ const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, ass
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { parcels, tool, assembly, runner, meshes, workspace, view, cables, file, mission, lineMission, missions, stories, get sim() { return sim } } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { parcels, tool, assembly, runner, meshes, workspace, view, cables, file, mission, lineMission, course, missions, stories, get sim() { return sim }, get distances() { return distances } } })
 /** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
 const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 
@@ -438,6 +449,7 @@ view.renderer.setAnimationLoop(() => {
   sim?.step(dt)
   labels.servoAngles(sim ? (id) => sim!.servoAngle(id) : null, (s) => (s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
   lineMission.update(!!sim, dt)
+  for (const m of courseMissions) m.update(sim, dt)
   mission.update(sim ? { fastest: sim.fastest(), usedMah: reading?.usedMah ?? 0, unlimited: meter.unlimited() } : null, dt)
   burnouts.update(dt)
   lightPanel.update(dt, story?.light() ?? null, story?.bodies() ?? [])

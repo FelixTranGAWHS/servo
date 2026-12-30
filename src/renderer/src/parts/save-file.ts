@@ -1,7 +1,8 @@
 import { GEAR_TEETH, type AssemblyState } from './assembly.ts'
 import { orientation, worldSize, type Dir } from './orientation.ts'
+import { PROP_KINDS, type Prop } from '../missions/course.ts'
 
-const MISSIONS = ['blink', 'delivery', 'lineFollow', 'burglar', 'doorbell', 'streetLights', 'museum', 'crosswalk', 'garage', 'escape', 'serverRoom', 'greenhouse', 'petFeeder', 'elevator', 'sorter', 'pickPlace', 'marsRover'] as const
+const MISSIONS = ['blink', 'delivery', 'lineFollow', 'burglar', 'doorbell', 'streetLights', 'museum', 'crosswalk', 'garage', 'escape', 'serverRoom', 'greenhouse', 'petFeeder', 'elevator', 'sorter', 'pickPlace', 'marsRover', 'maze', 'rampClimb'] as const
 export type MissionId = (typeof MISSIONS)[number]
 
 /**
@@ -17,6 +18,8 @@ export interface SaveFile {
   mission?: MissionId
   /** Black line tape on the floor: each piece's points (x, z in m). */
   tape?: [number, number][][]
+  /** Course props on the floor: walls, ramps, blocks and balls. */
+  props?: Prop[]
 }
 
 export const FILE_VERSION = 1
@@ -73,5 +76,8 @@ export function parseSave(text: string, sizeOf: (type: string) => { w: number; h
   // Tape: pieces of [x, z] points on the floor; anything else in it (a damaged file) is left out.
   const point = (p: unknown) => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]) && Math.abs(p[0]) < 50 && Math.abs(p[1]) < 50
   const tape = Array.isArray(f.tape) ? f.tape.filter((s) => Array.isArray(s) && s.length > 1 && s.length < 5000 && s.every(point)).slice(0, 500) : []
-  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true, ...(MISSIONS.includes(f.mission!) ? { mission: f.mission } : {}), ...(tape.length ? { tape } : {}) }
+  // Props: a known kind, on the floor near the build, a quarter turn; anything else is left out.
+  const props = (Array.isArray(f.props) ? f.props : []).filter((p): p is Prop => !!p && PROP_KINDS.includes(p.kind) && num(p.x) && num(p.z)
+    && Math.abs(p.x) < 50 && Math.abs(p.z) < 50 && [0, 1, 2, 3].includes(p.rot)).slice(0, 500).map(({ kind, x, z, rot }) => ({ kind, x, z, rot }))
+  return { servo: FILE_VERSION, build: b, code, unlimitedPower: f.unlimitedPower === true, ...(MISSIONS.includes(f.mission!) ? { mission: f.mission } : {}), ...(tape.length ? { tape } : {}), ...(props.length ? { props } : {}) }
 }

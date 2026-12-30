@@ -57,3 +57,10 @@ test('line tape reads back; broken pieces of it are left out', () => {
   assert.deepEqual(back.tape, tape)
   assert.equal((parseSave(JSON.stringify(saved()), sizeOf) as SaveFile).tape, undefined)
 })
+
+test('course props read back; unknown kinds, odd turns and far-off ones are left out', () => {
+  const props = [{ kind: 'wall', x: 0.1, z: -0.2, rot: 1 }, { kind: 'ball', x: 0, z: 0, rot: 0 }]
+  const back = parseSave(JSON.stringify({ ...saved(), props: [...props, { kind: 'lava', x: 0, z: 0, rot: 0 }, { kind: 'ramp', x: 0, z: 0, rot: 5 }, { kind: 'block', x: 99, z: 0, rot: 0 }, null] }), sizeOf) as SaveFile
+  assert.deepEqual(back.props, props)
+  assert.equal((parseSave(JSON.stringify(saved()), sizeOf) as SaveFile).props, undefined)
+})

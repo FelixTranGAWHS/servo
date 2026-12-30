@@ -42,11 +42,8 @@
         <h4>Tools</h4>
         <div class="tool-row">
           <button data-part="select" class="tool-button" title="Point at parts and ports to see what they are (Esc puts down the part you're holding)">↖ Select</button>
-          <button id="rotate" class="tool-button" title="Turn the part you're placing. A stood-up part turns to face the next way (R)">⟳ Rotate</button>
-          <button id="tip" class="tool-button" title="Stand the part you're placing on its side, like a wall, or put it flat on a wall (T)" aria-pressed="false">⊥ Stand up</button>
-          <button id="under" class="tool-button" title="Hang the next part under the one you point at" aria-pressed="false">⊤ Under</button>
-          <button id="edge" class="tool-button" title="A stood-up part lies on its long edge, like a beam, instead of standing tall like a post" aria-pressed="false">⊢ On edge</button>
           <button data-part="tape" class="tool-button" title="Drag on the floor to lay black line tape (Delete takes it up)">✏ Line tape</button>
+          <button data-part="erase" class="tool-button" title="Drag over line tape, or click a wall, ramp, block or ball, to erase it">⌫ Erase</button>
           <button data-part="wall" class="tool-button" title="Click the floor to put down a wall, for mazes and courses (R turns it)">▬ Wall</button>
           <button data-part="ramp" class="tool-button" title="Click the floor to put down a ramp (R turns it)">◢ Ramp</button>
           <button data-part="block" class="tool-button" title="Click the floor to put down a loose block to push or carry">▪ Block</button>
@@ -68,6 +65,7 @@
         With nothing holding it, the motor's body rolls around instead of the robot moving.
         <b>Fix:</b> put the motor on a plate, and give the plate a caster or more wheels so it rests on the ground.
       </div>
+      <div id="place-bar" class="place-bar" hidden><button id="rotate" class="tool-button" title="Turn the part you're placing. A stood-up part turns to face the next way (R)">⟳ Rotate</button><button id="tip" class="tool-button" title="Stand the part you're placing on its side, like a wall, or put it flat on a wall (T)" aria-pressed="false">⊥ Stand up</button><button id="under" class="tool-button" title="Hang the next part under the one you point at" aria-pressed="false">⊤ Under</button><button id="edge" class="tool-button" title="A stood-up part lies on its long edge, like a beam, instead of standing tall like a post" aria-pressed="false">⊢ On edge</button></div>
       <div id="help" class="help"><span class="keys">Drag orbit · WASD move · R rotate · T stand up · Q / Esc drop · Del remove · Ctrl+Z undo · F5 play</span><button id="help-toggle" title="Hide or show the list of keys" aria-expanded="true">‹</button></div>
       <button id="reset-view" class="round-button" title="Reset the camera">⌂</button>
       <div id="part-menu" hidden></div>

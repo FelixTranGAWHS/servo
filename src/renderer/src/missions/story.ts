@@ -217,7 +217,7 @@ export const ADD = {
   fan: 'Add a Fan.',
   pump: 'Add a Water Pump.',
   rack: 'Add a Rack standing up, with a gear on its teeth.',
-  motor: 'Add a TT Motor (and a Motor Driver) to turn the gear.',
+  motor: 'Add a Gear Motor (and a Motor Driver) to turn the gear.',
   cargo: 'Put two Cargo Boxes on the lift.',
   conveyor: 'Add a Conveyor Belt, turned by a motor.',
   claw: 'Add a Claw (Motion parts), wired to a pin.',

@@ -89,7 +89,7 @@ export function createCourse(scene: THREE.Scene, camera: THREE.Camera, dom: HTML
     if (isProp(t)) {
       const at = floorAt(e, t)
       if (at) { own.push(at); redraw() }
-    } else if (t === 'delete') {
+    } else if (t === 'delete' || t === 'erase') {
       aim(e)
       const hit = ray.intersectObjects(shown.filter((s) => s.own).map((s) => s.mesh))[0]
       const i = hit ? shown.findIndex((s) => s.mesh === hit.object) : -1

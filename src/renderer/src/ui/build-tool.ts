@@ -9,7 +9,7 @@ import { PROP_KINDS, type PropKind } from '../missions/course'
 
 /** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth). */
 export type GearTool = `gear${Teeth}`
-export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | GearTool | 'delete' | 'select' | 'paste' | 'tape' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
+export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | GearTool | 'delete' | 'select' | 'paste' | 'tape' | 'erase' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
 /** The teeth of the gear a tool places, or undefined if it isn't a gear. */
 export const teethOf = (tool: Tool): Teeth | undefined => (tool.startsWith('gear') ? (Number(tool.slice(4)) as Teeth) : undefined)
 /** Does this tool put something on a shaft end (a wheel or a gear)? */
@@ -102,7 +102,7 @@ export class BuildTool {
 
   setTool(tool: Tool): void { this.tool = tool; hideHoverLabel(); this.rebuildGhost() }
   /** Whether this tool works on the floor, not on parts: tape, or a course prop. */
-  floorTool(): boolean { return this.tool === 'tape' || (PROP_KINDS as readonly string[]).includes(this.tool) }
+  floorTool(): boolean { return this.tool === 'tape' || this.tool === 'erase' || (PROP_KINDS as readonly string[]).includes(this.tool) }
   rotate(): void { this.turns = (this.turns + 1) % 4; this.rebuildGhost() }
   tip(): void { this.tipped = !this.tipped; this.rebuildGhost() }
   lieOnEdge(): void { this.edge = !this.edge; this.rebuildGhost() }

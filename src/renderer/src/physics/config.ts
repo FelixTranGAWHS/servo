@@ -33,7 +33,7 @@ export const PHYSICS = {
 }
 
 /**
- * Electricity: simple numbers, not a circuit simulation. Sources: Adafruit's bench test of a TT motor (product 3777),
+ * Electricity: simple numbers, not a circuit simulation. Sources: Adafruit's bench test of a gear motor (product 3777),
  * Raspberry Pi 4 power measurements (raspi.tv, 2019) and battery datasheets. Measure your real robot and tune these.
  */
 export const ELECTRIC = {

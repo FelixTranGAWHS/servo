@@ -65,6 +65,17 @@ export function createFloorTape(scene: THREE.Scene, camera: THREE.Camera, dom: H
     group.add(...[...strokes, ...(drawing ? [drawing] : [])].flatMap((s) => tapeMeshes(s, mat)))
   }
 
+  // ⌫ Erase: dragging over tape takes up every piece the mouse passes over.
+  let erasing = false
+  function eraseAt(e: PointerEvent): void {
+    const at = floorAt(e)
+    if (!at) return
+    const keep = strokes.filter((s) => !onStroke(s, at[0], at[1]))
+    if (keep.length !== strokes.length) { strokes = keep; redraw() }
+  }
+  dom.addEventListener('pointerdown', (e) => { if (e.button === 0 && enabled() && tool() === 'erase') { erasing = true; controls.enabled = false; eraseAt(e) } })
+  dom.addEventListener('pointermove', (e) => { if (erasing) eraseAt(e) })
+  addEventListener('pointerup', () => { if (erasing) { erasing = false; controls.enabled = true } })
   dom.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !enabled() || tool() !== 'tape') return
     const at = floorAt(e)

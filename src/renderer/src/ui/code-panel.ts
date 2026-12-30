@@ -138,9 +138,9 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     setRunning(true)
     codeLog(language === 'python' ? 'Starting Python…' : 'Running…', 'info')
     for (const m of assembly.parts) {
-      if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`TT Motor #${m.id} has no wheel. Put one on its white shaft.`, 'error')
+      if (m.type === 'motor' && !assembly.wheelsTurnedBy(m.id).length) codeLog(`Gear Motor #${m.id} has no wheel. Put one on its shaft.`, 'error')
       if (m.type === 'servo' && assembly.jammedServos().includes(m)) codeLog(`Servo Motor #${m.id} is stuck: what's on its horn touches other parts.`, 'error')
-      if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`TT Motor #${m.id} has a loose wire. Click the plug, then where it goes.`, 'error')
+      if (m.type === 'motor' && !assembly.isPlugged(m)) codeLog(`Gear Motor #${m.id} has a loose wire. Click the plug, then where it goes.`, 'error')
     }
     runner.run(code, {
       print: (text) => codeLog(text),

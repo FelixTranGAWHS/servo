@@ -326,7 +326,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
 const find = (a: Assembly, id: number | null): Part | Wheel | undefined =>
   a.parts.find((p) => p.id === id) ?? a.wheels.find((w) => w.id === id)
 
-/** "TT Motor #3", "Wheel #5": the number tells apart parts of the same kind. */
+/** "Gear Motor #3", "Wheel #5": the number tells apart parts of the same kind. */
 function title(a: Assembly, id: number): string {
   const item = find(a, id)
   return `${item && 'type' in item ? CATALOG[item.type].name : item ? wheelName(item) : 'Wheel'} #${id}`

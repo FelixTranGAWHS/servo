@@ -109,9 +109,12 @@ function pickTool(next: Tool, clicked = true): void {
   tool.setTool(next)
   document.querySelectorAll<HTMLElement>('[data-part]').forEach((el) => el.classList.toggle('active', el.dataset.part === next))
   course.toolChanged()
+  // Rotate, Stand up, Under and On edge only matter with a part in hand.
+  placeBar.hidden = (['select', 'delete', 'tape', 'erase', ...PROP_KINDS] as string[]).includes(next)
 }
+const placeBar = document.getElementById('place-bar')!
 buildLibrary(document.getElementById('library')!, pickTool)
-for (const t of ['delete', 'select', 'tape', ...PROP_KINDS] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
+for (const t of ['delete', 'select', 'tape', 'erase', ...PROP_KINDS] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
 pickTool('select', false)
 tool.onSelect = menu.showProperties
 tool.onAimed = connectors.show

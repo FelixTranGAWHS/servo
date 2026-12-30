@@ -42,7 +42,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   rod12: { name: 'Rod 12', w: 12, h: 0.5, d: 0.2, color: 0xc4cad1, size: '12' },
   // Motor and axle are short enough (2 layers), with the shaft at their center, that they can't touch the floor
   // however they turn on a wheel.
-  motor: { name: 'TT Motor', w: 1, h: 2, d: 2, color: 0xf2c200 }, // yellow TT-style gear motor, shaft out both sides
+  motor: { name: 'Gear Motor', w: 1, h: 2, d: 2, color: 0x3a3f47 }, // graphite right-angle gear motor, shaft out both sides
   axle: { name: 'Axle', w: 1, h: 2, d: 2, color: 0x9aa3ad }, // pillow-block bearings holding a free-spinning rod
   caster: { name: 'Ball Caster', w: 1, h: 1, d: 1, color: 0x9aa3ad }, // a ball that rolls any way, so 2-motor robots can turn
   pi: { name: 'Servo Pi', w: 3, h: 2, d: 2, color: 0x1f7a3d }, // the computer that runs your code: an 85 × 56 mm board on a stud mount
@@ -329,23 +329,16 @@ function sideProfile(shape: THREE.Shape, width: number, bevel = 0.0008): THREE.B
   const geo = new THREE.ExtrudeGeometry(shape, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 24 })
   return geo.translate(0, 0, -(width - 2 * bevel) / 2).rotateY(-Math.PI / 2) // shape (u, v, depth) → (z, y, x)
 }
-/** A D-shaft's cross-section: a circle of radius r with two flats d from its middle. */
-function dShape(r: number, d: number): THREE.Shape {
-  const a = Math.acos(d / r), s = new THREE.Shape()
-  s.absarc(0, 0, r, a, Math.PI - a, false)
-  s.absarc(0, 0, r, Math.PI + a, 2 * Math.PI - a, false)
-  s.closePath()
-  return s
-}
 
 /**
- * Yellow TT gear motor: a two-shell gearbox (rounded nose, seam down the middle, mounting holes, screws and shaft bosses), a
- * silver motor can with a clear strap and a black end cap with copper tabs and wires, and a white double-D shaft.
+ * Gear Motor: a graphite two-shell gearbox (rounded nose, seam, orange covers round the shaft, mounting holes, screws, ribs)
+ * on its stud mount, a dark finned motor can with an orange band and a black end cap with copper tabs and wires, and a
+ * steel hex shaft out of both sides.
  */
 function motorModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
   const mat = (m: THREE.Material) => ghost ?? m
-  const yellow = mat(partMaterial('motor'))
+  const yellow = mat(partMaterial('motor')) // the gearbox's color
   addMount(g, ghost)
 
   // Gearbox: two shells, each a side profile (square back, round nose round the shaft at y = 0, z = 0) with soft edges.
@@ -362,7 +355,8 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
   for (const side of [1, -1]) {
     const face = side * (boxW / 2)
     // A round boss round the shaft, and the two mounting holes that go right through the gearbox.
-    put(g, alongX(new THREE.CylinderGeometry(0.0055, 0.006, 0.0014, 28)), yellow, face + side * 0.0007, 0, 0)
+    put(g, alongX(new THREE.CylinderGeometry(0.0072, 0.0072, 0.0008, 32)), mat(accent), face + side * 0.0004, 0, 0) // its orange cover
+    put(g, alongX(new THREE.CylinderGeometry(0.0042, 0.0048, 0.0016, 6)), yellow, face + side * 0.0012, 0, 0) // a hex boss
     for (const [z, y] of [[back + 0.0055, yMid + 0.0045], [back + 0.0055, yMid - 0.0045]]) {
       put(g, alongX(new THREE.CylinderGeometry(0.0017, 0.0017, 0.0004, 16)), mat(holeDark), face + side * 0.0001, y, z)
     }
@@ -376,7 +370,7 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
   // Molded ribs across the gearbox top, and a raised ring round the shaft hole where it leaves each side.
   for (const z of [0.0, 0.006, 0.012]) put(g, new RoundedBoxGeometry(boxW - 0.003, 0.0008, 0.0012, 1, 0.0003), yellow, 0, top + 0.0003, z)
   for (const side of [1, -1]) {
-    put(g, new THREE.TorusGeometry(0.0034, 0.00045, 6, 20).rotateY(Math.PI / 2), mat(whitePlastic), side * (boxW / 2 + 0.0014), 0, 0) // the shaft's collar
+    put(g, new THREE.TorusGeometry(0.0034, 0.00045, 6, 20).rotateY(Math.PI / 2), mat(metal), side * (boxW / 2 + 0.0014), 0, 0) // the shaft's collar
   }
 
   // Motor can out the back: silver with two flats (top and bottom), two rolled ridges, a clear strap round it, and a
@@ -385,10 +379,11 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
   const can = new THREE.Shape()
   { const a = Math.asin(flat / canR); can.absarc(0, 0, canR, -a, a, false).absarc(0, 0, canR, Math.PI - a, Math.PI + a, false).closePath() }
   const canGeo = new THREE.ExtrudeGeometry(can, { depth: back - canBack, bevelEnabled: false, curveSegments: 36 }) // its flats on top and bottom
-  put(g, canGeo, mat(metal), 0, yMid, canBack)
+  put(g, canGeo, mat(canDark), 0, yMid, canBack)
+  for (let k = 0; k < 4; k++) put(g, new THREE.TorusGeometry(canR, 0.0005, 6, 36), mat(canDark), 0, yMid, canBack + 0.007 + k * 0.0035) // cooling fins
   for (const z of [back - 0.002, canBack + 0.0035]) put(g, new THREE.TorusGeometry(canR, 0.00045, 6, 36), mat(darkMetal), 0, yMid, z)
   put(g, new THREE.BoxGeometry(0.0006, 0.0004, back - canBack - 0.004), mat(darkMetal), canR + 0.0001, yMid, (back + canBack) / 2) // the can's seam
-  put(g, alongZ(new THREE.CylinderGeometry(canR + 0.0006, canR + 0.0006, 0.005, 36, 1, true)), mat(clearStrap), 0, yMid, -0.023)
+  put(g, alongZ(new THREE.CylinderGeometry(canR + 0.0006, canR + 0.0006, 0.005, 36, 1, true)), mat(accent), 0, yMid, -0.0155)
   put(g, alongZ(new THREE.CylinderGeometry(canR, canR - 0.0008, 0.003, 36)), mat(capBlack), 0, yMid, canBack - 0.0015, true)
   for (const a of [0.5, 1.5, 2.5, 3.5].map((k) => (k * Math.PI) / 2)) {
     put(g, new THREE.BoxGeometry(0.0022, 0.0012, 0.0004), mat(holeDark), Math.cos(a) * 0.0068, yMid + Math.sin(a) * 0.0068, canBack - 0.0031).rotation.z = a + Math.PI / 2
@@ -407,18 +402,19 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
 
   // White double-D shaft out of both sides.
   const shaftLen = SHAFT_REACH - boxW / 2 - 0.0014
-  const shaft = new THREE.ExtrudeGeometry(dShape(0.0028, 0.0019), { depth: shaftLen, bevelEnabled: false, curveSegments: 12 }).rotateY(Math.PI / 2)
+  const shaft = alongX(new THREE.CylinderGeometry(0.0026, 0.0026, shaftLen, 6)).translate(shaftLen / 2, 0, 0) // hex
   for (const side of [1, -1]) {
-    const m = put(g, shaft, mat(whitePlastic), side * (boxW / 2 + 0.0014), 0, 0)
+    const m = put(g, shaft, mat(metal), side * (boxW / 2 + 0.0014), 0, 0)
     if (side < 0) m.scale.x = -1
   }
   return g
 }
-const seamDark = plastic(0x6d5a10)
+const seamDark = plastic(0x15171a)
+const accent = plastic(0xf07c2a) // Servo's orange
+const canDark = new THREE.MeshStandardMaterial({ color: 0x2b2f35, metalness: 0.7, roughness: 0.35 })
 const solder = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.9, roughness: 0.25 })
 const capBlack = plastic(0x1d1f22)
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a54a, metalness: 0.85, roughness: 0.35 })
-const clearStrap = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.2, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
 
 /** Ball caster: a round housing on a 1×1 stud mount, with a steel ball on a short neck below the plate. */
 function casterModel(ghost?: THREE.Material): THREE.Group {
@@ -1036,7 +1032,7 @@ const hubGeo = hubGeometry()
 const k = WHEEL.bigRadius / WHEEL.radius
 const bigTireGeo = tireGeo.clone().scale(k, 1, k)
 const bigHubGeo = hubGeo.clone().scale(k, 1, k)
-const hubMat = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.4, side: THREE.DoubleSide })
+const hubMat = new THREE.MeshStandardMaterial({ color: 0xf07c2a, roughness: 0.4, side: THREE.DoubleSide })
 const gearMat = new THREE.MeshStandardMaterial({ color: 0xa9b3be, roughness: 0.45 }) // light gray plastic
 const bossMat = new THREE.MeshStandardMaterial({ color: 0x5b6470, roughness: 0.5 })
 hubMat.userData.shared = gearMat.userData.shared = true // used by every wheel or gear: clone before recoloring one

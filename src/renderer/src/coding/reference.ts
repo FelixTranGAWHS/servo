@@ -45,7 +45,7 @@ export const REFERENCE: Section[] = [
       js: 'async function blink() {\n  led.on()\n  await sleep(0.2)\n  led.off()\n}\n\nawait blink()' },
   ] },
   { title: 'Motors', commands: [
-    { title: 'Motor', about: 'A TT Motor on a Motor Driver. Speed goes from 0 (stopped) to 1 (full). Its pins are in its Properties.',
+    { title: 'Motor', about: 'A Gear Motor on a Motor Driver. Speed goes from 0 (stopped) to 1 (full). Its pins are in its Properties.',
       py: 'motor = Motor(forward=17, backward=18)\nmotor.forward(0.5)\nmotor.backward(1)\nmotor.stop()', pyImport: GPIO('Motor'),
       js: 'const motor = new Motor({ forward: 17, backward: 18 })\nmotor.forward(0.5)\nmotor.backward(1)\nmotor.stop()' },
     { title: 'Servo Motor', about: 'Turns its horn to an angle and holds it. min_angle=0, max_angle=180 makes the angles 0° to 180° (90° is the middle). min(), mid() and max() go to the ends and the middle; detach() lets it go limp.',

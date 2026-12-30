@@ -3,7 +3,7 @@ import type { Assembly, Part } from '../parts/assembly'
 import { CATALOG, U } from '../parts/catalog'
 
 /**
- * Name tags floating over each motor ("TT Motor #2") and Servo Motor, matching the names in the code blocks, so you can
+ * Name tags floating over each motor ("Gear Motor #2") and Servo Motor, matching the names in the code blocks, so you can
  * tell which is which. Shown while the code panel is open. A tag is a child of its part, so it rides along in the
  * simulation. While playing, a servo's tag shows its angle, and where it's told to go if it isn't there (a heavy load).
  */

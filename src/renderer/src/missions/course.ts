@@ -1,7 +1,7 @@
 // Course props: things on the floor that aren't part of the robot. Walls and ramps stay put; blocks and balls are loose.
 // Students place them with the Course tools; the Maze and Ramp climb missions bring their own. Meters, the build's frame.
 
-export const PROP_KINDS = ['wall', 'ramp', 'block', 'ball'] as const
+export const PROP_KINDS = ['wall', 'ramp', 'block', 'ball', 'crate'] as const
 export type PropKind = (typeof PROP_KINDS)[number]
 /** A prop on the floor: where its middle is (m) and its turn, in quarter turns about y. */
 export interface Prop { kind: PropKind; x: number; z: number; rot: number }
@@ -15,7 +15,8 @@ export const PROP = {
   ramp: { length: 0.42, width: 0.4, rise: 0.05, top: 0.14 },
   block: { size: 0.05, mass: 0.1 },
   ball: { radius: 0.025, mass: 0.05 },
-  snap: { wall: 0.05, ramp: 0.01, block: 0.01, ball: 0.01 } as Record<PropKind, number>,
+  crate: { size: 0.12, mass: 0.5 }, // a heavy box to push: a sumo opponent, a survivor
+  snap: { wall: 0.05, ramp: 0.01, block: 0.01, ball: 0.01, crate: 0.01 } as Record<PropKind, number>,
 }
 
 /**
@@ -32,7 +33,7 @@ export function rampProfile(buried = false): [number, number][] {
 /** Its footprint on the floor, turned: half its size in x and z (m). */
 export function halfSize(p: Prop): { x: number; z: number } {
   const [a, b] = p.kind === 'wall' ? [PROP.wall.length, PROP.wall.thick] : p.kind === 'ramp' ? [PROP.ramp.width, PROP.ramp.length]
-    : p.kind === 'block' ? [PROP.block.size, PROP.block.size] : [PROP.ball.radius * 2, PROP.ball.radius * 2]
+    : p.kind === 'block' ? [PROP.block.size, PROP.block.size] : p.kind === 'crate' ? [PROP.crate.size, PROP.crate.size] : [PROP.ball.radius * 2, PROP.ball.radius * 2]
   return p.rot % 2 ? { x: b / 2, z: a / 2 } : { x: a / 2, z: b / 2 }
 }
 
@@ -74,8 +75,15 @@ export const RAMP_CLIMB = {
   stay: 1.5,
 }
 
-/** A run so far: the robot's middle and its lowest point (m), time (s), and how many times it touched a wall. */
-export interface CourseRun { x: number; z: number; low: number; time: number; bumps: number; distance: number; tipped: boolean; onTop: number }
+/**
+ * A run so far: the robot's middle and its lowest point (m), time (s), how many frames it touched a wall, its Distance
+ * Sensors, whether it tipped, how long it's been on its target (s), where the mission's loose props are now and were at the
+ * start (in the order of its props, walls and ramps left out), and whether it ever strayed where it mustn't go.
+ */
+export interface CourseRun {
+  x: number; z: number; low: number; time: number; bumps: number; distance: number; tipped: boolean; onTop: number
+  items: { x: number; z: number }[]; itemsStart: { x: number; z: number }[]; strayed: boolean
+}
 export interface CourseChecks { ticks: boolean[]; finished: boolean; over: boolean; notes: string[] }
 
 export function judgeMaze(r: CourseRun): CourseChecks {
@@ -103,16 +111,25 @@ export function judgeRamp(r: CourseRun): CourseChecks {
   return { ticks: [onRamp, up, finished], finished, over: finished || r.tipped || r.time > RAMP_CLIMB.limit, notes }
 }
 
-/** A course mission: its own props, a green square (half 0: none shown), its goals (one per tick) and judge. */
+/** Paint on the floor: a circle (size: radius) or square (size: half its side), m. Line and Color Sensors see it. */
+export interface Patch { shape: 'circle' | 'square'; x: number; z: number; size: number; color: number }
+const inPatch = (p: Patch, x: number, z: number) => p.shape === 'circle' ? Math.hypot(x - p.x, z - p.z) <= p.size : Math.abs(x - p.x) <= p.size && Math.abs(z - p.z) <= p.size
+/** The floor's color here under these patches (the last one on top), or null. */
+export const patchColor = (patches: Patch[], x: number, z: number) => [...patches].reverse().find((p) => inPatch(p, x, z))?.color ?? null
+
+/** A course mission: its own props, a green square (half 0: none shown), paint, its goals (one per tick) and judge. */
 export interface CourseMission {
   title: string
   brief: string
   props: Prop[]
   finish: Finish
+  paint?: Patch[]
   goals: string[]
   judge(r: CourseRun): CourseChecks
   /** Whether the robot is on its target now (CourseRun.onTop counts how long). */
   onTarget(r: CourseRun): boolean
+  /** Whether the robot is somewhere it mustn't go now (once is enough: CourseRun.strayed stays set). */
+  stray?(r: CourseRun): boolean
 }
 export const MAZE_MISSION: CourseMission = {
   title: 'Maze', brief: 'Find the way out to the green square without touching a wall.', props: MAZE.props, finish: MAZE.finish,
@@ -122,4 +139,73 @@ export const RAMP_MISSION: CourseMission = {
   title: 'Ramp climb', brief: 'Drive up the ramp and stop on its flat top.', props: RAMP_CLIMB.props, finish: { ...RAMP_CLIMB.top, half: 0 },
   goals: ['All of it on the ramp', `Stayed on top for ${RAMP_CLIMB.stay} s`, `In ${RAMP_CLIMB.limit} s or less`], judge: judgeRamp,
   onTarget: (r) => inSquare(RAMP_CLIMB.top, r.x, r.z) && r.low > PROP.ramp.rise * 0.4,
+}
+
+const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+
+// ---- Sumo: push the heavy crate out of the ring, and stay in yourself. The ring is black with a white edge, so a Line
+// Sensor can see where it ends.
+export const SUMO = { ring: { x: 0.12, z: -0.15, r: 0.6, edge: 0.05 }, limit: 20, hold: 2 }
+const inRing = (p: { x: number; z: number }) => dist(p, SUMO.ring) < SUMO.ring.r
+export const SUMO_MISSION: CourseMission = {
+  title: 'Sumo', brief: 'Push the crate out of the ring. Stay in yourself.',
+  props: [{ kind: 'crate', x: 0.12, z: -0.5, rot: 0 }], finish: { x: 0, z: 0, half: 0 },
+  paint: [{ shape: 'circle', ...SUMO.ring, size: SUMO.ring.r, color: 0xf4f4f0 }, { shape: 'circle', ...SUMO.ring, size: SUMO.ring.r - SUMO.ring.edge, color: 0x202226 }],
+  goals: ['Crate out of the ring', `Stayed in (${SUMO.hold} s after)`, `In ${SUMO.limit} s or less`],
+  onTarget: (r) => !!r.items[0] && !inRing(r.items[0]) && inRing(r),
+  stray: (r) => !inRing(r),
+  judge(r) {
+    const notes: string[] = []
+    const out = !!r.items[0] && !inRing(r.items[0]), held = r.onTop >= SUMO.hold, fast = r.time <= SUMO.limit
+    if (r.strayed) notes.push('Your robot left the ring: stop at the white edge (a Line Sensor at the front sees it).')
+    if (!fast) notes.push(`Too slow: the limit is ${SUMO.limit} s.`)
+    if (r.time > 3 && !out && dist(r.items[0] ?? r, r.itemsStart[0] ?? r) < 0.02) notes.push('The crate hasn’t moved: drive straight at it, at full power.')
+    const finished = held && !r.strayed && fast
+    return { ticks: [out, out && !r.strayed, finished], finished, over: finished || r.strayed || r.time > SUMO.limit || r.tipped, notes }
+  },
+}
+
+// ---- Cleaning robot: eight dust blocks on a carpet. Push them off it.
+const CARPET = { x: 0.12, z: -0.35, half: 0.6 }
+export const CLEAN = { carpet: CARPET, need: 6, limit: 60 }
+const offCarpet = (p: { x: number; z: number }) => !inSquare({ ...CARPET, half: CARPET.half + PROP.block.size / 2 }, p.x, p.z)
+export const CLEAN_MISSION: CourseMission = {
+  title: 'Cleaning robot', brief: `Push at least ${CLEAN.need} of the 8 dust blocks off the carpet.`,
+  props: [[-0.3, -0.6], [0.5, -0.65], [-0.25, -0.15], [0.55, -0.1], [0.12, -0.6], [-0.3, 0.12], [0.55, 0.15], [0.3, -0.85]]
+    .map(([x, z]) => ({ kind: 'block' as const, x, z, rot: 0 })),
+  finish: { x: 0, z: 0, half: 0 },
+  paint: [{ shape: 'square', x: CARPET.x, z: CARPET.z, size: CARPET.half, color: 0xb7c4d6 }],
+  goals: ['3 blocks off', `${CLEAN.need} blocks off`, `In ${CLEAN.limit} s or less`],
+  onTarget: () => false,
+  judge(r) {
+    const off = r.items.filter(offCarpet).length, fast = r.time <= CLEAN.limit, finished = off >= CLEAN.need && fast
+    const notes = !finished && r.time > CLEAN.limit ? [`${off} of 8 off: a wide front, like a plow, pushes more at once.`] : []
+    return { ticks: [off >= 3, off >= CLEAN.need, finished], finished, over: finished || r.time > CLEAN.limit || r.tipped, notes }
+  },
+}
+
+// ---- Search and rescue: a survivor (the crate) is in a room behind a wall with a gap at the right. Find them and stop
+// close by, without bumping any wall, or the survivor.
+const SURVIVOR = { x: 0.12, z: -1.1 }
+export const RESCUE = { survivor: SURVIVOR, near: 0.3, stay: 1, nudge: 0.03, limit: 60 }
+export const RESCUE_MISSION: CourseMission = {
+  title: 'Search and rescue', brief: 'Find the survivor behind the wall and stop beside them. Don’t bump anything.',
+  props: [
+    ...wallLine(-0.5, 0.5, 1.0, 0.5), ...wallLine(-0.5, 0.5, -0.5, -1.5), ...wallLine(1.0, 0.5, 1.0, -1.5), ...wallLine(-0.5, -1.5, 1.0, -1.5), // the building
+    ...wallLine(-0.5, -0.6, 0.4, -0.6), // the fallen wall, with a gap at the right: 60 cm, room to turn in
+    { kind: 'crate', ...SURVIVOR, rot: 0 },
+  ],
+  finish: { x: 0, z: 0, half: 0 },
+  goals: ['Found the survivor', 'Didn’t bump anything', `In ${RESCUE.limit} s or less`],
+  onTarget: (r) => !!r.items[0] && dist(r, r.items[0]) < RESCUE.near,
+  judge(r) {
+    const notes: string[] = []
+    const moved = !!r.items[0] && !!r.itemsStart[0] && dist(r.items[0], r.itemsStart[0]) > RESCUE.nudge
+    const clean = r.bumps === 0 && !moved, found = r.onTop >= RESCUE.stay, fast = r.time <= RESCUE.limit
+    if (moved) notes.push('Bumped the survivor: slow down and stop before you touch them (a Distance Sensor helps).')
+    else if (r.bumps) notes.push('Touched a wall: the gap is on the right.')
+    if (!fast) notes.push(`Too slow: the limit is ${RESCUE.limit} s.`)
+    const finished = found && clean && fast
+    return { ticks: [found, clean, finished], finished, over: finished || !clean || r.time > RESCUE.limit || r.tipped, notes }
+  },
 }

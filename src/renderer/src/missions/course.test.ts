@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAZE, PROP, RAMP_CLIMB, judgeMaze, judgeRamp, rampProfile, wallLine, type CourseRun } from './course.ts'
 
-const run = (r: Partial<CourseRun>): CourseRun => ({ x: 0, z: 0, low: 0, time: 5, bumps: 0, distance: 1, tipped: false, onTop: 0, ...r })
+const run = (r: Partial<CourseRun>): CourseRun => ({ x: 0, z: 0, low: 0, time: 5, bumps: 0, distance: 1, tipped: false, onTop: 0, items: [], itemsStart: [], strayed: false, ...r })
 
 test('wallLine lays walls end to end along a line, covering it', () => {
   const w = wallLine(0, 0, 0, -0.5) // 2.5 walls long: 3, the last overlapping

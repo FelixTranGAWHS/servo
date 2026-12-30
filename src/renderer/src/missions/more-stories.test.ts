@@ -4,6 +4,7 @@ import type { Frame, Has, Story } from './story.ts'
 import { crosswalk } from './crosswalk.ts'
 import { parkingGarage } from './garage.ts'
 import { CODE, escapeRoom } from './escape-room.ts'
+import { drawbridge } from './drawbridge.ts'
 
 const fixed = () => 0.5
 const all: Has = { motion: false, buzzer: false, led: true, button: true, lightSensor: false, servo: true, buttons: 4, colors: new Set(['red', 'green']) }
@@ -67,4 +68,29 @@ test('Escape room lock: only 3-1-4-2 opens the door', () => {
   const locked = escapeRoom(fixed)
   assert.deepEqual(play(locked, () => ({ servos: [0] })), [true, false])
   assert.match(locked.notes({ ...all, buttons: 2 }).join(' '), /Add 2 more Push Buttons/)
+})
+
+test('Drawbridge: up when a boat shows up, long enough for it to pass, down after; a boat waits for the bridge', () => {
+  /** The program: once a boat is in sight (its sail starts), lift for `hold` s. */
+  const run = (hold: number, s = drawbridge(fixed)) => ({ s, status: play(s, (t) => ({ servos: [s.cast.some((c) => t >= c.walk.start && t < c.walk.start + hold) ? 0 : 90] })) })
+  assert.deepEqual(run(10).status, [true, true, true])
+  assert.deepEqual(run(14).status, [true, true, false], 'up too long: never closed after a boat, but that’s not lifting for no boat')
+  const short = run(6.5) // down while boat 1 is under it
+  assert.deepEqual(short.status, [true, false, true])
+  assert.match(short.s.notes({ ...all, motion: true }).join(' '), /came down on boat 1/)
+  const tooSoon = run(5) // down before boat 1 sets off: it waits, and gives up
+  assert.deepEqual(tooSoon.status.slice(1, 2), [false])
+  assert.match(tooSoon.s.notes({ ...all, motion: true }).join(' '), /had to wait/)
+  assert.deepEqual(play(drawbridge(fixed), (t) => ({ servos: [t < 2 ? 90 : 0] })).slice(0, 1), [false], 'up with no boat: the cars are stuck')
+  // Never lifted: the boat waits at the bridge (it doesn't sail through), then gives up.
+  const never = drawbridge(fixed)
+  const before = never.cast[0].walk.at(never.cast[0].walk.arrivals[0] + 1)!.z
+  assert.deepEqual(play(never, () => ({ servos: [90] })).slice(1, 2), [false])
+  assert.equal(never.cast[0].walk.at(15)!.z, before, 'still waiting at the bridge')
+  assert.match(never.caption(15), /never lifted/)
+  // Late: the boat waits, then sails once it's up, and the next boat comes that much later.
+  const lateS = drawbridge(fixed), plannedSecond = lateS.cast[1].walk.start
+  const lift = lateS.cast[0].walk.arrivals[0] + 2 + 4 // 4 s after the boat should have gone
+  assert.deepEqual(play(lateS, (t) => ({ servos: [(t >= lift && t < lift + 4) || lateS.cast.slice(1).some((c) => t >= c.walk.start && t < c.walk.start + 10) ? 0 : 90] })), [true, false, true])
+  assert.ok(lateS.cast[1].walk.start > plannedSecond + 3)
 })

@@ -72,10 +72,10 @@ export class Walk {
   points(): Point[] { return this.segs.length ? [this.segs[0].a, ...this.segs.filter((s) => s.a !== s.b).map((s) => s.b)] : [] }
 }
 
-export type Kind = 'robber' | 'cat' | 'visitor' | 'car'
+export type Kind = 'robber' | 'cat' | 'visitor' | 'car' | 'boat'
 export interface Character { name: string; kind: Kind; height: number; walk: Walk }
 /** How wide a character is, as an upright cylinder's radius (m, model size): for blocking light. */
-export const bodyRadius = (kind: Kind) => (kind === 'cat' ? 0.03 : kind === 'car' ? 0.2 : 0.045)
+export const bodyRadius = (kind: Kind) => (kind === 'cat' ? 0.03 : kind === 'car' || kind === 'boat' ? 0.2 : 0.045)
 
 /** A moment of the story, as the build plays it: what sounds and shines, and who the Motion Sensors see moving. */
 export interface Frame {

@@ -470,15 +470,18 @@ export class Simulation {
    * their meshes following them, and back where they were when the run ends.
    */
   addCourseProp(mesh: THREE.Object3D, kind: PropKind): void {
-    const at = mesh.position, q = mesh.quaternion, loose = kind === 'block' || kind === 'ball'
+    const at = mesh.position, q = mesh.quaternion, loose = kind !== 'wall' && kind !== 'ramp'
     const desc = (loose ? RAPIER.RigidBodyDesc.dynamic().setCanSleep(false) : RAPIER.RigidBodyDesc.fixed()).setTranslation(at.x, at.y, at.z).setRotation(q)
     const body = this.world.createRigidBody(desc)
-    const { wall, ramp, block, ball } = PROP
+    const { wall, ramp, block, ball, crate } = PROP
     const shape = kind === 'wall' ? RAPIER.ColliderDesc.cuboid(wall.length / 2, wall.height / 2, wall.thick / 2)
       : kind === 'block' ? RAPIER.ColliderDesc.cuboid(block.size / 2, block.size / 2, block.size / 2).setMass(block.mass)
+      : kind === 'crate' ? RAPIER.ColliderDesc.cuboid(crate.size / 2, crate.size / 2, crate.size / 2).setMass(crate.mass)
       : kind === 'ball' ? RAPIER.ColliderDesc.ball(ball.radius).setMass(ball.mass).setRestitution(0.4)
       : RAPIER.ColliderDesc.convexHull(new Float32Array(rampProfile(true).flatMap(([z, y]) => [-ramp.width / 2, y, z, ramp.width / 2, y, z])))!
-    const collider = this.world.createCollider(shape.setFriction(PHYSICS.floorFriction), body)
+    if (loose) shape.setFriction(PHYSICS.parcelFriction).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min) // loose things slide, like cardboard on a floor
+    else shape.setFriction(PHYSICS.floorFriction)
+    const collider = this.world.createCollider(shape, body)
     if (kind === 'wall') this.walls.push(collider)
     this.loose.add(body.handle)
     if (loose) this.links.push({ mesh, body, offset: new THREE.Vector3(), home: at.clone(), homeTurn: q.clone() })

@@ -1,3 +1,4 @@
+import { RIVER } from '../missions/drawbridge'
 import * as THREE from 'three'
 import { ROOM } from '../missions/burglar'
 import { PORCH } from '../missions/doorbell'
@@ -89,7 +90,7 @@ export function buildStand(kind: 'table' | 'plinth' | 'post', height: number): T
 /** Dashed lines on the floor where each character will walk, in its own color: so students can plan where to look. */
 export function drawPaths(cast: Character[]): THREE.Group {
   const g = new THREE.Group()
-  const colors = { robber: 0x3b3f4a, cat: 0xe08a3c, visitor: 0x2f6fd6, car: 0xd64535 }
+  const colors = { robber: 0x3b3f4a, cat: 0xe08a3c, visitor: 0x2f6fd6, car: 0xd64535, boat: 0xf4f4f0 }
   for (const c of cast) {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(c.walk.points().map((p) => { const l = toLife({ x: p.x, y: FLAT.line, z: p.z }); return new THREE.Vector3(l.x, l.y, l.z) })),
       new THREE.LineDashedMaterial({ color: colors[c.kind], dashSize: 0.12, gapSize: 0.08 }))
@@ -413,6 +414,29 @@ export function marsScene(): THREE.Group {
   for (const [x, z] of [[0.0, 0.75], [0.33, 0.75], [0.0, 0.97], [0.33, 0.97]]) block(g, 0x8a8f96, x, x + 0.03, 0, 0.08, z, z + 0.03) // its legs
   block(g, 0x8a8f96, 0.1, 0.26, 0, 0.01, 0.6, 0.75) // the ramp down
   for (const [x0, x1] of [[-0.9, -0.3], [0.7, 1.3]]) block(g, 0x9c4a2a, x0, x1, 0, 0.12, -0.9, -0.75) // low hills, far off
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Drawbridge: a river down the lane, grassy banks, and the bridge across it, life-size, lifting as the servo turns. */
+export function riverScene(): THREE.Group {
+  const g = new THREE.Group()
+  const { x0, x1, bridge } = RIVER
+  floorPatch(g, 0x8cc47a, -1.2, 1.6, -1.6, 2.2) // grass
+  floorPatch(g, 0x4f8fd6, x0, x1, -1.6, 2.2, FLAT.path) // the river
+  floorPatch(g, 0x6d6f73, -1.2, x0, bridge - 0.06, bridge + 0.06, FLAT.path) // the road up to the bridge
+  floorPatch(g, 0x6d6f73, x1, 1.6, bridge - 0.06, bridge + 0.06, FLAT.path) // and on the far side
+  // The bridge deck, hinged at the near bank: it lifts as the build's servo turns (opening 0 to 1).
+  const hinge = toLife({ x: x0, y: 0, z: bridge }), far = toLife({ x: x1, y: 0, z: bridge })
+  lifeBlock(g, 0x8d939c, hinge.x - 0.4, hinge.x, 0, 0.9, hinge.z - 0.45, hinge.z + 0.45) // the near pier
+  lifeBlock(g, 0x8d939c, far.x, far.x + 0.4, 0, 0.9, far.z - 0.45, far.z + 0.45) // the far pier
+  const deck = new THREE.Group()
+  deck.position.set(hinge.x, 0.9, hinge.z)
+  deck.userData.life = true
+  lifeBlock(deck, 0x9a7a55, 0, far.x - hinge.x, -0.12, 0, -0.4, 0.4) // planks
+  for (const z of [-0.38, 0.38]) lifeBlock(deck, 0xd63a3a, 0, far.x - hinge.x, 0, 0.35, z - 0.03, z + 0.03) // red railings
+  g.add(deck)
+  g.userData.open = (k: number) => { deck.rotation.z = k * (Math.PI / 2) * 0.85 }
   buildMat(g)
   return passThrough(g)
 }

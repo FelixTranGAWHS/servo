@@ -4,15 +4,16 @@ import { PROP, PROP_KINDS, rampProfile, type Prop, type PropKind } from '../miss
 import { props as seen } from '../physics/sensors'
 import type { Simulation } from '../physics/simulation'
 
-const COLOR: Record<PropKind, number> = { wall: 0xb9824e, ramp: 0x8fa9c2, block: 0xe0503c, ball: 0xf29a2e }
+const COLOR: Record<PropKind, number> = { wall: 0xb9824e, ramp: 0x8fa9c2, block: 0xe0503c, ball: 0xf29a2e, crate: 0xc9955a }
 const isProp = (t: string): t is PropKind => (PROP_KINDS as readonly string[]).includes(t)
 
 /** A prop's mesh, its origin on the floor under its middle for a ramp, at its middle otherwise (like its physics body). */
 function propMesh(kind: PropKind, mat: THREE.Material): THREE.Mesh {
-  const { wall, ramp, block, ball } = PROP
+  const { wall, ramp, block, ball, crate } = PROP
   let geo: THREE.BufferGeometry, y = 0
   if (kind === 'wall') { geo = new RoundedBoxGeometry(wall.length, wall.height, wall.thick, 2, 0.002); y = wall.height / 2 }
   else if (kind === 'block') { geo = new RoundedBoxGeometry(block.size, block.size, block.size, 2, 0.003); y = block.size / 2 }
+  else if (kind === 'crate') { geo = new RoundedBoxGeometry(crate.size, crate.size, crate.size, 2, 0.006); y = crate.size / 2 }
   else if (kind === 'ball') { geo = new THREE.SphereGeometry(ball.radius, 24, 16); y = ball.radius }
   else {
     const shape = new THREE.Shape(rampProfile().map(([z, y]) => new THREE.Vector2(z, y)))
@@ -113,6 +114,8 @@ export function createCourse(scene: THREE.Scene, camera: THREE.Camera, dom: HTML
     set(next: Prop[] | undefined): void { own = (next ?? []).map((p) => ({ ...p })); redraw() },
     /** A mission's own course (null: none). */
     mission(list: Prop[] | null): void { fromMission = list ?? []; redraw() },
+    /** Where a mission's loose props are now (blocks, balls, crates), in the order it lists them. */
+    looseNow: (): { x: number; z: number }[] => shown.filter((s) => !s.own && s.prop.kind !== 'wall' && s.prop.kind !== 'ramp').map((s) => ({ x: s.mesh.position.x, z: s.mesh.position.z })),
     /** Play: every prop goes into the physics world, and sensors see them. Stop puts loose ones back (Simulation.dispose). */
     start(sim: Simulation): void {
       for (const s of shown) { s.mesh.updateMatrixWorld(); sim.addCourseProp(s.mesh, s.prop.kind); seen.push(s.mesh) }

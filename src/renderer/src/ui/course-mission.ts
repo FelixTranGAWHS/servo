@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import type { Assembly } from '../parts/assembly'
-import type { CourseChecks, CourseMission, CourseRun, Prop } from '../missions/course'
+import { patchColor, type CourseChecks, type CourseMission, type CourseRun, type Prop } from '../missions/course'
 import type { Simulation } from '../physics/simulation'
 
 /**
  * A course mission's card (⚑ Mission): it sets the course on the floor and ticks its goals live while Play runs; the
  * fastest finish is its best. Like the Line follow card (line-mission.ts), with the same styles.
  */
-export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assembly; meshes: Map<number, THREE.Object3D>; course(list: Prop[] | null): void }, def: CourseMission) {
+export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assembly; meshes: Map<number, THREE.Object3D>; course(list: Prop[] | null): void; looseNow(): { x: number; z: number }[] }, def: CourseMission) {
   const { assembly, meshes } = deps
   const finish = new THREE.Mesh(new THREE.PlaneGeometry(def.finish.half * 2, def.finish.half * 2), new THREE.MeshStandardMaterial({ color: 0x9be29b, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }))
   finish.rotation.x = -Math.PI / 2
@@ -16,6 +16,18 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
   finish.raycast = () => {}
   finish.visible = false
   deps.scene.add(finish)
+  // Its paint (a sumo ring, a carpet), each patch drawn a little above the one before so they never flicker.
+  const paint = new THREE.Group()
+  ;(def.paint ?? []).forEach((p, i) => {
+    const geo = p.shape === 'circle' ? new THREE.CircleGeometry(p.size, 64) : new THREE.PlaneGeometry(p.size * 2, p.size * 2)
+    const mesh = new THREE.Mesh(geo.rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 - i, polygonOffsetUnits: -4 - 4 * i }))
+    mesh.position.set(p.x, 0.0003 + i * 0.0002, p.z)
+    mesh.receiveShadow = true
+    mesh.raycast = () => {}
+    paint.add(mesh)
+  })
+  paint.visible = false
+  deps.scene.add(paint)
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
   const panel = el('div', 'mission-panel')
@@ -28,7 +40,7 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
 
   let on = false, best: number | null = null
   let run: CourseRun | null = null, done = false, last: CourseChecks | null = null
-  function set(v: boolean): void { on = v; finish.visible = v && def.finish.half > 0; panel.hidden = !v; deps.course(v ? def.props : null) }
+  function set(v: boolean): void { on = v; finish.visible = v && def.finish.half > 0; paint.visible = v; panel.hidden = !v; deps.course(v ? def.props : null) }
 
   const box = new THREE.Box3(), part = new THREE.Box3(), mid = new THREE.Vector3(), up = new THREE.Vector3()
   /** The robot's middle on the floor and its lowest point; tipped if its first part leans over more than 60°. */
@@ -48,8 +60,9 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
     const distance = assembly.parts.filter((p) => p.type === 'distance').length
     if (!sim) { run = null; done = false; last = null }
     else if (!done) {
-      run ??= { x: 0, z: 0, low: 0, time: 0, bumps: 0, distance, tipped: false, onTop: 0 }
-      Object.assign(run, where(), { distance })
+      run ??= { x: 0, z: 0, low: 0, time: 0, bumps: 0, distance, tipped: false, onTop: 0, items: [], itemsStart: deps.looseNow(), strayed: false }
+      Object.assign(run, where(), { distance, items: deps.looseNow() })
+      if (def.stray?.(run)) run.strayed = true
       run.time += dt
       if (sim.touchingWall()) run.bumps++
       run.onTop = def.onTarget(run) ? run.onTop + dt : 0
@@ -59,7 +72,7 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
         if (last.finished && (best === null || run.time < best)) best = run.time
       }
     }
-    const c = last ?? def.judge({ x: Infinity, z: Infinity, low: 0, time: 0, bumps: 0, distance, tipped: false, onTop: 0 })
+    const c = last ?? def.judge({ x: Infinity, z: Infinity, low: 0, time: 0, bumps: 0, distance, tipped: false, onTop: 0, items: [], itemsStart: [], strayed: false })
     goals.forEach((g, i) => { g.classList.toggle('ok', !!sim && c.ticks[i]); g.classList.toggle('bad', done && !c.ticks[i]) })
     notes.textContent = (sim ? (done ? c.notes : []) : c.notes.filter((n) => n.startsWith('Add'))).join(' ')
     if (!done) { result.textContent = sim ? `Running… ${run!.time.toFixed(1)} s` : 'Press Play to start a run.'; result.className = 'mp-result'; return }
@@ -68,5 +81,5 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
     result.className = 'mp-result ok'
   }
 
-  return { on: () => on, set, update }
+  return { on: () => on, set, update, paint: (x: number, z: number) => (on ? patchColor(def.paint ?? [], x, z) : null) }
 }

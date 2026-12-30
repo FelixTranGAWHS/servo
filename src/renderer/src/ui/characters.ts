@@ -66,6 +66,24 @@ function car(): THREE.Group {
   return g
 }
 
+/** A sailboat, life-size like the car: a white hull with a pointed bow, a cabin, and a mast too tall for the bridge. */
+function boat(): THREE.Group {
+  const g = new THREE.Group()
+  const hull = mat(0xf4f4f0, 0.4), stripe = mat(0x2f6fd6, 0.4), wood = mat(0xb08055), sail = mat(0xfbfaf4, 0.7)
+  g.add(box(1.5, 0.6, 3.0, hull, 0, 0.3, -0.3)) // hull
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.9, 4, 1).rotateX(Math.PI / 2).rotateZ(Math.PI / 4).scale(1, 0.57, 1), hull)
+  bow.position.set(0, 0.3, 1.65)
+  g.add(bow, box(1.52, 0.1, 3.0, stripe, 0, 0.5, -0.3)) // a blue stripe
+  g.add(box(0.9, 0.45, 1.1, wood, 0, 0.82, -0.8)) // cabin
+  g.add(box(0.08, 2.6, 0.08, wood, 0, 1.9, 0.2)) // mast
+  const s = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.75, 0.25), new THREE.Vector3(0, 3.1, 0.25), new THREE.Vector3(0, 0.75, -1.3)]), sail)
+  s.geometry.computeVertexNormals()
+  ;(s.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide
+  g.add(s)
+  g.userData.legs = []
+  return g
+}
+
 function cat(): THREE.Group {
   const g = new THREE.Group()
   const fur = mat(0xe08a3c), dark = mat(0x9a5320)
@@ -86,7 +104,7 @@ function cat(): THREE.Group {
 }
 
 export function makeCharacter(kind: Kind): THREE.Group {
-  const g = kind === 'cat' ? cat() : kind === 'car' ? car() : person(kind)
+  const g = kind === 'cat' ? cat() : kind === 'car' ? car() : kind === 'boat' ? boat() : person(kind)
   g.traverse((o) => { o.raycast = () => {} }) // not parts: clicks and sensor beams pass through
   g.userData.phase = 0
   // life-size (the models are made 1:4)

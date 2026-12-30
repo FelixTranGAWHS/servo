@@ -33,13 +33,13 @@ import { createHolograms, onShaft, teeth } from './ui/holograms'
 import { createFloorTape } from './ui/floor-tape'
 import { createCourse } from './ui/course'
 import { createCourseMission } from './ui/course-mission'
-import { MAZE_MISSION, PROP_KINDS, RAMP_MISSION } from './missions/course'
+import { CLEAN_MISSION, MAZE_MISSION, PROP_KINDS, RAMP_MISSION, RESCUE_MISSION, SUMO_MISSION } from './missions/course'
 import { askToReplace, toBlockly } from './ui/solution-box'
 import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
-import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene, marsScene } from './ui/story-scenery'
+import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene, marsScene, riverScene } from './ui/story-scenery'
 import { elevator } from './missions/elevator'
 import { warehouseSorter } from './missions/sorter'
 import { pickAndPlace } from './missions/pick-place'
@@ -55,6 +55,7 @@ import { streetLights } from './missions/street-lights'
 import { MUSEUM, museumTripwire } from './missions/museum'
 import { crosswalk } from './missions/crosswalk'
 import { GARAGE, parkingGarage } from './missions/garage'
+import { drawbridge } from './missions/drawbridge'
 import { ESCAPE, escapeRoom } from './missions/escape-room'
 import { isLed, isRack, onRelay } from './parts/assembly'
 import { createSensorReadout } from './ui/sensor-readout'
@@ -94,7 +95,7 @@ const tape = createFloorTape(view.scene, view.camera, view.renderer.domElement, 
 const course = createCourse(view.scene, view.camera, view.renderer.domElement, () => tool.tool, () => !sim,
   (ray: THREE.Raycaster) => ray.intersectObjects([...meshes.values()].filter((m) => m.visible), false).length > 0)
 /** The floor's color where something is painted on it: tape, or a mission's course. */
-const floorPaint = (x: number, z: number) => tape.paint(x, z) ?? mission.paint?.(x, z) ?? lineMission.paint?.(x, z) ?? null
+const floorPaint = (x: number, z: number) => tape.paint(x, z) ?? mission.paint?.(x, z) ?? lineMission.paint?.(x, z) ?? courseMissions.map((m) => m.paint(x, z)).find((c) => c !== null) ?? null
 const edit = createEditActions(tool, assembly, history, (t, clicked) => pickTool(t, clicked))
 tool.confirmDelete = (ids) => confirmDelete(assembly, ids)
 /** A wire moved: it can change where a motor sits in the tree (wired motors sit under the Servo Pi). */
@@ -231,7 +232,7 @@ const codeUI = setupSecondWindow({
 
 // ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
-const courseMissions = [MAZE_MISSION, RAMP_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission }, def))
+const courseMissions = [MAZE_MISSION, RAMP_MISSION, SUMO_MISSION, CLEAN_MISSION, RESCUE_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission, looseNow: course.looseNow }, def))
 const lineMission = createLineMission({ scene: view.scene, assembly, meshes, pickSensor: () => pickTool('line') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 /** For solutions: the id of the build's nth part of a type, counting from the left, or null if there isn't one. */
@@ -275,6 +276,7 @@ const stories = [
   storyOf({ make: () => elevator(), scenery: stockroomScene, walls: [], view: { position: [0.6, 0.5, 0.8], target: [0.12, 0.2, 0.14] } }),
   storyOf({ make: () => marsRover(), scenery: marsScene, walls: [], view: { position: [0.7, 0.45, 0.7], target: [0.15, 0.03, 0.1] } }),
   storyOf({ make: () => pickAndPlace(), scenery: warehouseScene, walls: [], view: { position: [0.62, 0.32, 0.72], target: [0.26, 0.05, 0.26] } }),
+  storyOf({ make: () => drawbridge(), scenery: riverScene, walls: [], view: { position: [-1.0, 1.25, 2.0], target: [0.45, 0.02, 0.35] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
@@ -284,6 +286,10 @@ const missions = setupMissionMenu([
   { id: 'lineFollow', title: 'Line follow', about: 'Follow the tape round two turns. Fastest wins.', set: lineMission.set },
   { id: 'maze', title: 'Maze', about: 'Out of a maze without touching a wall.', set: courseMissions[0].set },
   { id: 'rampClimb', title: 'Ramp climb', about: 'Up a steep ramp; stop on top.', set: courseMissions[1].set },
+  { id: 'sumo', title: 'Sumo', about: 'Push a heavy crate out of the ring.', set: courseMissions[2].set },
+  { id: 'cleaning', title: 'Cleaning robot', about: 'Push the dust off the carpet.', set: courseMissions[3].set },
+  { id: 'rescue', title: 'Search and rescue', about: 'Find a survivor behind a wall.', set: courseMissions[4].set },
+  { id: 'drawbridge', title: 'Drawbridge', about: 'Lift the bridge for each sailboat.', set: stories[14].set },
   { id: 'burglar', title: 'Stop the burglar', about: 'Buzz for the robber, not the cat.', set: stories[0].set },
   { id: 'doorbell', title: 'Smart doorbell', about: 'Porch light and a doorbell.', set: stories[1].set },
   { id: 'streetLights', title: 'Street lights', about: 'On at night, off by day.', set: stories[2].set },

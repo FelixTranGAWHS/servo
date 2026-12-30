@@ -321,6 +321,30 @@ class Stepper {
   get position(): number { return this.at }
 }
 
+/** A Linear Actuator: extend() pushes its top out, retract() pulls it in, .position = 0.5 goes halfway. Servo pulses: 1 ms in, 2 ms out. */
+class LinearActuator {
+  private pin: number
+  private at: number | null = null
+  constructor(pin: number) { this.pin = checkPin(pin, 'LinearActuator pin') }
+  get position(): number | null { return this.at }
+  set position(v: number | null) {
+    if (typeof v !== 'number' || !(v >= 0 && v <= 1)) throw new Error(`LinearActuator position must be from 0 (in) to 1 (all the way out), but it was ${String(v)}`)
+    this.at = v
+    setPin(this.pin, (1 + v) / 20)
+  }
+  extend(): void { this.position = 1 }
+  retract(): void { this.position = 0 }
+}
+
+/** A Solenoid: on() pushes its plunger out at once, off() lets its spring pull it back in. */
+class Solenoid {
+  private pin: number
+  constructor(pin: number) { this.pin = checkPin(pin, 'Solenoid pin'); setPin(this.pin, 0) }
+  on(): void { setPin(this.pin, 1) }
+  off(): void { setPin(this.pin, 0) }
+  get is_active(): boolean { return !!pins.get(this.pin) }
+}
+
 const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, seconds) * 1000))
 const print = (...values: unknown[]) => post({ type: 'print', text: values.map(String).join(' ') })
 
@@ -376,9 +400,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'Claw', 'Servo', 'Stepper', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'Claw', 'Servo', 'Stepper', 'LinearActuator', 'Solenoid', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, Claw, Servo, Stepper, sleep, print)
+      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, Claw, Servo, Stepper, LinearActuator, Solenoid, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

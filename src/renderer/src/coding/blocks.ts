@@ -25,6 +25,7 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   const clawOptions = onePinOptions(claws, '(add a Claw first)')
   const spinOptions = onePinOptions(() => spinners().filter((p) => p.type === 'servo360'), '(add a Continuous Servo first)')
   const stepperOptions = onePinOptions(() => spinners().filter((p) => p.type === 'stepper'), '(add a Stepper Motor first)')
+  const sliderOptions = onePinOptions(() => spinners().filter((p) => p.type === 'actuator' || p.type === 'solenoid'), '(add a Linear Actuator or Solenoid first)')
   const rgbOptions = (): [string, string][] => rgbs().length ? rgbs().map((p): [string, string] => [`RGB LED #${p.id}`, String(p.id)]) : [['(add an RGB LED first)', 'none']]
   /** Each Knob, and each Joystick's x and y: its id, and ':y' for a joystick's y. */
   const dialOptions = (): [string, string][] => {
@@ -118,6 +119,17 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setNextStatement(true)
         this.setColour(45)
         this.setTooltip('Turn the Stepper Motor an exact number of steps (200 is one whole turn, negative turns it back), and wait until it gets there.')
+      },
+    },
+    servo_slide: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput()
+          .appendField(new Blockly.FieldDropdown([['push out', 'out'], ['pull in', 'in']]), 'STATE')
+          .appendField(new Blockly.FieldDropdown(sliderOptions), 'PART')
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(45)
+        this.setTooltip('Push a Linear Actuator\'s or Solenoid\'s top out, or pull it back in. An actuator takes about a second; a solenoid is instant.')
       },
     },
     servo_claw: {
@@ -425,6 +437,15 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       const steps = gen.valueToCode(block, 'STEPS', js ? JsOrder.NONE : PyOrder.NONE) || '0'
       return js ? `await ${name}.step(Math.round(${steps}));\n` : `${name}.step(round(${steps}))\n`
     }
+    gen.forBlock.servo_slide = (block: Blockly.Block) => {
+      const part = pick(spinners, block, 'PART')
+      if (part?.gpio === undefined) return js ? '// (Linear Actuator or Solenoid not found: pick one in the block)\n' : '# (Linear Actuator or Solenoid not found: pick one in the block)\n'
+      const actuator = part.type === 'actuator', cls = actuator ? 'LinearActuator' : 'Solenoid', name = `${actuator ? 'actuator' : 'solenoid'}_${part.id}`
+      defs(gen)[name] = js ? `const ${name} = new ${cls}(${part.gpio})` : `${name} = ${cls}(${part.gpio})`
+      if (!js) defs(gen)[`import_servo_${cls}`] = `from servo import ${cls}`
+      const out = block.getFieldValue('STATE') === 'out'
+      return `${name}.${actuator ? (out ? 'extend' : 'retract') : out ? 'on' : 'off'}()${js ? ';' : ''}\n`
+    }
     gen.forBlock.servo_claw = (block: Blockly.Block) => {
       const claw = pick(claws, block, 'CLAW')
       if (claw?.gpio === undefined) return js ? '// (Claw not found: pick one in the block)\n' : '# (Claw not found: pick one in the block)\n'
@@ -573,6 +594,7 @@ export const TOOLBOX = {
       { kind: 'block', type: 'servo_servo_angle', inputs: { ANGLE: { shadow: { type: 'math_number', fields: { NUM: 90 } } } } },
       { kind: 'block', type: 'servo_spin', inputs: { SPEED: { shadow: { type: 'math_number', fields: { NUM: 50 } } } } },
       { kind: 'block', type: 'servo_step', inputs: { STEPS: { shadow: { type: 'math_number', fields: { NUM: 200 } } } } },
+      { kind: 'block', type: 'servo_slide' },
       { kind: 'block', type: 'servo_claw' },
       { kind: 'block', type: 'servo_relay' },
     ] },

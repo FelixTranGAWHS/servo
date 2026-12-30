@@ -6,6 +6,8 @@ import { parkingGarage } from './garage.ts'
 import { CODE, escapeRoom } from './escape-room.ts'
 import { drawbridge } from './drawbridge.ts'
 import { vendingMachine } from './vending.ts'
+import { automaticDoor } from './automatic-door.ts'
+import { ballLauncher, PITCH } from './ball-launcher.ts'
 
 const fixed = () => 0.5
 const all: Has = { motion: false, buzzer: false, led: true, button: true, lightSensor: false, servo: true, buttons: 4, colors: new Set(['red', 'green']) }
@@ -119,4 +121,50 @@ test('Vending machine: one whole turn per press, lined up', () => {
   assert.deepEqual(drift.r[2], false)
   assert.match(drift.notes, /out of line/)
   assert.deepEqual(run(0, 0).r, [false, true, true])
+})
+
+test('Automatic door: open before they reach it, shut after; they wait at a shut door', () => {
+  const has = { ...all, actuator: true, motion: true }
+  /** The door starts opening at each `opens` time (s) and shuts `hold` s later, moving at 0.8 a second like the actuator. */
+  const run = (opens: (t: number) => boolean, s = automaticDoor(fixed)) => {
+    let out = 0
+    const r = play(s, (t) => { out = Math.max(0, Math.min(1, out + (opens(t) ? 0.8 : -0.8) / 30)); return { actuators: [out] } })
+    return { r, notes: s.notes(has).join(' '), caption: s.caption(90) }
+  }
+  const s0 = automaticDoor(fixed)
+  const arrive = s0.cast.map((c) => c.walk.arrivals[0]) // when each reaches the door, if it's open
+  const good = run((t) => arrive.some((a) => t > a - 4 && t < a + 3))
+  assert.deepEqual(good.r, [true, true, true])
+  const late = run((t) => arrive.some((a) => t > a - 0.5 && t < a + 3)) // opens only once they're nearly there
+  assert.deepEqual(late.r[1], false)
+  assert.match(late.notes, /had to wait/)
+  const never = run(() => false)
+  assert.deepEqual(never.r[1], false)
+  assert.match(never.notes, /never moved/)
+  const always = run(() => true)
+  assert.deepEqual(always.r[0], false)
+})
+
+test('Ball launcher: kick on the whistle, into the goal, coil off soon', () => {
+  const has = { ...all, solenoid: true }
+  /** The ball sets off `delay` s after the whistle along x (at 0.4 m/s); the coil stays on `coil` s. */
+  const run = (delay: number, x = PITCH.ball.x, coil = 0.3) => {
+    const s = ballLauncher(fixed)
+    let whistle: number | null = null
+    const r = play(s, (t, p) => {
+      if (p === true && whistle === null) whistle = t
+      const go = whistle === null ? -1 : t - whistle - delay
+      const z = go > 0 ? Math.min(PITCH.goal.z + 0.1, PITCH.ball.z + go * 0.4) : PITCH.ball.z
+      return { crates: [{ x: go > 0 ? PITCH.ball.x + (x - PITCH.ball.x) * Math.min(1, go) : PITCH.ball.x, y: 0, z, held: false }], solenoids: [go > -0.05 && go < coil ? 1 : 0] }
+    })
+    return { r, notes: s.notes(has).join(' ') }
+  }
+  assert.deepEqual(run(0.2).r, [true, true, true])
+  assert.deepEqual(run(1.5).r[0], false)
+  const wide = run(0.2, 0.6)
+  assert.deepEqual(wide.r[1], false)
+  assert.match(wide.notes, /wide/)
+  const hot = run(0.2, PITCH.ball.x, 1.5)
+  assert.deepEqual(hot.r[2], false)
+  assert.match(hot.notes, /coil stayed on/)
 })

@@ -92,6 +92,10 @@ export interface Frame {
   servos?: number[]
   /** How far each Stepper Motor has turned since Play (degrees, counting whole turns), in the order they were added. */
   steppers?: number[]
+  /** How far each Linear Actuator is out now (0 in, 1 all the way out), in the order they were added. */
+  actuators?: number[]
+  /** How far each Solenoid is out now (0 in, 1 out). */
+  solenoids?: number[]
   /** Whether a Fan, or a Water Pump, is running now (its Relay on). */
   fan?: boolean
   pump?: boolean
@@ -112,7 +116,7 @@ export interface Item { color: string; along: number; across: number; up: number
 /** The air and the soil, as the story's sensors read them: °C, and how wet the soil is (0 dry – 1 soaked). */
 export interface Climate { temperature: number; moisture: number }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; stepper?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; conveyor?: boolean; colorSensor?: boolean; claw?: boolean; solar?: boolean; buttons?: number; colors?: Set<string> }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; stepper?: boolean; actuator?: boolean; solenoid?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; conveyor?: boolean; colorSensor?: boolean; claw?: boolean; solar?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -184,6 +188,7 @@ export const B = {
   untilMotion: (id: number): Blk => ({ type: 'servo_motion_wait', fields: { SENSOR: String(id), WHEN: 'motion' } }),
   untilLight: (id: number, when: 'light' | 'dark'): Blk => ({ type: 'servo_light_wait', fields: { SENSOR: String(id), WHEN: when } }),
   relay: (id: number, state: 'on' | 'off'): Blk => ({ type: 'servo_relay', fields: { RELAY: String(id), STATE: state } }),
+  slide: (id: number, state: 'out' | 'in'): Blk => ({ type: 'servo_slide', fields: { PART: String(id), STATE: state } }),
   step: (id: number, steps: number): Blk => ({ type: 'servo_step', fields: { STEPPER: String(id) }, inputs: { STEPS: { type: 'math_number', fields: { NUM: steps } } } }),
   claw: (id: number, state: 'open' | 'close'): Blk => ({ type: 'servo_claw', fields: { CLAW: String(id), STATE: state } }),
   /** A motor, or 'all' of them. */

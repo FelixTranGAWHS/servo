@@ -2,8 +2,8 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { PROP, rampProfile, type PropKind } from '../missions/course'
 import { ELECTRIC, PHYSICS } from './config'
-import { BELT_ROLLER, CASTER, CLAW, GEAR, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
-import { cellsOf, gearRadius, hasHorn, isBattery, isPivot, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
+import { BELT_ROLLER, CASTER, CLAW, GEAR, STROKE, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
+import { cellsOf, gearRadius, hasHorn, isBattery, isPivot, isSlider, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -38,7 +38,7 @@ export class Simulation {
    * where the program wants it (null: no signal, so it goes limp). joint and horn (the body on it) are null when nothing
    * sits on the horn: then nothing holds it back, and the horn just follows the target. A jammed servo can't turn at all.
    */
-  private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null; free: boolean; spin: 'x' | 'y'; raw: number }[] = []
+  private servos: { part: Part; joint: RAPIER.RevoluteImpulseJoint | RAPIER.PrismaticImpulseJoint | null; base: RAPIER.RigidBody; horn: RAPIER.RigidBody | null; axis: THREE.Vector3; angle: number; target: number; goal: number | null; jammed: boolean; hornMesh: THREE.Object3D | null; free: boolean; spin: 'x' | 'y'; raw: number }[] = []
   /**
    * Every Conveyor Belt: its collider, the motor turning its roller (and the ratio), the belt's speed now (m/s, along the part's
    * own +z on top), and its cleats' mesh, slid to show it running.
@@ -178,9 +178,23 @@ export class Simulation {
       const pivot = hinge && pin ? pin.applyQuaternion(turn).add(partCenter(part))
         : partCenter(part).addScaledVector(up, (Math.abs(up.dot(new THREE.Vector3(part.w, part.h, part.d))) * U) / 2)
       const on = assembly.onServoHorn(part.id)[0]
-      const horn = on !== undefined && !jammed.has(part.id) ? bodyOf.get(on)! : null
-      let joint: RAPIER.RevoluteImpulseJoint | null = null
-      if (horn) {
+      let horn = on !== undefined && !jammed.has(part.id) ? bodyOf.get(on)! : null
+      let joint: RAPIER.RevoluteImpulseJoint | RAPIER.PrismaticImpulseJoint | null = null
+      if (isSlider(part.type) && !jammed.has(part.id)) {
+        // Its top slides along its up. With nothing built on it, the top is a thin body of its own, so a Solenoid can kick a ball.
+        const stroke = STROKE[part.type as 'actuator' | 'solenoid']
+        if (!horn) {
+          const half = new THREE.Vector3(part.w, part.h, part.d).multiplyScalar(U * 0.4) // a little inside its sides
+          half.setComponent(up.x ? 0 : up.y ? 1 : 2, 0.002)
+          const at = pivot.clone().addScaledVector(up, -0.002)
+          horn = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, lift, 0).setCanSleep(false))
+          this.world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(at.x, at.y, at.z).setMass(0.02).setFriction(PHYSICS.partFriction), horn)
+        }
+        joint = this.world.createImpulseJoint(RAPIER.JointData.prismatic(pivot, pivot, up), base, horn, true) as RAPIER.PrismaticImpulseJoint
+        joint.setContactsEnabled(false)
+        joint.configureMotorModel(RAPIER.MotorModel.ForceBased)
+        joint.setLimits(0, stroke)
+      } else if (horn) {
         joint = this.world.createImpulseJoint(RAPIER.JointData.revolute(pivot, pivot, axis), base, horn, true) as RAPIER.RevoluteImpulseJoint
         joint.setContactsEnabled(false) // the horn's load rests on the servo's top: that mustn't drag
         joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // torque in real N·m, not scaled by mass
@@ -228,11 +242,22 @@ export class Simulation {
     for (const s of this.servos) {
       if (s.free) continue // a Turntable or Hinge has no motor
       const deg = goalOf(s.part)
+      if (isSlider(s.part.type)) { // how far out it should be (m): an Actuator's pulse sets that (no pulse: its screw holds it); a Solenoid is out while its pin is on
+        const stroke = STROKE[s.part.type as 'actuator' | 'solenoid']
+        s.goal = s.part.type === 'solenoid' ? (deg ? stroke : 0) : deg === null ? null : (Math.max(0, Math.min(180, deg)) / 180) * stroke
+        continue
+      }
       // A Continuous Servo's goal is a speed (rad/s), a Stepper's the steps it should be at (as an angle), a Servo's an angle.
       s.goal = deg === null ? null : s.part.type === 'servo360' ? ((Math.max(0, Math.min(180, deg)) - 90) / 90) * PHYSICS.spinServoSpeed
         : s.part.type === 'stepper' ? (Math.round(deg) * 2 * Math.PI) / PHYSICS.stepsPerTurn
         : ((Math.max(0, Math.min(180, deg)) - 90) * Math.PI) / 180
     }
+  }
+
+  /** How far a Linear Actuator's or Solenoid's top is out, 0 (in) to 1 (all the way out). */
+  slideOut(id: number): number {
+    const s = this.servos.find((v) => v.part.id === id)
+    return s && isSlider(s.part.type) ? s.angle / STROKE[s.part.type as 'actuator' | 'solenoid'] : 0
   }
 
   /** The servo's horn angle right now (degrees, 0–180: 90 is how it was built). */
@@ -250,6 +275,8 @@ export class Simulation {
     if (!s || s.goal === null) return 0
     if (s.jammed) return s.goal === 0 ? 0 : 1
     if (s.part.type === 'servo360') return Math.abs(s.goal) / PHYSICS.spinServoSpeed
+    if (s.part.type === 'solenoid') return s.goal > 0 ? 1 : 0 // shortcut: its coil counted as a stalled servo's current (about 1 A)
+    if (s.part.type === 'actuator') return Math.abs(s.goal - s.angle) > 0.0005 ? 1 : 0 // it draws while it moves
     if (s.part.type === 'stepper') return Math.min(1, 0.3 + (Math.abs(s.target - s.angle) * PHYSICS.stepperGain * PHYSICS.servoDamping) / PHYSICS.stepperTorque) // its coils hold even standing still
     return Math.min(1, (Math.abs(s.target - s.angle) * PHYSICS.servoStiffness) / PHYSICS.servoTorque)
   }
@@ -261,6 +288,18 @@ export class Simulation {
   private stepServos(dt: number): void {
     for (const s of this.servos) {
       if (s.jammed) continue
+      if (isSlider(s.part.type)) {
+        const actuator = s.part.type === 'actuator'
+        if (s.goal !== null) {
+          const step = PHYSICS.actuatorSpeed * dt
+          s.target = !actuator || Math.abs(s.goal - s.target) <= step ? s.goal : s.target + Math.sign(s.goal - s.target) * step
+        }
+        if (s.joint) {
+          s.joint.setMotorMaxForce(actuator ? PHYSICS.actuatorForce : s.target > 0 ? PHYSICS.solenoidForce : PHYSICS.solenoidSpring)
+          s.joint.configureMotor(s.target, 0, PHYSICS.slideStiffness, PHYSICS.slideDamping)
+        } else s.angle = s.target
+        continue
+      }
       const spins = s.part.type === 'servo360', stepper = s.part.type === 'stepper'
       if ((spins || stepper) && s.goal !== null) {
         // These spin past ±180°, which Rapier's angle target can't follow: drive a speed instead, from the unwrapped angle.
@@ -298,6 +337,15 @@ export class Simulation {
   private measureServos(): void {
     const qa = new THREE.Quaternion(), qb = new THREE.Quaternion()
     for (const s of this.servos) {
+      if (isSlider(s.part.type)) { // how far its top is out: the two bodies started together, so it's their gap along its up
+        if (s.horn) {
+          const a = s.base.rotation(), pa = s.base.translation(), pb = s.horn.translation()
+          qa.set(a.x, a.y, a.z, a.w).invert()
+          s.angle = new THREE.Vector3(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z).applyQuaternion(qa).dot(s.axis)
+        }
+        if (s.hornMesh) s.hornMesh.position.y = (s.hornMesh.userData.home ??= s.hornMesh.position.y) + s.angle
+        continue
+      }
       if (s.horn) {
         const a = s.base.rotation(), b = s.horn.rotation()
         qa.set(a.x, a.y, a.z, a.w); qb.set(b.x, b.y, b.z, b.w)
@@ -500,6 +548,7 @@ export class Simulation {
   addCourseProp(mesh: THREE.Object3D, kind: PropKind): void {
     const at = mesh.position, q = mesh.quaternion, loose = kind !== 'wall' && kind !== 'ramp'
     const desc = (loose ? RAPIER.RigidBodyDesc.dynamic().setCanSleep(false) : RAPIER.RigidBodyDesc.fixed()).setTranslation(at.x, at.y, at.z).setRotation(q)
+    if (kind === 'ball') desc.setAngularDamping(PHYSICS.ballRolling) // a real ball slows as it rolls (Rapier's would roll forever)
     const body = this.world.createRigidBody(desc)
     const { wall, ramp, block, ball, crate } = PROP
     const shape = kind === 'wall' ? RAPIER.ColliderDesc.cuboid(wall.length / 2, wall.height / 2, wall.thick / 2)
@@ -540,7 +589,7 @@ export class Simulation {
       mesh.position.copy(home)
       mesh.quaternion.copy(homeTurn)
     }
-    for (const s of this.servos) if (s.hornMesh) s.hornMesh.rotation[s.spin] = 0
+    for (const s of this.servos) if (s.hornMesh) { s.hornMesh.rotation[s.spin] = 0; if (s.hornMesh.userData.home !== undefined) s.hornMesh.position.y = s.hornMesh.userData.home }
     for (const t of this.treads) runTread(t.mesh, 0)
     for (const c of this.claws) c.jaws.forEach((jaw, i) => { jaw.position.x = (i ? 1 : -1) * (CLAW.open + CLAW.thick / 2) })
     this.world.free()

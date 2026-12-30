@@ -527,6 +527,52 @@ class Stepper:
         return self._at
 
 
+class LinearActuator:
+    """A Linear Actuator on a GPIO pin: extend() pushes its top out, retract() pulls it in, .position = 0.5 goes halfway.
+
+    It moves slowly (about 2 cm a second) and its screw holds it there. Its pin sends servo pulses: 1 ms in, 2 ms out.
+    """
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "LinearActuator pin")
+        self._at = None
+
+    @property
+    def position(self):
+        return self._at
+
+    @position.setter
+    def position(self, v):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
+            raise ValueError(f"LinearActuator position must be from 0 (in) to 1 (all the way out), but it was {v!r}")
+        self._at = v
+        _servo.set_pin(self._pin, (1 + v) / 20)  # 1-2 ms of every 20 ms
+
+    def extend(self):
+        self.position = 1
+
+    def retract(self):
+        self.position = 0
+
+
+class Solenoid:
+    """A Solenoid on a GPIO pin: on() pushes its plunger out at once, off() lets its spring pull it back in."""
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "Solenoid pin")
+        _servo.set_pin(self._pin, 0)
+
+    def on(self):
+        _servo.set_pin(self._pin, 1)
+
+    def off(self):
+        _servo.set_pin(self._pin, 0)
+
+    @property
+    def is_active(self):
+        return _servo.pin(self._pin) > 0
+
+
 gpiozero = types.ModuleType("gpiozero")
 gpiozero.Motor, gpiozero.LED, gpiozero.Button, gpiozero.Buzzer, gpiozero.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo = types.ModuleType("servo")
@@ -548,5 +594,6 @@ gpiozero.AngularServo = servo.AngularServo = AngularServo
 servo.Claw = Claw
 gpiozero.Servo = servo.Servo = Servo
 servo.Stepper = Stepper
+servo.LinearActuator, servo.Solenoid = LinearActuator, Solenoid
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

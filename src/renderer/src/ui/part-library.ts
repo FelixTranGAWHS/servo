@@ -22,6 +22,8 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'servo', name: 'Servo Motor', desc: 'turns to an angle and holds it: doors, gates, flippers' },
     { tool: 'servo360', name: 'Continuous Servo', desc: 'keeps spinning at the speed you set: turntables, winches' },
     { tool: 'stepper', name: 'Stepper Motor', desc: 'turns an exact number of steps (200 a turn): dispensers, dials' },
+    { tool: 'actuator', name: 'Linear Actuator', desc: 'pushes its top straight out, slowly and strongly: doors, lifts' },
+    { tool: 'solenoid', name: 'Solenoid', desc: 'a quick short push while its pin is on: kickers, latches' },
     { tool: 'claw', name: 'Claw', desc: 'grabs what is between its jaws: put it on an arm' },
     { tool: 'wheel', name: 'Wheel', desc: 'snaps on a shaft', sizes: ['wheel', 'wheelBig'] },
     { tool: 'tread', name: 'Tank Tread', desc: 'on a motor: grips rough ground, turns by skidding' },

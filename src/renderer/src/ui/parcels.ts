@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Assembly } from '../parts/assembly'
 import { STUD, U, partSize } from '../parts/catalog'
+import { PROP } from '../missions/course'
 import { props } from '../physics/sensors'
 import type { Simulation } from '../physics/simulation'
 import type { Crate, Item } from '../missions/story'
@@ -14,7 +15,7 @@ const HEX: Record<string, number> = { red: 0xe53935, blue: 0x1e63d6, green: 0x2b
  * They're loose physics bodies: the belt carries them, arms push them, and sensors see them.
  */
 export function createParcels(scene: THREE.Scene) {
-  const geo = new THREE.BoxGeometry(SIZE, SIZE, SIZE)
+  const geo = new THREE.BoxGeometry(SIZE, SIZE, SIZE), ballGeo = new THREE.SphereGeometry(PROP.ball.radius, 24, 16)
   // last: where it was when it went into its bin (it stays there for the story); off: how long it's been off the belt (s).
   const dropped: { mesh: THREE.Mesh; color: string; last: Item | null; off: number }[] = []
   const belt = (assembly: Assembly, meshes: Map<number, THREE.Object3D>) => {
@@ -49,9 +50,11 @@ export function createParcels(scene: THREE.Scene) {
       for (const mesh of crates) { scene.remove(mesh); (mesh.material as THREE.Material).dispose() }
       crates.length = 0
       for (const c of list) {
-        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: HEX[c.color] ?? 0x888888, roughness: 0.7 }))
+        const ball = c.color === 'ball' // a story's ball (a white one, a course Ball's size) instead of a crate
+        const mesh = new THREE.Mesh(ball ? ballGeo : geo, new THREE.MeshStandardMaterial({ color: ball ? 0xf4f4f0 : HEX[c.color] ?? 0x888888, roughness: 0.7 }))
         mesh.castShadow = true
-        mesh.position.set(c.x, SIZE / 2 + 0.0005, c.z)
+        mesh.userData.ball = ball
+        mesh.position.set(c.x, (ball ? PROP.ball.radius : SIZE / 2) + 0.0005, c.z)
         scene.add(mesh)
         crates.push(mesh)
       }
@@ -60,11 +63,11 @@ export function createParcels(scene: THREE.Scene) {
     start(sim: Simulation): void {
       if (live) return
       live = true
-      for (const mesh of crates) { sim.addProp(mesh, new THREE.Vector3(SIZE, SIZE, SIZE)); props.push(mesh) }
+      for (const mesh of crates) { if (mesh.userData.ball) sim.addCourseProp(mesh, 'ball'); else sim.addProp(mesh, new THREE.Vector3(SIZE, SIZE, SIZE)); props.push(mesh) }
     },
     /** Where each crate is now: the middle of its bottom (m), and whether a Claw holds it. */
     crates(sim: Simulation | null): Crate[] {
-      return crates.map((m) => ({ x: m.position.x, y: m.position.y - SIZE / 2, z: m.position.z, held: !!sim?.isHeld(m) }))
+      return crates.map((m) => ({ x: m.position.x, y: m.position.y - (m.userData.ball ? PROP.ball.radius : SIZE / 2), z: m.position.z, held: !!sim?.isHeld(m) }))
     },
     /** Drops the parcels that are due by time t (s), onto the belt's start end, just above it. Call every frame while playing. */
     update(sim: Simulation, drops: { t: number; color: string }[], t: number, dt: number, assembly: Assembly, meshes: Map<number, THREE.Object3D>): void {

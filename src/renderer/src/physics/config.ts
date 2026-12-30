@@ -37,6 +37,15 @@ export const PHYSICS = {
   stepsPerTurn: 200,
   stepperRate: 200, // steps a second (1 turn a second): step(n) in code takes n ÷ this many seconds
   stepperTorque: 0.4, // N·m it holds or turns with (a small square stepper); more load and it skips (falls behind)
+  // Linear Actuator: a motor turning a screw. Slow and strong, and the screw holds it where it is with no signal.
+  actuatorSpeed: 0.02, // m/s (20 mm a second)
+  actuatorForce: 30, // N
+  // Solenoid: a coil pulls its plunger out hard the moment its pin is on; a spring pushes it back when it's off.
+  solenoidForce: 6, // N
+  solenoidSpring: 1, // N pulling it back in
+  slideStiffness: 3000, // N per m: how firmly each holds where it should be
+  slideDamping: 30, // N per m/s
+  ballRolling: 1.5, // how fast a rolling ball's spin dies away (per second): it rolls on a while, then stops
   stepperGain: 20, // 1/s: how fast it closes a gap to where it should be (so it lands on its step exactly, no drift)
 }
 

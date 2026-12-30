@@ -61,6 +61,8 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   servo: { name: 'Servo Motor', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // turns its white horn (on top) to an angle and holds it
   servo360: { name: 'Continuous Servo', w: 1, h: 2, d: 1, color: 0x3c4048 }, // a servo whose horn keeps spinning, at a speed (not to an angle)
   stepper: { name: 'Stepper Motor', w: 1, h: 2, d: 1, color: 0x26292e }, // turns its hub an exact number of steps (200 a turn) and holds
+  actuator: { name: 'Linear Actuator', w: 1, h: 2, d: 1, color: 0x9aa3ad }, // its rod pushes its top straight out (STROKE), slowly and strongly, and holds
+  solenoid: { name: 'Solenoid', w: 1, h: 2, d: 1, color: 0x2b2f36 }, // a quick, short push while its pin is on; a spring pulls it back
   claw: { name: 'Claw', w: 2, h: 2, d: 1, color: 0x3a3f47 }, // a gripper with its own little servo: two jaws reach out its front (+z)
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   line: { name: 'Line Sensor', w: 1, h: 1, d: 1, color: 0x1e4d3a }, // infrared, looks down from an arm like the Color Sensor's: line or no line
@@ -173,7 +175,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' || type === 'servo360' ? servoModel(ghost, type) : type === 'stepper' ? stepperModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' || type === 'servo360' ? servoModel(ghost, type) : type === 'stepper' ? stepperModel(ghost) : type === 'actuator' || type === 'solenoid' ? sliderModel(type, ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -607,6 +609,39 @@ function stepperModel(ghost?: THREE.Material): THREE.Group {
   for (const [z, wire] of wires) put(g, alongX(new THREE.CylinderGeometry(0.0009, 0.0009, 0.006, 8)), mat(wire), -0.017, wireY, z)
   g.userData.horn = horn
   g.userData.pins = { signal: new THREE.Vector3(-0.02, wireY, 0.0026), ground: new THREE.Vector3(-0.02, wireY, -0.0026) }
+  return g
+}
+/** How far a Linear Actuator's or Solenoid's top slides out (m). */
+export const STROKE = { actuator: 0.025, solenoid: 0.01 }
+/**
+ * Linear Actuator: a silver tube with a steel rod inside and a cap on its end; Solenoid: a black coil can with a copper
+ * band and a steel plunger. Both on a 1 × 1 stud mount. userData.horn (the cap or plunger, with its rod below it, hidden
+ * inside the body until it slides out) moves up its own y by up to STROKE; parts built on top move with it.
+ */
+function sliderModel(type: 'actuator' | 'solenoid', ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 1, 1)
+  const top = LAYER, capH = 0.004, bodyTop = top - capH, actuator = type === 'actuator'
+  if (actuator) {
+    put(g, new THREE.CylinderGeometry(0.012, 0.012, bodyTop - 0.002 - MOUNT_TOP, 28), mat(partMaterial(type)), 0, (bodyTop - 0.002 + MOUNT_TOP) / 2, 0, true) // the tube, up to its end seal
+    put(g, new THREE.BoxGeometry(0.014, 0.012, 0.03), mat(capBlack), 0.009, MOUNT_TOP + 0.006, 0) // the motor and gearbox along its side
+    put(g, new THREE.CylinderGeometry(0.0125, 0.0125, 0.002, 28), mat(capBlack), 0, bodyTop - 0.001, 0) // the end seal
+  } else {
+    put(g, new THREE.BoxGeometry(0.026, bodyTop - MOUNT_TOP, 0.026), mat(partMaterial(type)), 0, (bodyTop + MOUNT_TOP) / 2, 0, true)
+    put(g, new THREE.CylinderGeometry(0.0105, 0.0105, 0.012, 24), mat(copper), 0, (bodyTop + MOUNT_TOP) / 2, 0.0085) // the coil, seen through a window
+  }
+  const horn = new THREE.Group()
+  horn.position.y = top - capH / 2
+  const rod = STROKE[type] + capH
+  put(horn, new THREE.CylinderGeometry(actuator ? 0.004 : 0.005, actuator ? 0.004 : 0.005, rod, 16), mat(metal), 0, -rod / 2, 0) // below the cap, inside the body
+  put(horn, actuator ? new THREE.CylinderGeometry(0.009, 0.009, capH, 24) : new THREE.CylinderGeometry(0.0075, 0.0075, capH, 24), mat(actuator ? accent : metal), 0, 0, 0, true)
+  g.add(horn)
+  const wireY = MOUNT_TOP + 0.004
+  const wires = [[-0.0026, wireBlack], [0, wireRed], [0.0026, wireOrange]] as const
+  for (const [z, wire] of wires) put(g, alongX(new THREE.CylinderGeometry(0.0009, 0.0009, 0.006, 8)), mat(wire), -0.016, wireY, z)
+  g.userData.horn = horn
+  g.userData.pins = { signal: new THREE.Vector3(-0.019, wireY, 0.0026), ground: new THREE.Vector3(-0.019, wireY, -0.0026) }
   return g
 }
 /**

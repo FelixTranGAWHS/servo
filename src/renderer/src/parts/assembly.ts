@@ -9,7 +9,7 @@ export type PartType =
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
   | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12' | 'conveyor'
-  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'claw'
+  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'actuator' | 'solenoid' | 'claw'
   | 'driver' | 'battery' | 'battery2s' | 'solar' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
   | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'oled' | 'temp' | 'moisture' | 'relay' | 'fan' | 'pump'
@@ -116,8 +116,10 @@ const across = (i: number) => [0, 1, 2].filter((k) => k !== i)
 /** Angle Brackets: an L, a flat leaf (one layer) with an upright leaf (a stud tall) along its back edge. */
 export const isBracket = (type: PartType) => type.startsWith('bracket')
 /** Parts whose top turns: a Servo Motor's horn (to an angle), a Turntable's top (freely, around its up) and a Hinge's leaf (freely, around its pin). */
-/** A Servo Motor, Continuous Servo or Stepper Motor: a motor on one pin that turns a horn on its top. */
-export const hasHorn = (type: PartType) => type === 'servo' || type === 'servo360' || type === 'stepper'
+/** A Servo Motor, Continuous Servo, Stepper Motor, Linear Actuator or Solenoid: on one pin, it moves the top of the part (its horn). */
+export const hasHorn = (type: PartType) => type === 'servo' || type === 'servo360' || type === 'stepper' || isSlider(type)
+/** A Linear Actuator or Solenoid: its top slides straight out (along its up) instead of turning. */
+export const isSlider = (type: PartType) => type === 'actuator' || type === 'solenoid'
 export const isPivot = (type: PartType) => hasHorn(type) || type === 'turntable' || type === 'hinge'
 /**
  * The solid blocks a part is made of, in the world (grid steps): its box, except a bracket, which is two blocks (its leaves),

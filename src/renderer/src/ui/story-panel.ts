@@ -16,7 +16,7 @@ export interface StoryDef {
   view: { position: [number, number, number]; target: [number, number, number] }
 }
 /** What the build does this frame, for the story. going: the story's clock runs (Play is on and the program has started). */
-export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; colors: Set<string>; servos: number[]; steppers: number[]; fan: boolean; pump: boolean; cargo: number[]; items: Item[]; crates: Crate[]; solar: number; has: Has }
+export interface StoryInput { playing: boolean; going: boolean; buzzer: boolean; light: boolean; sees: Set<string>; beam: boolean; colors: Set<string>; servos: number[]; steppers: number[]; actuators: number[]; solenoids: number[]; fan: boolean; pump: boolean; cargo: number[]; items: Item[]; crates: Crate[]; solar: number; has: Has }
 
 /** The life-size scenes are bigger than a build: the camera may go further back, and the white fog starts further out. */
 const WIDE = { fog: [14, 40] as const, maxDistance: 20 }
@@ -104,7 +104,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     if (!run.playing && t > 0) restart()
     if (run.playing && run.going) {
       t += dt // the story plays on after it's decided (the robber runs off), but its result is fixed
-      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos, steppers: run.steppers, fan: run.fan, pump: run.pump, cargo: run.cargo, items: run.items, crates: run.crates, solar: run.solar })
+      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos, steppers: run.steppers, actuators: run.actuators, solenoids: run.solenoids, fan: run.fan, pump: run.pump, cargo: run.cargo, items: run.items, crates: run.crates, solar: run.solar })
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
     scenery.userData.open?.(story.opening?.() ?? 0) // a life-size barrier or door, turned by the build's servo

@@ -1,5 +1,7 @@
 import { RIVER } from '../missions/drawbridge'
 import { VEND } from '../missions/vending'
+import { SHOP } from '../missions/automatic-door'
+import { PITCH } from '../missions/ball-launcher'
 import * as THREE from 'three'
 import { ROOM } from '../missions/burglar'
 import { PORCH } from '../missions/doorbell'
@@ -465,6 +467,45 @@ export function vendingScene(): THREE.Group {
   })
   block(g, 0x8a8f96, x0, x1, 0, 0.002, tray.z - 0.035, tray.z + 0.035) // the tray
   g.userData.open = (n: number) => dropped.forEach((m, i) => { m.visible = i < n })
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Automatic door: a sidewalk up to a shop front, with a glass sliding door, life-size, that slides open as the actuator pushes out. */
+export function shopScene(): THREE.Group {
+  const g = new THREE.Group()
+  const { x0, x1, wall } = SHOP, H = 0.55, T = 0.025
+  floorPatch(g, 0xa9a9a4, -0.9, 1.6, wall, 2.2) // the sidewalk
+  floorPatch(g, 0xd8cdb9, -0.9, 1.6, -1.2, wall) // the shop's floor
+  block(g, 0x6a7c8f, -0.9, x0 - 0.02, 0, H, wall - T, wall) // the shop front, each side of the door
+  block(g, 0x6a7c8f, x1 + 0.02, 1.6, 0, H, wall - T, wall)
+  block(g, 0x6a7c8f, x0 - 0.02, x1 + 0.02, 0.5, H, wall - T, wall) // above the door
+  block(g, 0x2a2f36, x0 - 0.02, x1 + 0.02, 0, 0.5, wall - T - 0.005, wall - T) // the door's track, behind
+  const a = toLife({ x: x0, y: 0, z: wall }), b = toLife({ x: x1, y: 0.5, z: wall })
+  const door = lifeBlock(g, 0x9fd3ea, a.x, b.x, 0, b.y, a.z - 0.06, a.z - 0.03)
+  ;(door.material as THREE.MeshStandardMaterial).transparent = true
+  ;(door.material as THREE.MeshStandardMaterial).opacity = 0.55
+  const shut = door.position.x
+  g.userData.open = (k: number) => { door.position.x = shut - Math.min(1, Math.max(0, k)) * (b.x - a.x) * 0.95 } // slides behind the wall on its left
+  buildMat(g)
+  return passThrough(g)
+}
+
+/** Ball launcher: grass with white lines, the penalty spot, and a goal (posts, crossbar and a net at the back). */
+export function pitchScene(): THREE.Group {
+  const g = new THREE.Group()
+  const { x0, x1, z } = PITCH.goal
+  floorPatch(g, 0x5fae4f, -0.9, 1.3, -0.6, z + 0.5)
+  floorPatch(g, 0xf4f4f0, x0 - 0.2, x1 + 0.2, z - 0.006, z + 0.006, FLAT.line) // the goal line
+  floorPatch(g, 0xf4f4f0, x0 - 0.2, x0 - 0.188, z - 0.3, z, FLAT.line) // the box's sides
+  floorPatch(g, 0xf4f4f0, x1 + 0.188, x1 + 0.2, z - 0.3, z, FLAT.line)
+  const P = 0.012, high = 0.16
+  block(g, 0xffffff, x0 - P, x0, 0, high, z, z + P) // posts
+  block(g, 0xffffff, x1, x1 + P, 0, high, z, z + P)
+  block(g, 0xffffff, x0 - P, x1 + P, high, high + P, z, z + P) // crossbar
+  const net = block(g, 0xdfe6ea, x0, x1, 0, high, z + 0.12, z + 0.125)
+  ;(net.material as THREE.MeshStandardMaterial).transparent = true
+  ;(net.material as THREE.MeshStandardMaterial).opacity = 0.5
   buildMat(g)
   return passThrough(g)
 }

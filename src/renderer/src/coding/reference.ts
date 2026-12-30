@@ -60,6 +60,12 @@ export const REFERENCE: Section[] = [
     { title: 'Stepper Motor', about: 'Turns an exact number of steps and holds there: 200 steps is one turn. step() waits until it gets there.',
       py: 'stepper = Stepper(11)\nstepper.step(50)   # a quarter turn\nstepper.step(-50)  # and back', pyImport: 'from servo import Stepper',
       js: 'const stepper = new Stepper(11)\nawait stepper.step(50)\nawait stepper.step(-50)' },
+    { title: 'Linear Actuator', about: 'Pushes its top straight out, slowly (about 2 cm a second) and strongly, and holds it there.',
+      py: 'door = LinearActuator(12)\ndoor.extend()\ndoor.position = 0.5  # halfway\ndoor.retract()', pyImport: 'from servo import LinearActuator',
+      js: 'const door = new LinearActuator(12)\ndoor.extend()\ndoor.retract()' },
+    { title: 'Solenoid', about: 'A quick, short push while it is on; its spring pulls it back when it is off. Don\'t leave it on: coils get hot.',
+      py: 'kicker = Solenoid(13)\nkicker.on()\nsleep(0.2)\nkicker.off()', pyImport: 'from servo import Solenoid',
+      js: 'const kicker = new Solenoid(13)\nkicker.on()\nawait sleep(0.2)\nkicker.off()' },
     { title: 'Relay (Fan, Water Pump)', about: 'A GPIO pin can’t power a fan or pump, so a Relay switches battery power to it. on() runs it; off() stops it.',
       py: 'fan = OutputDevice(17)\nfan.on()\nsleep(5)\nfan.off()', pyImport: GPIO('OutputDevice'),
       js: 'const fan = new OutputDevice(17)\nfan.on()\nawait sleep(5)\nfan.off()' },
@@ -128,7 +134,7 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
   for (const p of assembly.parts) {
     const v = (base: string) => `${base}_${p.id}`
     const make = (cls: string, args: string, jsArgs = args) =>
-      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: cls === 'TemperatureSensor' || cls === 'Claw' || cls === 'Stepper' ? `from servo import ${cls}` : GPIO(cls) })
+      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: cls === 'TemperatureSensor' || cls === 'Claw' || cls === 'Stepper' || cls === 'LinearActuator' || cls === 'Solenoid' ? `from servo import ${cls}` : GPIO(cls) })
     if (p.type === 'motor') {
       const pins = assembly.codePins(p)
       if (pins) make('Motor', `forward=${pins.forward}, backward=${pins.backward}`, `{ forward: ${pins.forward}, backward: ${pins.backward} }`)
@@ -151,4 +157,4 @@ const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type ===
 
 /** The gpiozero class for a part on one pin (not a Servo Motor: AngularServo takes its angles too). */
 export const onePinClass = (type: Part['type']) =>
-  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : type === 'relay' ? 'OutputDevice' : type === 'temp' ? 'TemperatureSensor' : type === 'claw' ? 'Claw' : type === 'servo360' ? 'Servo' : type === 'stepper' ? 'Stepper' : 'LED'
+  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : type === 'relay' ? 'OutputDevice' : type === 'temp' ? 'TemperatureSensor' : type === 'claw' ? 'Claw' : type === 'servo360' ? 'Servo' : type === 'stepper' ? 'Stepper' : type === 'actuator' ? 'LinearActuator' : type === 'solenoid' ? 'Solenoid' : 'LED'

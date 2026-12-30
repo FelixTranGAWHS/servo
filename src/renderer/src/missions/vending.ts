@@ -27,7 +27,7 @@ export function vendingMachine(rand = Math.random): Story {
   const cast: Character[] = people.map((p, i) => ({ name: `customer ${i + 1}`, kind: 'visitor', height: 1.7 * S, walk: p.walk }))
   const last = people[people.length - 1].press + SERVE_WITHIN + 0.5
 
-  let now = 0, turned = 0, dropped = 0, still = 0, prev = 0
+  let now = 0, turned = 0, dropped = 0, movedAt = 0, prev = 0
   const got = people.map(() => 0)
   let free = 0, crooked: number | null = null
   const whose = (t: number) => people.findIndex((p) => t >= p.press && t <= p.press + SERVE_WITHIN)
@@ -50,10 +50,10 @@ export function vendingMachine(rand = Math.random): Story {
         else free++
         if (i >= 0 && got[i] > 1) free++
       }
-      still = Math.abs(deg - prev) < 0.2 ? still + 1 : 0
+      if (Math.abs(deg - prev) >= 0.2) movedAt = f.t
       prev = deg
       const off = Math.abs(deg - 360 * Math.round(deg / 360))
-      if (still === 15 && off > LINED_UP && crooked === null) crooked = Math.round(off) // stopped half a second, out of line
+      if (f.t - movedAt >= 0.5 && off > LINED_UP && crooked === null) crooked = Math.round(off) // stopped half a second, out of line
     },
     status: () => [
       got.every((n, i) => n > 0 || now <= people[i].press + SERVE_WITHIN) ? (now > last ? true : null) : false,

@@ -20,16 +20,8 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
   { title: 'Motion', items: [
     { tool: 'motor', name: 'Motor', desc: 'spins a wheel' },
     { tool: 'servo', name: 'Servo Motor', desc: 'turns to an angle and holds it: doors, gates, flippers' },
-    { tool: 'servo360', name: 'Continuous Servo', desc: 'keeps spinning at the speed you set: turntables, winches' },
-    { tool: 'stepper', name: 'Stepper Motor', desc: 'turns an exact number of steps (200 a turn): dispensers, dials' },
-    { tool: 'encoder', name: 'Wheel Encoder', desc: 'against a Gear Motor: counts its turns, so code can drive an exact distance' },
-    { tool: 'actuator', name: 'Linear Actuator', desc: 'pushes its top straight out, slowly and strongly: doors, lifts' },
-    { tool: 'solenoid', name: 'Solenoid', desc: 'a quick short push while its pin is on: kickers, latches' },
     { tool: 'claw', name: 'Claw', desc: 'grabs what is between its jaws: put it on an arm' },
     { tool: 'wheel', name: 'Wheel', desc: 'snaps on a shaft', sizes: ['wheel', 'wheelBig'] },
-    { tool: 'omni', name: 'Omni Wheel', desc: 'grips only as it rolls; slides sideways on its rollers' },
-    { tool: 'mecanum', name: 'Mecanum Wheel', desc: 'rollers at 45°: four in an X drive sideways' },
-    { tool: 'tread', name: 'Tank Tread', desc: 'on a motor: grips rough ground, turns by skidding' },
     { tool: 'gear24', name: 'Gear', desc: 'turns another shaft: slower and stronger, or faster', sizes: ['gear8', 'gear24', 'gear40'] },
     { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },
     { tool: 'caster', name: 'Caster', desc: 'lets robots turn' },
@@ -42,7 +34,6 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'pi', name: 'Servo Pi', desc: 'runs your code' },
     { tool: 'driver', name: 'Motor Driver', desc: 'lets the Pi run 2 motors' },
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
-    { tool: 'solar', name: 'Solar Panel', desc: 'charges the battery in sunlight: face it at the sun' },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
     { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },
@@ -53,8 +44,19 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'line', name: 'Line Sensor', desc: 'sees a dark line on the floor' },
     { tool: 'temp', name: 'Temperature Sensor', desc: 'reads how warm the air is (°C)' },
   ] },
-  // Starts closed so beginners see the basic parts first.
-  { title: 'Advanced', closed: true, items: [
+  // Start closed, so beginners see the basic parts first.
+  { title: 'Advanced motion', closed: true, items: [
+    { tool: 'servo360', name: 'Continuous Servo', desc: 'keeps spinning at the speed you set: turntables, winches' },
+    { tool: 'stepper', name: 'Stepper Motor', desc: 'turns an exact number of steps (200 a turn): dispensers, dials' },
+    { tool: 'encoder', name: 'Wheel Encoder', desc: 'against a Gear Motor: counts its turns, so code can drive an exact distance' },
+    { tool: 'actuator', name: 'Linear Actuator', desc: 'pushes its top straight out, slowly and strongly: doors, lifts' },
+    { tool: 'solenoid', name: 'Solenoid', desc: 'a quick short push while its pin is on: kickers, latches' },
+    { tool: 'omni', name: 'Omni Wheel', desc: 'grips only as it rolls; slides sideways on its rollers' },
+    { tool: 'mecanum', name: 'Mecanum Wheel', desc: 'rollers at 45°: four in an X drive sideways' },
+    { tool: 'tread', name: 'Tank Tread', desc: 'on a motor: grips rough ground, turns by skidding' },
+  ] },
+  { title: 'Advanced electronics', closed: true, items: [
+    { tool: 'solar', name: 'Solar Panel', desc: 'charges the battery in sunlight: face it at the sun' },
     { tool: 'oled', name: 'OLED Screen', desc: 'shows what your program prints, or big words' },
     { tool: 'rgb', name: 'RGB LED', desc: 'any color: mixes red, green and blue' },
     { tool: 'knob', name: 'Knob', desc: 'turn it during Play (needs the MCP3008 chip)' },
@@ -75,7 +77,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
 export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => void): void {
   const pictures = renderThumbnails(GROUPS.flatMap((g) => g.items.map((i) => i.tool)))
   for (const group of GROUPS) {
-    // Each group folds open and closed from its header. Everything starts open but Advanced.
+    // Each group folds open and closed from its header. The Advanced groups start closed.
     const section = Object.assign(document.createElement('div'), { className: group.closed ? 'library-section collapsed' : 'library-section' })
     const header = Object.assign(document.createElement('button'), { className: 'library-group', title: `Show or hide the ${group.title.toLowerCase()} parts` })
     header.append(

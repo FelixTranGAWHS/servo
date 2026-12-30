@@ -141,7 +141,7 @@ class MCP3008:
         if isinstance(channel, bool) or not isinstance(channel, int) or not 0 <= channel <= 7:
             raise ValueError(f"channel must be a number from 0 to 7, but it was {channel!r}")
         if not _servo.has_adc():
-            raise ValueError("No MCP3008 chip: add one (Parts › Advanced). A Pi can't read a knob on its own.")
+            raise ValueError("No MCP3008 chip: add one (Parts › Advanced electronics). A Pi can't read a knob on its own.")
         self._channel = channel
 
     @property

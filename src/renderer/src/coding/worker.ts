@@ -88,7 +88,7 @@ class MCP3008 {
   constructor(options: { channel?: number } = {}) {
     const c = options?.channel ?? 0
     if (!Number.isInteger(c) || c < 0 || c > 7) throw new Error(`channel must be a number from 0 to 7, but it was ${String(c)}`)
-    if (sensors.analog === null) throw new Error('No MCP3008 chip: add one (Parts › Advanced). A Pi can’t read a knob on its own.')
+    if (sensors.analog === null) throw new Error('No MCP3008 chip: add one (Parts › Advanced electronics). A Pi can’t read a knob on its own.')
     this.channel = c
   }
   get value(): number { return sensors.analog?.[this.channel] ?? 0 }

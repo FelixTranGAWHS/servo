@@ -51,6 +51,9 @@ export const REFERENCE: Section[] = [
     { title: 'Servo Motor', about: 'Turns its horn to an angle and holds it. min_angle=0, max_angle=180 makes the angles 0° to 180° (90° is the middle). min(), mid() and max() go to the ends and the middle; detach() lets it go limp.',
       py: 'servo = AngularServo(8, min_angle=0, max_angle=180)\nservo.angle = 45\nservo.mid()', pyImport: GPIO('AngularServo'),
       js: 'const servo = new AngularServo(8, { min_angle: 0, max_angle: 180 })\nservo.angle = 45\nservo.mid()' },
+    { title: 'Claw', about: 'A gripper with its own little servo. close() grabs what is between its jaws; open() lets it go.',
+      py: 'claw = Claw(9)\nclaw.close()\nclaw.open()', pyImport: 'from servo import Claw',
+      js: 'const claw = new Claw(9)\nclaw.close()\nclaw.open()' },
     { title: 'Relay (Fan, Water Pump)', about: 'A GPIO pin can’t power a fan or pump, so a Relay switches battery power to it. on() runs it; off() stops it.',
       py: 'fan = OutputDevice(17)\nfan.on()\nsleep(5)\nfan.off()', pyImport: GPIO('OutputDevice'),
       js: 'const fan = new OutputDevice(17)\nfan.on()\nawait sleep(5)\nfan.off()' },
@@ -119,7 +122,7 @@ export function buildLines(assembly: Assembly, python: boolean): { part: string;
   for (const p of assembly.parts) {
     const v = (base: string) => `${base}_${p.id}`
     const make = (cls: string, args: string, jsArgs = args) =>
-      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: cls === 'TemperatureSensor' ? 'from servo import TemperatureSensor' : GPIO(cls) })
+      out.push({ part: name(p), code: python ? `${v(varName(p))} = ${cls}(${args})` : `const ${v(varName(p))} = new ${cls}(${jsArgs})`, pyImport: cls === 'TemperatureSensor' || cls === 'Claw' ? `from servo import ${cls}` : GPIO(cls) })
     if (p.type === 'motor') {
       const pins = assembly.codePins(p)
       if (pins) make('Motor', `forward=${pins.forward}, backward=${pins.backward}`, `{ forward: ${pins.forward}, backward: ${pins.backward} }`)
@@ -142,4 +145,4 @@ const varName = (p: Part) => (p.type === 'motion' ? 'motion_sensor' : p.type ===
 
 /** The gpiozero class for a part on one pin (not a Servo Motor: AngularServo takes its angles too). */
 export const onePinClass = (type: Part['type']) =>
-  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : type === 'relay' ? 'OutputDevice' : type === 'temp' ? 'TemperatureSensor' : 'LED'
+  type === 'button' || type === 'limit' ? 'Button' : type === 'buzzer' ? 'Buzzer' : type === 'motion' ? 'MotionSensor' : type === 'lightSensor' ? 'LightSensor' : type === 'line' ? 'LineSensor' : type === 'relay' ? 'OutputDevice' : type === 'temp' ? 'TemperatureSensor' : type === 'claw' ? 'Claw' : 'LED'

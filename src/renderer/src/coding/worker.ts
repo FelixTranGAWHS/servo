@@ -278,6 +278,13 @@ class AngularServo {
   detach(): void { this.angle = null }
 }
 
+/** A Claw: a gripper worked by its own little servo on one pin. open() spreads its jaws (90°), close() shuts them (0°). */
+class Claw extends AngularServo {
+  constructor(pin: number) { super(pin, { initial_angle: 90, min_angle: 0, max_angle: 180 }) }
+  open(): void { this.angle = 90 }
+  close(): void { this.angle = 0 }
+}
+
 const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, seconds) * 1000))
 const print = (...values: unknown[]) => post({ type: 'print', text: values.map(String).join(' ') })
 
@@ -332,9 +339,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'Claw', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, sleep, print)
+      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, Claw, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

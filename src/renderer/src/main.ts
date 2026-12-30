@@ -39,6 +39,7 @@ import { createStory } from './ui/story-panel'
 import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene } from './ui/story-scenery'
 import { elevator } from './missions/elevator'
 import { warehouseSorter } from './missions/sorter'
+import { pickAndPlace } from './missions/pick-place'
 import { createParcels } from './ui/parcels'
 import { serverRoom } from './missions/server-room'
 import { greenhouse } from './missions/greenhouse'
@@ -254,6 +255,7 @@ const stories = [
   storyOf({ make: () => petFeeder(), scenery: kitchenScene(BOWL, BED), walls: [], view: { position: [0.85, 0.6, 1.4], target: [0.3, 0.03, 0.15] } }),
   storyOf({ make: () => warehouseSorter(), scenery: warehouseScene, walls: [], view: { position: [0.7, 0.55, 0.9], target: [0.15, 0.05, 0.2] } }),
   storyOf({ make: () => elevator(), scenery: stockroomScene, walls: [], view: { position: [0.6, 0.5, 0.8], target: [0.12, 0.2, 0.14] } }),
+  storyOf({ make: () => pickAndPlace(), scenery: warehouseScene, walls: [], view: { position: [0.62, 0.32, 0.72], target: [0.26, 0.05, 0.26] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
@@ -273,6 +275,7 @@ const missions = setupMissionMenu([
   { id: 'petFeeder', title: 'Pet feeder', about: 'Breakfast at 7, dinner at 5. No snacks.', set: stories[9].set },
   { id: 'elevator', title: 'Elevator', about: 'Lift two boxes one floor. Too heavy? Gear down.', set: stories[11].set },
   { id: 'sorter', title: 'Warehouse sorter', about: 'Red parcels off the side, blue to the end.', set: stories[10].set },
+  { id: 'pickPlace', title: 'Pick and place', about: 'A robot arm with a claw moves a crate.', set: stories[12].set },
 ])
 
 const file = setupFileMenu({
@@ -416,7 +419,8 @@ view.renderer.setAnimationLoop(() => {
   sim?.setMotorPowers((m) => driveOf(m)?.power ?? 0, (m) => driveOf(m)?.volts ?? 0)
   const live = reading?.state === 'ok' || reading?.state === 'unlimited' // the Servo Pi has power
   sim?.setServos((s) => (live && s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
-  if (sim && story) parcels.update(sim, story.drops(), story.time(), dt, assembly, meshes)
+  parcels.stage(story?.crates() ?? [], story?.pad() ?? null)
+  if (sim && story) { parcels.start(sim); parcels.update(sim, story.drops(), story.time(), dt, assembly, meshes) }
   sim?.step(dt)
   labels.servoAngles(sim ? (id) => sim!.servoAngle(id) : null, (s) => (s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
   lineMission.update(!!sim, dt)
@@ -478,10 +482,11 @@ view.renderer.setAnimationLoop(() => {
     colors: new Set(assembly.parts.filter((p) => isLed(p.type) && on((q) => q === p)).map((p) => LED_COLOR[p.type] ?? 'red')),
     servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
     items: story ? parcels.items(assembly, meshes) : [],
+    crates: parcels.crates(sim),
     cargo: story ? assembly.parts.filter((p) => p.type === 'cargo').map((p) => new THREE.Box3().setFromObject(meshes.get(p.id)!).min.y) : [],
     has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
       temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump'),
-      cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor'), conveyor: has((p) => p.type === 'conveyor'), colorSensor: has((p) => p.type === 'color') },
+      cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor'), conveyor: has((p) => p.type === 'conveyor'), colorSensor: has((p) => p.type === 'color'), claw: has((p) => p.type === 'claw') },
   }, dt)
   holograms.show(sim ? [] : [...lesson.holograms(), ...(story?.holograms() ?? [])]) // not while it runs: they'd sit in the way
   holograms.update(elapsed)

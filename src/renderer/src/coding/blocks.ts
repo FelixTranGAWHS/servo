@@ -8,7 +8,7 @@ import { CATALOG } from '../parts/catalog'
  * Servo's own blocks. Each one generates JavaScript (what actually runs) and Python (shown to students,
  * in the same gpiozero style a real Raspberry Pi uses).
  */
-export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => [], dials: () => Part[] = () => [], relays: () => Part[] = () => [], temps: () => Part[] = () => []): void {
+export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sensors: () => Part[], colorSensors: () => Part[], buttons: () => Part[], buzzers: () => Part[], motions: () => Part[], servos: () => Part[], lights: () => Part[], lineSensors: () => Part[] = () => [], rgbs: () => Part[] = () => [], dials: () => Part[] = () => [], relays: () => Part[] = () => [], temps: () => Part[] = () => [], claws: () => Part[] = () => []): void {
   /** A dropdown of the build's parts of one kind ("Push Button #4 (pin 5)"), or a hint to add one. */
   const onePinOptions = (list: () => Part[], none: string) => (): [string, string][] => {
     const parts = list()
@@ -22,6 +22,7 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   const lineOptions = onePinOptions(lineSensors, '(add a Line Sensor first)')
   const relayOptions = onePinOptions(relays, '(add a Relay first)')
   const tempOptions = onePinOptions(temps, '(add a Temperature Sensor first)')
+  const clawOptions = onePinOptions(claws, '(add a Claw first)')
   const rgbOptions = (): [string, string][] => rgbs().length ? rgbs().map((p): [string, string] => [`RGB LED #${p.id}`, String(p.id)]) : [['(add an RGB LED first)', 'none']]
   /** Each Knob, and each Joystick's x and y: its id, and ':y' for a joystick's y. */
   const dialOptions = (): [string, string][] => {
@@ -93,6 +94,17 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setNextStatement(true)
         this.setColour(45)
         this.setTooltip('Turn the Servo Motor\'s horn to an angle from 0° to 180°, and hold it there. 90° is the middle (how you built it).')
+      },
+    },
+    servo_claw: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput()
+          .appendField(new Blockly.FieldDropdown([['close', 'close'], ['open', 'open']]), 'STATE')
+          .appendField(new Blockly.FieldDropdown(clawOptions), 'CLAW')
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(45)
+        this.setTooltip('Close the Claw to grab what is between its jaws, or open it to let go.')
       },
     },
     servo_screen: {
@@ -371,6 +383,14 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       return `${name}.angle = ${angle}${js ? ';' : ''}\n`
     }
     const pick = (list: () => Part[], block: Blockly.Block, field: string) => list().find((p) => String(p.id) === block.getFieldValue(field))
+    gen.forBlock.servo_claw = (block: Blockly.Block) => {
+      const claw = pick(claws, block, 'CLAW')
+      if (claw?.gpio === undefined) return js ? '// (Claw not found: pick one in the block)\n' : '# (Claw not found: pick one in the block)\n'
+      const name = `claw_${claw.id}`
+      defs(gen)[name] = js ? `const ${name} = new Claw(${claw.gpio})` : `${name} = Claw(${claw.gpio})`
+      if (!js) defs(gen)['import_servo_Claw'] = 'from servo import Claw'
+      return `${name}.${block.getFieldValue('STATE')}()${js ? ';' : ''}\n`
+    }
     gen.forBlock.servo_relay = (block: Blockly.Block) => {
       const name = onePinVar(pick(relays, block, 'RELAY'), 'OutputDevice')
       if (!name) return js ? '// (Relay not found: pick one in the block)\n' : '# (Relay not found: pick one in the block)\n'
@@ -509,6 +529,7 @@ export const TOOLBOX = {
       { kind: 'block', type: 'servo_motor_run' },
       { kind: 'block', type: 'servo_motor_stop' },
       { kind: 'block', type: 'servo_servo_angle', inputs: { ANGLE: { shadow: { type: 'math_number', fields: { NUM: 90 } } } } },
+      { kind: 'block', type: 'servo_claw' },
       { kind: 'block', type: 'servo_relay' },
     ] },
     { kind: 'category', name: 'Lights', colour: '65', contents: [

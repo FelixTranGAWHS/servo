@@ -100,12 +100,15 @@ export interface Frame {
    * end (its −z, m), across it from its middle (m), and up from its belt (m). Empty without a belt.
    */
   items?: Item[]
+  /** The story's crates now (m): the middle of each one's bottom, and whether a Claw holds it. */
+  crates?: Crate[]
 }
+export interface Crate { x: number; y: number; z: number; held: boolean }
 export interface Item { color: string; along: number; across: number; up: number }
 /** The air and the soil, as the story's sensors read them: °C, and how wet the soil is (0 dry – 1 soaked). */
 export interface Climate { temperature: number; moisture: number }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; conveyor?: boolean; colorSensor?: boolean; buttons?: number; colors?: Set<string> }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; conveyor?: boolean; colorSensor?: boolean; claw?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -139,6 +142,9 @@ export interface Story {
   climate?(t: number): Climate
   /** Parcels it drops onto the start of the build's first Conveyor Belt: when (s) and what color. */
   drops?: { t: number; color: string }[]
+  /** Loose crates (one-stud boxes) on the floor where it starts (m, the middle of each), and a pad to put them on. */
+  crates?: { x: number; z: number; color: string }[]
+  pad?: { x: number; z: number; size: number }
   /** A way to solve it: what to build (shown as holograms) and a block program for the build's own parts. */
   solution?(part: PartOf): Solution
 }
@@ -172,6 +178,7 @@ export const B = {
   untilMotion: (id: number): Blk => ({ type: 'servo_motion_wait', fields: { SENSOR: String(id), WHEN: 'motion' } }),
   untilLight: (id: number, when: 'light' | 'dark'): Blk => ({ type: 'servo_light_wait', fields: { SENSOR: String(id), WHEN: when } }),
   relay: (id: number, state: 'on' | 'off'): Blk => ({ type: 'servo_relay', fields: { RELAY: String(id), STATE: state } }),
+  claw: (id: number, state: 'open' | 'close'): Blk => ({ type: 'servo_claw', fields: { CLAW: String(id), STATE: state } }),
   motor: (id: number, dir: 'forward' | 'backward', speed = 100): Blk => ({ type: 'servo_motor_run', fields: { MOTOR: String(id), DIR: dir, SPEED: speed } }),
   num: (n: number): Blk => ({ type: 'math_number', fields: { NUM: n } }),
   temperature: (id: number): Blk => ({ type: 'servo_temperature', fields: { SENSOR: String(id) } }),
@@ -207,6 +214,7 @@ export const ADD = {
   motor: 'Add a TT Motor (and a Motor Driver) to turn the gear.',
   cargo: 'Put two Cargo Boxes on the lift.',
   conveyor: 'Add a Conveyor Belt, turned by a motor.',
+  claw: 'Add a Claw (Motion parts), wired to a pin.',
   colorSensor: 'Add a Color Sensor looking down at the belt.',
 }
 

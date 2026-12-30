@@ -3,7 +3,7 @@ import type { Assembly } from '../parts/assembly'
 import { STUD, U, partSize } from '../parts/catalog'
 import { props } from '../physics/sensors'
 import type { Simulation } from '../physics/simulation'
-import type { Item } from '../missions/story'
+import type { Crate, Item } from '../missions/story'
 
 /** A parcel's size (m): a one-stud cube. And the colors a Color Sensor reads them as. */
 const SIZE = STUD
@@ -22,12 +22,49 @@ export function createParcels(scene: THREE.Scene) {
     return part ? { part, mesh: meshes.get(part.id)! } : null
   }
 
+  // A story's crates: shown where they start while building, loose physics boxes from Play on. And the pad they go to.
+  const crates: THREE.Mesh[] = []
+  let staged = '', live = false
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(1, 0.003, 1), new THREE.MeshStandardMaterial({ color: 0x5fd47a, roughness: 0.9 })) // a thin tile: drawn flat on the mat it flickers
+  pad.position.y = 0.0015
+  pad.visible = false
+  scene.add(pad)
+
   return {
-    /** Takes every parcel away (Stop, or a new Play). */
+    /** Takes every parcel away (Stop, or a new Play); crates go back to where they start. */
     clear(): void {
       for (const { mesh } of dropped) { scene.remove(mesh); (mesh.material as THREE.Material).dispose() }
       dropped.length = 0
       props.length = 0
+      live = false
+      staged = ''
+    },
+    /** Shows the story's crates where they start and its pad (none: hides them). Call every frame; it only rebuilds on a change. */
+    stage(list: { x: number; z: number; color: string }[], spot: { x: number; z: number; size: number } | null): void {
+      pad.visible = !!spot
+      if (spot) { pad.position.x = spot.x; pad.position.z = spot.z; pad.scale.set(spot.size, 1, spot.size) }
+      const key = JSON.stringify(list)
+      if (live || key === staged) return
+      staged = key
+      for (const mesh of crates) { scene.remove(mesh); (mesh.material as THREE.Material).dispose() }
+      crates.length = 0
+      for (const c of list) {
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: HEX[c.color] ?? 0x888888, roughness: 0.7 }))
+        mesh.castShadow = true
+        mesh.position.set(c.x, SIZE / 2 + 0.0005, c.z)
+        scene.add(mesh)
+        crates.push(mesh)
+      }
+    },
+    /** Play: the crates become loose physics boxes (once a run). */
+    start(sim: Simulation): void {
+      if (live) return
+      live = true
+      for (const mesh of crates) { sim.addProp(mesh, new THREE.Vector3(SIZE, SIZE, SIZE)); props.push(mesh) }
+    },
+    /** Where each crate is now: the middle of its bottom (m), and whether a Claw holds it. */
+    crates(sim: Simulation | null): Crate[] {
+      return crates.map((m) => ({ x: m.position.x, y: m.position.y - SIZE / 2, z: m.position.z, held: !!sim?.isHeld(m) }))
     },
     /** Drops the parcels that are due by time t (s), onto the belt's start end, just above it. Call every frame while playing. */
     update(sim: Simulation, drops: { t: number; color: string }[], t: number, dt: number, assembly: Assembly, meshes: Map<number, THREE.Object3D>): void {

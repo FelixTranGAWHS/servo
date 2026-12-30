@@ -27,6 +27,7 @@ export const PHYSICS = {
   beltGrip: 0.8, // how hard a Conveyor Belt pulls what sits on it toward its speed, like friction (× weight)
   parcelFriction: 0.3, // a story's cardboard parcels on plastic: they slide along a fence or arm easily
   beltSlide: 0.1, // its friction any other way: low, so a fence across it can slide parcels off its side (beltGrip does the carrying)
+  clawLoad: 0.5, // kg: the most a Claw can grab (heavier things, like the robot it's built on, slip out)
   hingeFriction: 0.004, // N·m a free Hinge or Turntable takes to turn: a little, so a bump doesn't swing it forever
   servoFriction: 0.05, // N·m it takes to turn the horn by hand with no signal (its gears resist)
 }

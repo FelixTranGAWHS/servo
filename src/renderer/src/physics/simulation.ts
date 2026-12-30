@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { ELECTRIC, PHYSICS } from './config'
-import { BELT_ROLLER, CASTER, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
+import { BELT_ROLLER, CASTER, CLAW, GEAR, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
 import { cellsOf, gearRadius, isBattery, isPivot, isRack, isRod, shaftAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
@@ -39,6 +39,11 @@ export class Simulation {
    * own +z on top), and its cleats' mesh, slid to show it running.
    */
   private belts: { part: Part; body: RAPIER.RigidBody; collider: RAPIER.Collider; drive: { motor: Part; ratio: number } | null; speed: number; run: number; cleats: THREE.Object3D | null; spacing: number }[] = []
+  /**
+   * Every Claw: its body, its servo's angle now and the program's goal (degrees: 90 open, 0 shut, null limp), its jaws'
+   * meshes, the gap they've closed to (each jaw's inside face from the middle, m), and the grip holding what it grabbed.
+   */
+  private claws: { part: Part; body: RAPIER.RigidBody; angle: number; goal: number | null; jaws: THREE.Object3D[]; gap: number; grip: RAPIER.ImpulseJoint | null; held: RAPIER.RigidBody | null }[] = []
   private leftover = 0 // seconds not yet simulated
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
@@ -185,6 +190,10 @@ export class Simulation {
       if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(shaft.id)!, wheel: bodyOf.get(rack.id)!, axis: slide, reach })
       else { joint.setMotorMaxForce(PHYSICS.axleFriction / reach); joint.configureMotorVelocity(0, 1) }
     }
+    for (const part of assembly.parts.filter((p) => p.type === 'claw')) {
+      const jaws = (meshes.get(part.id)?.children[0]?.userData.jaws as THREE.Object3D[] | undefined) ?? []
+      this.claws.push({ part, body: bodyOf.get(part.id)!, angle: 90, goal: null, jaws, gap: CLAW.open, grip: null, held: null })
+    }
     this.setMotorPowers(() => 0)
     this.setServos(() => null)
   }
@@ -194,6 +203,7 @@ export class Simulation {
    * then it goes limp and only its gears' friction holds it.
    */
   setServos(goalOf: (servo: Part) => number | null): void {
+    for (const c of this.claws) c.goal = goalOf(c.part)
     for (const s of this.servos) {
       if (s.free) continue // a Turntable or Hinge has no motor
       const deg = goalOf(s.part)
@@ -318,6 +328,7 @@ export class Simulation {
     while (this.leftover >= PHYSICS.timestep) {
       this.stepServos(PHYSICS.timestep)
       this.stepBelts(PHYSICS.timestep)
+      this.stepClaws(PHYSICS.timestep)
       this.world.step()
       this.measureServos()
       this.leftover -= PHYSICS.timestep
@@ -364,6 +375,59 @@ export class Simulation {
   }
 
   /**
+   * Each Claw's jaws close (or open) at its servo's speed. Closing, once both jaws touch the same loose thing (no heavier
+   * than clawLoad), the claw holds it: a fixed joint, the simplest grip that can't slip or jitter (real grabbing by
+   * friction is unstable in physics). Opening, or losing its signal, lets it go.
+   */
+  private stepClaws(dt: number): void {
+    const q = new THREE.Quaternion(), at = new THREE.Vector3()
+    for (const c of this.claws) {
+      const goal = c.goal ?? c.angle, step = (PHYSICS.servoSpeed * 180) / Math.PI * dt
+      const opening = goal > c.angle + 0.5 || c.goal === null
+      if (c.grip && opening) { this.world.removeImpulseJoint(c.grip, true); c.grip = null; c.held = null }
+      if (c.grip) continue // the jaws rest on what they hold
+      const closing = goal < c.angle
+      c.angle += Math.max(-step, Math.min(step, goal - c.angle))
+      c.gap = CLAW.shut + ((CLAW.open - CLAW.shut) * Math.max(0, Math.min(90, c.angle))) / 90
+      c.jaws.forEach((jaw, i) => { jaw.position.x = (i ? 1 : -1) * (c.gap + CLAW.thick / 2) })
+      if (!closing || c.jaws.length < 2) continue
+      // What each jaw (at its gap now) touches: the claw's frame in the world is its body's turn on top of how it was built.
+      const r = c.body.rotation(), t = c.body.translation()
+      const body = new THREE.Quaternion(r.x, r.y, r.z, r.w)
+      q.copy(body).multiply(partQuaternion(c.part))
+      const shape = new RAPIER.Cuboid(CLAW.thick / 2, CLAW.tall / 2, CLAW.reach / 2)
+      const touched = c.jaws.map((jaw, i) => {
+        const inner = jaw.children[0].position // the jaw's middle, in the claw's frame
+        at.set((i ? 1 : -1) * (c.gap + CLAW.thick / 2), inner.y, inner.z).applyQuaternion(partQuaternion(c.part)).add(partCenter(c.part))
+        at.applyQuaternion(body).add(t as THREE.Vector3)
+        const hit = new Set<RAPIER.RigidBody>()
+        this.world.intersectionsWithShape(at, q, shape, (other) => { const b = other.parent(); if (b && b !== c.body && b.mass() <= PHYSICS.clawLoad) hit.add(b); return true }, RAPIER.QueryFilterFlags.ONLY_DYNAMIC)
+        return hit
+      })
+      const held = [...touched[0]].find((b) => touched[1].has(b))
+      if (!held) continue
+      // Hold it where it is now: both frames line up with the world's, at the jaws' middle.
+      const mid = c.jaws[0].children[0].position.clone().setX(0).applyQuaternion(partQuaternion(c.part)).add(partCenter(c.part))
+      const world = mid.clone().applyQuaternion(body).add(t as THREE.Vector3)
+      const hr = held.rotation(), ht = held.translation(), hq = new THREE.Quaternion(hr.x, hr.y, hr.z, hr.w)
+      const local = world.clone().sub(ht as THREE.Vector3).applyQuaternion(hq.clone().invert())
+      const f1 = body.clone().invert(), f2 = hq.clone().invert()
+      c.grip = this.world.createImpulseJoint(RAPIER.JointData.fixed(mid, f1, local, f2), c.body, held, true)
+      c.grip.setContactsEnabled(false)
+      c.held = held
+    }
+  }
+
+  /** Whether a Claw holds this loose box (a story's crate) now. */
+  isHeld(mesh: THREE.Object3D): boolean {
+    const body = this.links.find((l) => l.mesh === mesh)?.body
+    return !!body && this.claws.some((c) => c.held === body)
+  }
+
+  /** Each Claw's servo angle now (degrees: 90 open, 0 shut). */
+  clawAngle(id: number): number | null { return this.claws.find((c) => c.part.id === id)?.angle ?? null }
+
+  /**
    * Adds a loose box (a story's parcel) at this spot, size in meters, its mesh following it. Gone when the run ends.
    */
   addProp(mesh: THREE.Object3D, size: THREE.Vector3): void {
@@ -387,6 +451,7 @@ export class Simulation {
       mesh.quaternion.copy(homeTurn)
     }
     for (const s of this.servos) if (s.hornMesh) s.hornMesh.rotation[s.spin] = 0
+    for (const c of this.claws) c.jaws.forEach((jaw, i) => { jaw.position.x = (i ? 1 : -1) * (CLAW.open + CLAW.thick / 2) })
     this.world.free()
   }
 }

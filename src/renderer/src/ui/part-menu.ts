@@ -120,7 +120,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       if (onOnePin(item.type) && item.gpio !== undefined) {
         rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
-        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : `${onePinClass(item.type)}(${item.gpio})`])
+        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : item.type === 'claw' ? `claw = Claw(${item.gpio})\nclaw.close()` : `${onePinClass(item.type)}(${item.gpio})`])
         if (item.type === 'servo') {
           const on = assembly.onServoHorn(item.id)
           rows.push(['On its horn', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet'])
@@ -128,6 +128,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         }
         rows.push(['About', item.type === 'servo'
           ? 'Turns its horn to an angle (0–180°) and holds it.'
+          : item.type === 'claw'
+          ? 'Its jaws reach out the front. close() grabs what is between them (up to 0.5 kg); open() lets go.'
           : item.type === 'button'
           ? 'Click it during Play to press it.'
           : item.type === 'buzzer'

@@ -59,6 +59,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   motion: { name: 'Motion Sensor', w: 1, h: 2, d: 1, color: 0x2f7d4f }, // PIR: a white dome that sees warm bodies move
   lightSensor: { name: 'Light Sensor', w: 1, h: 2, d: 1, color: 0x2a3f8f }, // an LDR: its little window (facing +z) sees how bright it is
   servo: { name: 'Servo Motor', w: 1, h: 2, d: 1, color: 0x2b59c3 }, // turns its white horn (on top) to an angle and holds it
+  claw: { name: 'Claw', w: 2, h: 2, d: 1, color: 0x3a3f47 }, // a gripper with its own little servo: two jaws reach out its front (+z)
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   line: { name: 'Line Sensor', w: 1, h: 1, d: 1, color: 0x1e4d3a }, // infrared, looks down from an arm like the Color Sensor's: line or no line
   adc: { name: 'MCP3008 Chip', w: 2, h: 1, d: 1, color: 0x1f6f4a }, // an analog-to-digital converter: lets the Pi read knobs and joysticks (8 channels)
@@ -167,7 +168,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -523,6 +524,38 @@ function servoModel(ghost?: THREE.Material): THREE.Group {
   g.userData.pins = { signal: new THREE.Vector3(-0.016, wireY, 0.0026), ground: new THREE.Vector3(-0.016, wireY, -0.0026) }
   return g
 }
+/**
+ * Where a Claw's jaws are, in its own frame (m): they reach CLAW.reach out of its front face, and slide apart in x from
+ * CLAW.shut to CLAW.open (each jaw's inside face, from the middle). What's between them when it closes is held.
+ */
+export const CLAW = { reach: 0.05, open: 0.046, shut: 0.008, thick: 0.005, tall: 0.022 }
+/**
+ * Claw: a dark case on a 2 × 1 stud mount with its servo inside, and two orange jaws that reach out of the front (+z).
+ * userData.jaws: the two jaws (x < 0 first); the simulation slides them. userData.pins: the servo's wire ends.
+ */
+function clawModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 2, 1)
+  const caseH = LAYER - MOUNT_TOP - 0.001
+  put(g, new THREE.BoxGeometry(2 * STUD - 0.006, caseH, STUD - 0.006), mat(partMaterial('claw')), 0, MOUNT_TOP + caseH / 2, 0, true)
+  const front = STUD / 2, y = MOUNT_TOP + caseH / 2
+  put(g, new THREE.BoxGeometry(2 * CLAW.open + 2 * CLAW.thick, 0.004, 0.006), mat(barMetal), 0, y, front + 0.003) // the rail the jaws slide on
+  const jaws = [-1, 1].map((side) => {
+    const jaw = new THREE.Group()
+    jaw.position.x = side * (CLAW.open + CLAW.thick / 2)
+    put(jaw, new THREE.BoxGeometry(CLAW.thick, CLAW.tall, CLAW.reach), mat(jawOrange), 0, y, front + CLAW.reach / 2, true)
+    g.add(jaw)
+    return jaw
+  })
+  const wireY = MOUNT_TOP + 0.004
+  const wires = [[-0.0026, wireBrown], [0, wireRed], [0.0026, wireOrange]] as const
+  for (const [z, wire] of wires) put(g, alongX(new THREE.CylinderGeometry(0.0009, 0.0009, 0.006, 8)), mat(wire), -STUD + 0.001, wireY, z)
+  g.userData.jaws = jaws
+  g.userData.pins = { signal: new THREE.Vector3(-STUD - 0.002, wireY, 0.0026), ground: new THREE.Vector3(-STUD - 0.002, wireY, -0.0026) }
+  return g
+}
+const jawOrange = plastic(0xf08a24)
 const wireBrown = plastic(0x5b3a24)
 const wireOrange = plastic(0xf08a24)
 const pirDome = new THREE.MeshStandardMaterial({ color: 0xf4f4ef, roughness: 0.55 })

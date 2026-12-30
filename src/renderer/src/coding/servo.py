@@ -451,6 +451,19 @@ class AngularServo:
         self.angle = None
 
 
+class Claw(AngularServo):
+    """A Claw: a gripper worked by its own little servo on one pin. open() spreads its jaws (90°), close() shuts them (0°)."""
+
+    def __init__(self, pin, **_):
+        super().__init__(pin, initial_angle=90, min_angle=0, max_angle=180)
+
+    def open(self):
+        self.angle = 90
+
+    def close(self):
+        self.angle = 0
+
+
 gpiozero = types.ModuleType("gpiozero")
 gpiozero.Motor, gpiozero.LED, gpiozero.Button, gpiozero.Buzzer, gpiozero.DistanceSensor = Motor, LED, Button, Buzzer, DistanceSensor
 servo = types.ModuleType("servo")
@@ -469,5 +482,6 @@ oled = types.ModuleType("oled")
 oled.OLED = OLED
 sys.modules["oled"] = oled
 gpiozero.AngularServo = servo.AngularServo = AngularServo
+servo.Claw = Claw
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

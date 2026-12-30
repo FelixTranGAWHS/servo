@@ -145,3 +145,17 @@ test('a Servo Motor draws a little holding still and up to its stall current pus
   assert.deepEqual(step(0), [{ id: servo.id, kind: 'servo', amps: ELECTRIC.servoIdleAmps }])
   assert.deepEqual(step(1), [{ id: servo.id, kind: 'servo', amps: ELECTRIC.servoStallAmps }])
 })
+
+test('Solar Panels give back what they catch: less drain, and a battery charges when they give more than the build draws', () => {
+  const { a } = build({ driver: false })
+  const dark = new PowerSystem(a), sunny = new PowerSystem(a), lots = new PowerSystem(a)
+  dark.charge = sunny.charge = lots.charge = 0.5
+  const draw = dark.step(60, []).amps
+  const r = sunny.step(60, [], () => 0, () => 0, 0.5)
+  assert.ok(Math.abs(r.solar - 0.5 * ELECTRIC.solarAmps) < 1e-9)
+  assert.ok(sunny.charge < 0.5 && sunny.charge > dark.charge) // the Pi alone draws more than half a panel gives
+  const share = (draw / ELECTRIC.solarAmps) * 2 // more sun than it draws
+  lots.step(60, [], () => 0, () => 0, share)
+  assert.ok(lots.charge > 0.5)
+  assert.equal(lots.step(1, [], () => 0, () => 0, share).timeLeft, null) // nothing drains it
+})

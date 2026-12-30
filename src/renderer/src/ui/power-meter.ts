@@ -100,6 +100,7 @@ export function createPowerMeter(assembly: Assembly) {
       list.append(row)
     }
     out.push(list)
+    if (r.solar > 0.001) out.push(note(`☀ Solar Panel${assembly.parts.filter((p) => p.type === 'solar').length > 1 ? 's' : ''}: +${amps(r.solar)} back into the battery.`, 'pm-note soft'))
     if (r.low) out.push(note(`⚠ Under-voltage: the battery sagged below ${ELECTRIC.piLowVolts} V. Try fewer motors, or a Li-ion pack.`, 'pm-note warn'))
     return out
   }

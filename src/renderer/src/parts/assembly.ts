@@ -10,7 +10,7 @@ export type PartType =
   | 'rod4' | 'rod8' | 'rod12'
   | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12' | 'conveyor'
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'claw'
-  | 'driver' | 'battery' | 'battery2s' // 'battery' is the 4 × AA pack
+  | 'driver' | 'battery' | 'battery2s' | 'solar' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
   | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'oled' | 'temp' | 'moisture' | 'relay' | 'fan' | 'pump'
   | 'distance' | 'color'

@@ -7,7 +7,7 @@ import type { Crate, Item } from '../missions/story'
 
 /** A parcel's size (m): a one-stud cube. And the colors a Color Sensor reads them as. */
 const SIZE = STUD
-const HEX: Record<string, number> = { red: 0xe53935, blue: 0x1e63d6, green: 0x2bbf4a, yellow: 0xf2c200 }
+const HEX: Record<string, number> = { red: 0xe53935, blue: 0x1e63d6, green: 0x2bbf4a, yellow: 0xf2c200, rock: 0x6e4a3a }
 
 /**
  * A story's parcels: small colored boxes dropped onto the start (−z end) of the build's first Conveyor Belt while it plays.

@@ -56,6 +56,7 @@ export const ELECTRIC = {
   ledAmps: 0.01, // A one LED draws fully on, through its built-in resistor (10 mm LEDs run at 10–20 mA)
   servoIdleAmps: 0.01, // A a Servo Motor draws holding still with no load (its circuit board)
   servoStallAmps: 1.2,
+  solarAmps: 0.25, // A a Solar Panel gives the battery in full sun, facing it (a 6 V, 1.5 W panel); less as it tilts away
   relayAmps: 0.07, // A a relay module's coil draws while it's on (5 V modules: 60–80 mA)
   fanAmps: 0.15, // A a small 5 V fan draws while it runs (40 mm fans: 0.1–0.2 A)
   pumpAmps: 0.3, // A a small water pump draws while it runs (3–6 V mini pumps: 0.1–0.4 A)

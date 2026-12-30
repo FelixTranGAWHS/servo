@@ -29,17 +29,18 @@ import { createLineMission } from './ui/line-mission'
 import { MotionSensors, readColors, readDistances, readLights, readLines, readLimits, type ColorReading, type DistanceReading, type LightReading, type LineReading, type MotionReading } from './physics/sensors'
 import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
-import { createHolograms } from './ui/holograms'
+import { createHolograms, onShaft, teeth } from './ui/holograms'
 import { createFloorTape } from './ui/floor-tape'
 import { askToReplace, toBlockly } from './ui/solution-box'
 import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
-import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene } from './ui/story-scenery'
+import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene, marsScene } from './ui/story-scenery'
 import { elevator } from './missions/elevator'
 import { warehouseSorter } from './missions/sorter'
 import { pickAndPlace } from './missions/pick-place'
+import { marsRover } from './missions/mars-rover'
 import { createParcels } from './ui/parcels'
 import { serverRoom } from './missions/server-room'
 import { greenhouse } from './missions/greenhouse'
@@ -236,6 +237,11 @@ function useSolution(s: Solution): void {
   if (s.blocks) return void useBlocks(s.blocks)
   for (const h of holograms.missing(s.parts)) {
     const [x, y, z, w, hh, d] = h.box
+    if (onShaft(h.type)) { // a gear or wheel goes on the end of the shaft there
+      const shaft = assembly.parts.find((p) => p.x === x && p.y === y && p.z === z)
+      if (shaft) tool.addWheel(shaft.id, h.side ?? 1, teeth(h.type))
+      continue
+    }
     const part = tool.addPart(h.type as PartType, { x, y, z, w, h: hh, d }, h.rot ?? 0, h.up as Dir | undefined)
     if (part && h.gpio !== undefined) part.gpio = h.gpio
   }
@@ -255,6 +261,7 @@ const stories = [
   storyOf({ make: () => petFeeder(), scenery: kitchenScene(BOWL, BED), walls: [], view: { position: [0.85, 0.6, 1.4], target: [0.3, 0.03, 0.15] } }),
   storyOf({ make: () => warehouseSorter(), scenery: warehouseScene, walls: [], view: { position: [0.7, 0.55, 0.9], target: [0.15, 0.05, 0.2] } }),
   storyOf({ make: () => elevator(), scenery: stockroomScene, walls: [], view: { position: [0.6, 0.5, 0.8], target: [0.12, 0.2, 0.14] } }),
+  storyOf({ make: () => marsRover(), scenery: marsScene, walls: [], view: { position: [0.7, 0.45, 0.7], target: [0.15, 0.03, 0.1] } }),
   storyOf({ make: () => pickAndPlace(), scenery: warehouseScene, walls: [], view: { position: [0.62, 0.32, 0.72], target: [0.26, 0.05, 0.26] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
@@ -275,7 +282,8 @@ const missions = setupMissionMenu([
   { id: 'petFeeder', title: 'Pet feeder', about: 'Breakfast at 7, dinner at 5. No snacks.', set: stories[9].set },
   { id: 'elevator', title: 'Elevator', about: 'Lift two boxes one floor. Too heavy? Gear down.', set: stories[11].set },
   { id: 'sorter', title: 'Warehouse sorter', about: 'Red parcels off the side, blue to the end.', set: stories[10].set },
-  { id: 'pickPlace', title: 'Pick and place', about: 'A robot arm with a claw moves a crate.', set: stories[12].set },
+  { id: 'pickPlace', title: 'Pick and place', about: 'A robot arm with a claw moves a crate.', set: stories[13].set },
+  { id: 'marsRover', title: 'Mars rover', about: 'Grab a rock sample; keep the panel in the sun.', set: stories[12].set },
 ])
 
 const file = setupFileMenu({
@@ -397,6 +405,11 @@ runner.sensors = () => ({
 const LED_COLOR: Partial<Record<string, string>> = { led: 'red', ledYellow: 'yellow', ledGreen: 'green' }
 const fly = setupFlyKeys(view.camera, view.controls)
 const clock = new THREE.Clock()
+/** How much sun each Solar Panel catches (0–1): the light, times how straight its cells face the sun (straight up if no story sets it). */
+function solarShares(sun: { x: number; y: number; z: number } | null): number[] {
+  const to = new THREE.Vector3(sun?.x ?? 0, sun?.y ?? 1, sun?.z ?? 0).normalize(), ambient = lightPanel.light().ambient
+  return assembly.parts.filter((p) => p.type === 'solar').map((p) => ambient * Math.max(0, new THREE.Vector3(0, 1, 0).applyQuaternion(meshes.get(p.id)!.quaternion).dot(to)))
+}
 view.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta() // seconds since last frame
   elapsed += dt
@@ -408,7 +421,7 @@ view.renderer.setAnimationLoop(() => {
   if (sim && power) {
     power.unlimited = meter.unlimited() // can be switched while playing
     const motors = assembly.parts.filter((p) => p.type === 'motor')
-    reading = power.step(Math.min(dt, 0.1), motors.map((motor) => ({ motor, power: runner.motorPower(motor), speed: sim!.motorSpeed(motor.id) })), (g) => runner.pin(g), (s) => sim!.servoEffort(s.id))
+    reading = power.step(Math.min(dt, 0.1), motors.map((motor) => ({ motor, power: runner.motorPower(motor), speed: sim!.motorSpeed(motor.id) })), (g) => runner.pin(g), (s) => sim!.servoEffort(s.id), solarShares(story?.sun() ?? null).reduce((a, b) => a + b, 0))
     for (const b of reading.burnt) burnouts.burn(b.motor, b.end, b.gpio)
     if (reading.state === 'empty' && runner.running) {
       runner.stop()
@@ -483,10 +496,11 @@ view.renderer.setAnimationLoop(() => {
     servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
     items: story ? parcels.items(assembly, meshes) : [],
     crates: parcels.crates(sim),
+    solar: Math.max(0, ...solarShares(story?.sun() ?? null)),
     cargo: story ? assembly.parts.filter((p) => p.type === 'cargo').map((p) => new THREE.Box3().setFromObject(meshes.get(p.id)!).min.y) : [],
     has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
       temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump'),
-      cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor'), conveyor: has((p) => p.type === 'conveyor'), colorSensor: has((p) => p.type === 'color'), claw: has((p) => p.type === 'claw') },
+      cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor'), conveyor: has((p) => p.type === 'conveyor'), colorSensor: has((p) => p.type === 'color'), claw: has((p) => p.type === 'claw'), solar: has((p) => p.type === 'solar') },
   }, dt)
   holograms.show(sim ? [] : [...lesson.holograms(), ...(story?.holograms() ?? [])]) // not while it runs: they'd sit in the way
   holograms.update(elapsed)

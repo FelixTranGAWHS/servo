@@ -74,6 +74,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   fan: { name: 'Fan', w: 1, h: 3, d: 1, color: 0x26292e }, // a 40 mm fan standing up, blowing +z
   pump: { name: 'Water Pump', w: 1, h: 2, d: 1, color: 0x26292e }, // a small pump with a tube that pours forward (+z)
   distance: { name: 'Distance Sensor', w: 1, h: 2, d: 1, color: 0x1d5fa8 }, // ultrasonic: two eyes send a click and time its echo
+  solar: { name: 'Solar Panel', w: 2, h: 1, d: 2, color: 0x1b2f5e }, // charges the Battery Pack in sunlight: its cells face its top (+y)
   cargo: { name: 'Cargo Box', w: 2, h: 3, d: 2, color: 0xc08a4e }, // cardboard brown; studs on top so it can be stacked or built on
 }
 
@@ -162,13 +163,13 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump' || type === 'bracket' || type === 'bracket2' || type === 'hinge' || type === 'turntable' || type.startsWith('rack') || type === 'conveyor') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump' || type === 'bracket' || type === 'bracket2' || type === 'hinge' || type === 'turntable' || type.startsWith('rack') || type === 'conveyor' || type === 'solar') {
     mesh = new THREE.Mesh(type.startsWith('bracket') ? bracketHitBox(W, H, D) : blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' ? servoModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -556,6 +557,19 @@ function clawModel(ghost?: THREE.Material): THREE.Group {
   return g
 }
 const jawOrange = plastic(0xf08a24)
+/** Solar Panel: a silver frame on a 2 × 2 stud mount, with a 4 × 4 grid of dark blue cells facing up. */
+function solarModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 2, 2)
+  const top = LAYER / 2, size = 2 * STUD - 0.002, cell = (size - 0.008) / 4
+  put(g, new THREE.BoxGeometry(size, top - MOUNT_TOP, size), mat(barMetal), 0, (top + MOUNT_TOP) / 2, 0, true)
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
+    put(g, new THREE.BoxGeometry(cell - 0.001, 0.0006, cell - 0.001), mat(solarCell), (i - 1.5) * cell, top + 0.0003, (k - 1.5) * cell)
+  }
+  return g
+}
+const solarCell = new THREE.MeshStandardMaterial({ color: 0x1b2f5e, roughness: 0.25, metalness: 0.3 })
 const wireBrown = plastic(0x5b3a24)
 const wireOrange = plastic(0xf08a24)
 const pirDome = new THREE.MeshStandardMaterial({ color: 0xf4f4ef, roughness: 0.55 })

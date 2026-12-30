@@ -28,6 +28,8 @@ export interface PowerReading {
   low: boolean
   /** Motors that really run: power -1–1 from the program, and the volts they get. */
   drive: Map<number, { power: number; volts: number }>
+  /** Current the Solar Panels put back into the battery now (A). */
+  solar: number
   /** Pins that burnt out this step. */
   burnt: { motor: Part; end: WireEnd; gpio: number }[]
 }
@@ -86,14 +88,15 @@ export class PowerSystem {
     return relay?.gpio !== undefined && this.assembly.hasPi() && pin(relay.gpio) > 0
   }
 
-  step(dt: number, demands: MotorDemand[], pin: (gpio: number) => number = () => 0, servoEffort: (servo: Part) => number = () => 0): PowerReading {
+  /** solar: how much sun the Solar Panels catch, added up (each 0–1: the light, times how straight they face the sun). */
+  step(dt: number, demands: MotorDemand[], pin: (gpio: number) => number = () => 0, servoEffort: (servo: Part) => number = () => 0, solar = 0): PowerReading {
     const battery = this.assembly.battery()
     const type = battery?.type as BatteryType | undefined
     const state: PowerState = this.unlimited ? 'unlimited' : !battery ? 'no-battery' : battery.off ? 'off' : this.charge <= 0 ? 'empty' : 'ok'
     const open = this.unlimited ? RATED : type ? openVolts(type, this.charge) : 0
     const reading: PowerReading = {
       state, volts: open, openVolts: open, amps: 0, watts: 0, charge: this.unlimited ? 1 : this.charge, timeLeft: null,
-      usedMah: this.usedAh * 1000, loads: [], low: false, drive: new Map(), burnt: [],
+      usedMah: this.usedAh * 1000, loads: [], low: false, drive: new Map(), burnt: [], solar: 0,
     }
     if (state !== 'ok' && state !== 'unlimited') return reading // the Servo Pi is off: nothing runs and no pin can burn
 
@@ -145,14 +148,17 @@ export class PowerSystem {
     for (const d of running) reading.drive.set(d.motor.id, { power: Math.max(-1, Math.min(1, d.power)), volts: motorVolts(volts) })
 
     // Drain the battery, and guess the time left from the current smoothed over a few seconds (so it doesn't jump around).
-    this.smoothAmps += (amps - this.smoothAmps) * Math.min(1, dt / 2 + (this.smoothAmps === 0 ? 1 : 0))
+    // Solar Panels charge the battery: what drains it is the draw less what they give (more sun than draw: it fills up).
+    reading.solar = this.unlimited ? 0 : solar * ELECTRIC.solarAmps
+    const net = amps - reading.solar
+    this.smoothAmps += (net - this.smoothAmps) * Math.min(1, dt / 2 + (this.smoothAmps === 0 ? 1 : 0))
     if (!this.unlimited) {
       const capacityAh = BATTERIES[type!].capacityMah / 1000
       this.usedAh += (amps * dt) / 3600
-      this.charge = Math.max(0, this.charge - (amps * dt) / 3600 / capacityAh)
+      this.charge = Math.max(0, Math.min(1, this.charge - (net * dt) / 3600 / capacityAh))
       reading.charge = this.charge
       reading.usedMah = this.usedAh * 1000
-      reading.timeLeft = (this.charge * capacityAh / this.smoothAmps) * 3600
+      reading.timeLeft = this.smoothAmps > 0 ? (this.charge * capacityAh / this.smoothAmps) * 3600 : null
     }
     return reading
   }

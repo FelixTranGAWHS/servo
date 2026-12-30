@@ -34,6 +34,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'pi', name: 'Servo Pi', desc: 'runs your code' },
     { tool: 'driver', name: 'Motor Driver', desc: 'lets the Pi run 2 motors' },
     { tool: 'battery', name: 'Battery Pack', desc: 'powers your build', sizes: ['battery', 'battery2s'] },
+    { tool: 'solar', name: 'Solar Panel', desc: 'charges the battery in sunlight: face it at the sun' },
     { tool: 'led', name: 'LED', desc: 'lights up from code', sizes: ['led', 'ledYellow', 'ledGreen'] },
     { tool: 'button', name: 'Push Button', desc: 'press it while your program runs' },
     { tool: 'buzzer', name: 'Buzzer', desc: 'beeps from code' },

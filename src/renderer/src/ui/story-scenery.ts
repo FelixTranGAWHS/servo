@@ -402,3 +402,17 @@ export function kitchenScene(bowl: { x: number; z: number }, bed: { x: number; z
     return passThrough(g)
   }
 }
+
+/** Mars: rusty red ground with scattered rocks, a lander behind the build (its ramp comes down to the mat), and hills. */
+export function marsScene(): THREE.Group {
+  const g = new THREE.Group()
+  floorPatch(g, 0xb5562f, -0.9, 1.3, -0.9, 1.3)
+  for (const [x, z, s] of [[-0.5, -0.4, 0.06], [0.9, -0.5, 0.08], [-0.6, 0.9, 0.05], [1.0, 0.8, 0.07], [0.45, -0.7, 0.04]]) block(g, 0x7a3a22, x, x + s, 0, s * 0.7, z, z + s)
+  block(g, 0xd9d9d6, 0.0, 0.36, 0.08, 0.26, 0.75, 1.0) // the lander's body
+  block(g, 0xd4a017, 0.02, 0.34, 0.26, 0.28, 0.77, 0.98) // its gold foil top
+  for (const [x, z] of [[0.0, 0.75], [0.33, 0.75], [0.0, 0.97], [0.33, 0.97]]) block(g, 0x8a8f96, x, x + 0.03, 0, 0.08, z, z + 0.03) // its legs
+  block(g, 0x8a8f96, 0.1, 0.26, 0, 0.01, 0.6, 0.75) // the ramp down
+  for (const [x0, x1] of [[-0.9, -0.3], [0.7, 1.3]]) block(g, 0x9c4a2a, x0, x1, 0, 0.12, -0.9, -0.75) // low hills, far off
+  buildMat(g)
+  return passThrough(g)
+}

@@ -25,6 +25,7 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
   const clawOptions = onePinOptions(claws, '(add a Claw first)')
   const spinOptions = onePinOptions(() => spinners().filter((p) => p.type === 'servo360'), '(add a Continuous Servo first)')
   const stepperOptions = onePinOptions(() => spinners().filter((p) => p.type === 'stepper'), '(add a Stepper Motor first)')
+  const encoderOptions = onePinOptions(() => spinners().filter((p) => p.type === 'encoder'), '(add a Wheel Encoder first)')
   const sliderOptions = onePinOptions(() => spinners().filter((p) => p.type === 'actuator' || p.type === 'solenoid'), '(add a Linear Actuator or Solenoid first)')
   const rgbOptions = (): [string, string][] => rgbs().length ? rgbs().map((p): [string, string] => [`RGB LED #${p.id}`, String(p.id)]) : [['(add an RGB LED first)', 'none']]
   /** Each Knob, and each Joystick's x and y: its id, and ':y' for a joystick's y. */
@@ -172,6 +173,23 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.setOutput(true, 'Number')
         this.setColour(290)
         this.setTooltip('How warm the air is at the Temperature Sensor, in °C. A room is about 21.')
+      },
+    },
+    servo_encoder: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('steps of').appendField(new Blockly.FieldDropdown(encoderOptions), 'ENCODER')
+        this.setOutput(true, 'Number')
+        this.setColour(290)
+        this.setTooltip('How many steps the Wheel Encoder has counted: 20 for each turn of its motor.')
+      },
+    },
+    servo_encoder_reset: {
+      init(this: Blockly.Block) {
+        this.appendDummyInput().appendField('reset').appendField(new Blockly.FieldDropdown(encoderOptions), 'ENCODER')
+        this.setPreviousStatement(true)
+        this.setNextStatement(true)
+        this.setColour(290)
+        this.setTooltip('Start the Wheel Encoder\'s count again from 0.')
       },
     },
     servo_hour: {
@@ -402,11 +420,11 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
       return js ? `${name}.color = [${c}];\n` : `${name}.color = (${c})\n`
     }
     /** The variable for the part a block's dropdown picks, set up once at the top (like LED(4)); null if it's gone. */
-    const onePinVar = (part: Part | undefined, kind: 'Button' | 'Buzzer' | 'MotionSensor' | 'LightSensor' | 'LineSensor' | 'OutputDevice' | 'TemperatureSensor'): string | null => {
+    const onePinVar = (part: Part | undefined, kind: 'Button' | 'Buzzer' | 'MotionSensor' | 'LightSensor' | 'LineSensor' | 'OutputDevice' | 'TemperatureSensor' | 'WheelEncoder'): string | null => {
       if (part?.gpio === undefined) return null
-      const name = `${part.type === 'limit' ? 'limit_switch' : part.type === 'relay' ? 'relay' : kind === 'TemperatureSensor' ? 'temperature_sensor' : kind === 'MotionSensor' ? 'motion_sensor' : kind === 'LightSensor' ? 'light_sensor' : kind === 'LineSensor' ? 'line_sensor' : kind.toLowerCase()}_${part.id}`
+      const name = `${part.type === 'limit' ? 'limit_switch' : part.type === 'relay' ? 'relay' : kind === 'TemperatureSensor' ? 'temperature_sensor' : kind === 'WheelEncoder' ? 'encoder' : kind === 'MotionSensor' ? 'motion_sensor' : kind === 'LightSensor' ? 'light_sensor' : kind === 'LineSensor' ? 'line_sensor' : kind.toLowerCase()}_${part.id}`
       defs(gen)[name] = js ? `const ${name} = new ${kind}(${part.gpio})` : `${name} = ${kind}(${part.gpio})`
-      if (!js) defs(gen)[`import_gpiozero_${kind}`] = `from ${kind === 'TemperatureSensor' ? 'servo' : 'gpiozero'} import ${kind}`
+      if (!js) defs(gen)[`import_gpiozero_${kind}`] = `from ${kind === 'TemperatureSensor' || kind === 'WheelEncoder' ? 'servo' : 'gpiozero'} import ${kind}`
       return name
     }
     gen.forBlock.servo_servo_angle = (block: Blockly.Block) => {
@@ -462,6 +480,14 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
     gen.forBlock.servo_temperature = (block: Blockly.Block): [string, number] => {
       const name = onePinVar(pick(temps, block, 'SENSOR'), 'TemperatureSensor')
       return name ? [`${name}.temperature`, js ? JsOrder.MEMBER : PyOrder.MEMBER] : ['21', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
+    }
+    gen.forBlock.servo_encoder = (block: Blockly.Block): [string, number] => {
+      const name = onePinVar(pick(spinners, block, 'ENCODER'), 'WheelEncoder')
+      return name ? [`${name}.steps`, js ? JsOrder.MEMBER : PyOrder.MEMBER] : ['0', js ? JsOrder.ATOMIC : PyOrder.ATOMIC]
+    }
+    gen.forBlock.servo_encoder_reset = (block: Blockly.Block) => {
+      const name = onePinVar(pick(spinners, block, 'ENCODER'), 'WheelEncoder')
+      return name ? `${name}.reset()${js ? ';' : ''}\n` : ''
     }
     gen.forBlock.servo_hour = (): [string, number] => {
       if (!js) defs(gen)['import_servo_clock'] = 'from servo import clock'
@@ -615,6 +641,8 @@ export const TOOLBOX = {
       { kind: 'block', type: 'servo_light_value' },
       { kind: 'block', type: 'servo_dial' },
       { kind: 'block', type: 'servo_temperature' },
+      { kind: 'block', type: 'servo_encoder' },
+      { kind: 'block', type: 'servo_encoder_reset' },
       { kind: 'block', type: 'servo_hour' },
       { kind: 'block', type: 'servo_light_wait' },
       { kind: 'block', type: 'servo_line_is' },

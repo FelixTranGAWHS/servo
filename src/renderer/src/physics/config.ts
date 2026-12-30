@@ -46,6 +46,8 @@ export const PHYSICS = {
   slideStiffness: 3000, // N per m: how firmly each holds where it should be
   slideDamping: 30, // N per m/s
   ballRolling: 1.5, // how fast a rolling ball's spin dies away (per second): it rolls on a while, then stops
+  rollerGrip: 30, // N per m/s: how hard an Omni or Mecanum Wheel pushes to stop its bottom slipping along its grip (more shakes)
+  encoderSlots: 20, // a Wheel Encoder's steps a motor turn (its disc's slots)
   stepperGain: 20, // 1/s: how fast it closes a gap to where it should be (so it lands on its step exactly, no drift)
 }
 

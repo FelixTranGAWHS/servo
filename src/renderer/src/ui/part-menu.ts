@@ -90,6 +90,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       rows.push(['Size', item.tread ? `${mm(4 * TREAD.spread / 2 + R * 2)} long × ${mm(R * 2)} tall × ${mm(WHEEL.width)}` : `⌀ ${mm(R * 2)} × ${mm(WHEEL.width)}`])
       rows.push(['Mass', grams(rollers * Math.PI * R ** 2 * WHEEL.width * PHYSICS.partDensity)])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
+      if (item.roller === 'omni') rows.push(['About', 'Rollers round its rim: it grips only the way it rolls, and slides sideways. Turned across a robot (an H-drive), it pushes it sideways.'])
+      if (item.roller === 'mecanum') rows.push(['About', 'Rollers at 45°. Four in an X (Servo leans each one for you) drive sideways: front pair one way, back pair the other.'])
       if (item.tread) rows.push(['About', 'Three rollers in a track, all turned by its shaft: it grips like three wheels and turns by skidding. Put one on each side.'])
     } else {
       const c = CATALOG[item.type]
@@ -121,7 +123,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       if (onOnePin(item.type) && item.gpio !== undefined) {
         rows.push(['Pin', gpioPicker(item, 'gpio')])
         rows.push(['Wires', `Signal → Servo Pi pin ${physicalPin(item.gpio)} (GPIO ${item.gpio}) · ground → a GND pin`])
-        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : item.type === 'servo360' ? `wheel = Servo(${item.gpio})\nwheel.value = 0.5` : item.type === 'stepper' ? `stepper = Stepper(${item.gpio})\nstepper.step(200)` : item.type === 'actuator' ? `door = LinearActuator(${item.gpio})\ndoor.extend()` : item.type === 'solenoid' ? `kicker = Solenoid(${item.gpio})\nkicker.on()` : item.type === 'claw' ? `claw = Claw(${item.gpio})\nclaw.close()` : `${onePinClass(item.type)}(${item.gpio})`])
+        rows.push(['In code', item.type === 'servo' ? `servo = AngularServo(${item.gpio}, min_angle=0, max_angle=180)\nservo.angle = 90` : item.type === 'servo360' ? `wheel = Servo(${item.gpio})\nwheel.value = 0.5` : item.type === 'stepper' ? `stepper = Stepper(${item.gpio})\nstepper.step(200)` : item.type === 'actuator' ? `door = LinearActuator(${item.gpio})\ndoor.extend()` : item.type === 'solenoid' ? `kicker = Solenoid(${item.gpio})\nkicker.on()` : item.type === 'encoder' ? `counter = WheelEncoder(${item.gpio})\nprint(counter.steps)` : item.type === 'claw' ? `claw = Claw(${item.gpio})\nclaw.close()` : `${onePinClass(item.type)}(${item.gpio})`])
         if (hasHorn(item.type)) {
           const on = assembly.onServoHorn(item.id)
           rows.push(['On its horn', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet'])
@@ -135,6 +137,8 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
           ? 'Turns its hub an exact number of steps (200 a turn) and holds there while it has power.'
           : item.type === 'actuator'
           ? 'Pushes its top 2.5 cm straight out, slowly and strongly. Its screw holds it where it stops.'
+          : item.type === 'encoder'
+          ? (assembly.encoderMotor(item) ? `Counts the turns of ${title(assembly, assembly.encoderMotor(item)!.id)}: 20 steps a turn.` : 'Put it against a Gear Motor: it counts that motor’s turns.')
           : item.type === 'solenoid'
           ? 'Pushes its plunger 1 cm out the moment its pin is on; a spring pulls it back when it’s off.'
           : item.type === 'claw'

@@ -8,7 +8,7 @@ import { onShaft, teethOf, type GearTool, type Tool } from './build-tool'
  * What the parts sidebar offers, in groups. Descriptions say what each part is for, in a few words.
  * A part that comes in sizes lists them: the card picks the first, and the little size buttons pick the others.
  */
-type Item = PartType | 'wheel' | 'wheelBig' | 'tread' | GearTool
+type Item = PartType | 'wheel' | 'wheelBig' | 'tread' | 'omni' | 'mecanum' | GearTool
 const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: string; desc: string; sizes?: Item[] }[] }[] = [
   { title: 'Structure', items: [
     { tool: 'plate', name: 'Plate', desc: 'a base to build on', sizes: ['plate', 'plate2x4', 'plate2x8', 'plate6x8'] },
@@ -22,10 +22,13 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'servo', name: 'Servo Motor', desc: 'turns to an angle and holds it: doors, gates, flippers' },
     { tool: 'servo360', name: 'Continuous Servo', desc: 'keeps spinning at the speed you set: turntables, winches' },
     { tool: 'stepper', name: 'Stepper Motor', desc: 'turns an exact number of steps (200 a turn): dispensers, dials' },
+    { tool: 'encoder', name: 'Wheel Encoder', desc: 'against a Gear Motor: counts its turns, so code can drive an exact distance' },
     { tool: 'actuator', name: 'Linear Actuator', desc: 'pushes its top straight out, slowly and strongly: doors, lifts' },
     { tool: 'solenoid', name: 'Solenoid', desc: 'a quick short push while its pin is on: kickers, latches' },
     { tool: 'claw', name: 'Claw', desc: 'grabs what is between its jaws: put it on an arm' },
     { tool: 'wheel', name: 'Wheel', desc: 'snaps on a shaft', sizes: ['wheel', 'wheelBig'] },
+    { tool: 'omni', name: 'Omni Wheel', desc: 'grips only as it rolls; slides sideways on its rollers' },
+    { tool: 'mecanum', name: 'Mecanum Wheel', desc: 'rollers at 45°: four in an X drive sideways' },
     { tool: 'tread', name: 'Tank Tread', desc: 'on a motor: grips rough ground, turns by skidding' },
     { tool: 'gear24', name: 'Gear', desc: 'turns another shaft: slower and stronger, or faster', sizes: ['gear8', 'gear24', 'gear40'] },
     { tool: 'axle', name: 'Axle', desc: 'free wheels, or turned by a motor in line' },
@@ -132,7 +135,7 @@ function renderThumbnails(tools: Item[]): Map<string, string> {
   const out = new Map<string, string>()
   for (const tool of tools) {
     const teeth = teethOf(tool)
-    const object = tool === 'tread' ? makeTreadMesh() : tool === 'wheel' || tool === 'wheelBig' ? makeWheelMesh('x', undefined, undefined, tool === 'wheelBig')
+    const object = tool === 'tread' ? makeTreadMesh() : tool === 'omni' || tool === 'mecanum' ? makeWheelMesh('x', undefined, undefined, false, tool) : tool === 'wheel' || tool === 'wheelBig' ? makeWheelMesh('x', undefined, undefined, tool === 'wheelBig')
       : teeth ? makeGearMesh(teeth, 'x')
       : makePartMesh(tool as PartType, { x: 0, y: 0, z: 0, w: CATALOG[tool as PartType].w, h: CATALOG[tool as PartType].h, d: CATALOG[tool as PartType].d })
     // Center the part and back the camera off until it fits.

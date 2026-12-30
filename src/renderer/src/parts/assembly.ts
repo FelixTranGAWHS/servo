@@ -9,7 +9,7 @@ export type PartType =
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
   | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12' | 'conveyor'
-  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'actuator' | 'solenoid' | 'claw'
+  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'actuator' | 'solenoid' | 'encoder' | 'claw'
   | 'driver' | 'battery' | 'battery2s' | 'solar' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
   | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'oled' | 'temp' | 'moisture' | 'relay' | 'fan' | 'pump'
@@ -26,7 +26,7 @@ export const isShaft = (type: PartType) => type === 'motor' || type === 'axle' |
 export const isBattery = (type: PartType) => type.startsWith('battery')
 export const isLed = (type: PartType) => type.startsWith('led')
 /** Parts on one GPIO pin (and ground): LEDs, Push Buttons, Buzzers, Motion, Light and Line Sensors, and Servo Motors. */
-export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'lightSensor' || type === 'line' || type === 'limit' || hasHorn(type) || type === 'claw' || type === 'temp' || type === 'relay'
+export const onOnePin = (type: PartType) => isLed(type) || type === 'button' || type === 'buzzer' || type === 'motion' || type === 'lightSensor' || type === 'line' || type === 'limit' || hasHorn(type) || type === 'encoder' || type === 'claw' || type === 'temp' || type === 'relay'
 /** Plates and bricks can be recolored (so can wheels' hubs); bars stay bare metal and other parts keep their real look. */
 export const canRecolor = (type: PartType) => /^(plate|brick)/.test(type)
 
@@ -104,7 +104,9 @@ export const GEAR_TEETH: Teeth[] = [8, 24, 40]
  * color: a wheel's hub color or a gear's color, if recolored (a wheel's tire stays black).
  */
 /** A wheel or (with teeth) a gear on a shaft end. big: the Large Wheel. tread: a Tank Tread (see TREAD_U). */
-export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number }
+export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number; roller?: Roller }
+/** An Omni Wheel (rollers round its rim: it grips only as it rolls, and slides sideways) or a Mecanum Wheel (rollers at 45°: four in an X drive sideways). */
+export type Roller = 'omni' | 'mecanum'
 
 /** A box's start and length along axis i (0 = x, 1 = y, 2 = z), and its middle. */
 const lo = (b: Box, i: number) => (i === 0 ? b.x : i === 1 ? b.y : b.z)
@@ -195,7 +197,7 @@ function diskHits(d: Disk, b: Box): boolean {
 /** How the turning passes from a motor to a shaft: the shaft's speed = ratio × the motor's (negative: the other way). */
 export interface Drive { motor: Part; ratio: number }
 /** "Wheel" or "Gear 24T". */
-export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : w.tread ? 'Tank Tread' : 'Wheel')
+export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : w.tread ? 'Tank Tread' : w.roller === 'omni' ? 'Omni Wheel' : w.roller === 'mecanum' ? 'Mecanum Wheel' : 'Wheel')
 /** A gear ratio in plain words: "3× slower, 3× stronger · turns the other way". */
 export function ratioWords(ratio: number): string {
   const r = Math.abs(ratio), n = (v: number) => `${Math.round(v * 10) / 10}×`
@@ -280,7 +282,7 @@ function shaftsMeet(pa: Part, pb: Part): boolean {
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number; raised?: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
-export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number }[] }
+export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number; roller?: Roller }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -306,7 +308,7 @@ export class Assembly {
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
       parts: parts.map((p) => ({ type: p.type, rot: p.rot, up: p.up, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
-      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, tread: w.tread, color: w.color })),
+      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, tread: w.tread, color: w.color, roller: w.roller })),
     }
   }
 
@@ -332,6 +334,7 @@ export class Assembly {
       const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big, w.tread)
       if (!wheel) { this.load(before); return null } // its wheel or gear would cut into a part here
       if (w.color !== undefined) wheel.color = w.color
+      if (w.roller) wheel.roller = w.roller
       wheels.push(wheel.id)
     }
     return [...placed.map((p) => p.id), ...wheels]
@@ -714,6 +717,11 @@ export class Assembly {
    * Servo Motors that can't turn: what's on the horn is also joined (some other way) to the servo's own side of the build,
    * like a plate on the horn that also rests on a brick beside the servo. A real one would stall and buzz.
    */
+  /** The Gear Motor a Wheel Encoder counts: one it sits against, face to face. */
+  encoderMotor(encoder: Part): Part | null {
+    return this.parts.find((p) => p.type === 'motor' && [0, 1, 2].some((i) => touchOn(p, encoder, i))) ?? null
+  }
+
   jammedServos(): Part[] {
     return this.jammedPivots().filter((p) => hasHorn(p.type))
   }

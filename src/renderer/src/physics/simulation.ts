@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { PROP, rampProfile, type PropKind } from '../missions/course'
 import { ELECTRIC, PHYSICS } from './config'
-import { BELT_ROLLER, CASTER, CLAW, GEAR, STROKE, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
+import { BELT_ROLLER, CASTER, CLAW, GEAR, STROKE, mecanumHand, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
 import { cellsOf, gearRadius, hasHorn, isBattery, isPivot, isSlider, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
@@ -32,6 +32,8 @@ export class Simulation {
    */
   private motors: { joint: RAPIER.UnitImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3; reach?: number; share?: number }[] = []
   /** Every Tank Tread's mesh (it rides on the robot), its middle roller and the robot, its shaft, and how far its links have run (m). */
+  /** Each driven Omni or Mecanum Wheel: its tire slides freely; stepRollers grips it along its rollers' one way (hand 0 for omni). */
+  private rollers: { wheel: RAPIER.RigidBody; chassis: RAPIER.RigidBody; axis: THREE.Vector3; hand: number }[] = []
   private treads: { mesh: THREE.Object3D; roller: RAPIER.RigidBody; chassis: RAPIER.RigidBody; axis: THREE.Vector3; run: number }[] = []
   /**
    * Every Servo Motor. angle and target are the horn's turn from where it was built (radians; built = 90°), and goal is
@@ -132,7 +134,7 @@ export class Simulation {
           : RAPIER.ColliderDesc.convexHull(w.big ? BIG_TIRE : TIRE)!
             .setRotation(q)
             .setDensity(PHYSICS.partDensity)
-            .setFriction(PHYSICS.wheelFriction)
+            .setFriction(w.roller ? 0 : PHYSICS.wheelFriction).setFrictionCombineRule(w.roller ? RAPIER.CoefficientCombineRule.Min : RAPIER.CoefficientCombineRule.Average)
             .setRestitution(PHYSICS.restitution)
             .setCollisionGroups(along ? TREAD_GROUPS : 0xffffffff),
         body
@@ -147,6 +149,7 @@ export class Simulation {
       // shortcut: each driven wheel gets the motor's full torque, so a motor driving 3 wheels is 3× too strong; split it when tuning to the real robot.
       const drive = assembly.driveOf(motor.id)
       if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(motor.id)!, wheel: body, axis, share: 1 / rollers.length })
+      if (drive && w.roller) this.rollers.push({ wheel: body, chassis, axis, hand: w.roller === 'mecanum' ? mecanumHand(assembly, w) : 0 })
       else {
         // Axle wheels spin freely, but a real bearing has a little friction: without it a bump rolls the robot forever.
         joint.setMotorMaxForce(PHYSICS.axleFriction)
@@ -424,6 +427,7 @@ export class Simulation {
     this.leftover += Math.min(dt, 0.1) // after a pause or a slow frame, don't try to catch up all at once
     while (this.leftover >= PHYSICS.timestep) {
       this.stepServos(PHYSICS.timestep)
+      this.stepRollers(PHYSICS.timestep)
       this.stepBelts(PHYSICS.timestep)
       this.stepClaws(PHYSICS.timestep)
       this.world.step()
@@ -443,6 +447,37 @@ export class Simulation {
       const a = t.axis.clone().applyQuaternion(turn.set(r.x, r.y, r.z, r.w))
       t.run -= ((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z) * WHEEL.radius * Math.min(dt, 0.1) // so the links on the ground stay still
       runTread(t.mesh, t.run)
+    }
+  }
+
+  /**
+   * Omni and Mecanum Wheels, faked: their tires slide freely, and here each driven one pushes the robot (at the wheel's
+   * bottom) only along the way its rollers grip: the way it rolls (omni), or 45° off it (mecanum). The push closes the gap
+   * between how fast the robot moves there and how fast the wheel's spin says it should, never more than the tire's grip
+   * or the motor's torque allow. Real rollers would also spin; these never get stuck or bounce.
+   * shortcut: the weight is shared evenly by the robot's roller wheels, and only flat floor counts as ground; upgrade with contact forces for ramps.
+   */
+  private stepRollers(dt: number): void {
+    const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), a = new THREE.Vector3(), f = new THREE.Vector3(), n = new THREE.Vector3()
+    const count = new Map<RAPIER.RigidBody, number>()
+    for (const r of this.rollers) count.set(r.chassis, (count.get(r.chassis) ?? 0) + 1)
+    for (const r of this.rollers) {
+      const p = r.wheel.translation()
+      if (p.y > WHEEL.radius + 0.006) continue // off the ground
+      const c = r.chassis.rotation()
+      a.copy(r.axis).applyQuaternion(q.set(c.x, c.y, c.z, c.w))
+      f.copy(up).cross(a)
+      if (f.lengthSq() < 0.5) continue // lying flat: it doesn't roll on the floor
+      f.normalize()
+      n.copy(f).addScaledVector(a, r.hand).normalize()
+      const w = r.wheel.angvel(), o = r.chassis.angvel(), v = r.wheel.linvel()
+      const spin = (w.x - o.x) * a.x + (w.y - o.y) * a.y + (w.z - o.z) * a.z
+      // Where its bottom would be going if it couldn't slip: the wheel's middle, plus its rim's speed there.
+      const slip = (v.x + f.x * spin * WHEEL.radius) * n.x + (v.y + f.y * spin * WHEEL.radius) * n.y + (v.z + f.z * spin * WHEEL.radius) * n.z
+      const load = (r.chassis.mass() * 9.81) / count.get(r.chassis)!
+      const most = Math.min(PHYSICS.wheelFriction * load, PHYSICS.motorStallTorque / WHEEL.radius)
+      const push = Math.max(-most, Math.min(most, -PHYSICS.rollerGrip * slip)) * dt
+      r.chassis.applyImpulseAtPoint({ x: n.x * push, y: 0, z: n.z * push }, { x: p.x, y: p.y - WHEEL.radius, z: p.z }, true)
     }
   }
 

@@ -1,3 +1,4 @@
+import { PHYSICS } from './physics/config'
 import * as THREE from 'three'
 import './ui/styles.css'
 import { Assembly } from './parts/assembly'
@@ -33,7 +34,7 @@ import { createHolograms, onShaft, teeth } from './ui/holograms'
 import { createFloorTape } from './ui/floor-tape'
 import { createCourse } from './ui/course'
 import { createCourseMission } from './ui/course-mission'
-import { CLEAN_MISSION, MAZE_MISSION, PROP_KINDS, RAMP_MISSION, RESCUE_MISSION, SUMO_MISSION } from './missions/course'
+import { CLEAN_MISSION, MAZE_MISSION, PROP_KINDS, RAMP_MISSION, RESCUE_MISSION, SUMO_MISSION, EXACT_MISSION, SIDEWAYS_MISSION } from './missions/course'
 import { askToReplace, toBlockly } from './ui/solution-box'
 import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
@@ -235,7 +236,7 @@ const codeUI = setupSecondWindow({
 
 // ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
-const courseMissions = [MAZE_MISSION, RAMP_MISSION, SUMO_MISSION, CLEAN_MISSION, RESCUE_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission, looseNow: course.looseNow }, def))
+const courseMissions = [MAZE_MISSION, RAMP_MISSION, SUMO_MISSION, CLEAN_MISSION, RESCUE_MISSION, EXACT_MISSION, SIDEWAYS_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission, looseNow: course.looseNow }, def))
 const lineMission = createLineMission({ scene: view.scene, assembly, meshes, pickSensor: () => pickTool('line') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 /** For solutions: the id of the build's nth part of a type, counting from the left, or null if there isn't one. */
@@ -295,6 +296,8 @@ const missions = setupMissionMenu([
   { id: 'sumo', title: 'Sumo', about: 'Push a heavy crate out of the ring.', set: courseMissions[2].set },
   { id: 'cleaning', title: 'Cleaning robot', about: 'Push the dust off the carpet.', set: courseMissions[3].set },
   { id: 'rescue', title: 'Search and rescue', about: 'Find a survivor behind a wall.', set: courseMissions[4].set },
+  { id: 'exact', title: 'Exact distance', about: 'Drive exactly 1 m: count wheel turns.', set: courseMissions[5].set },
+  { id: 'sideways', title: 'Sideways', about: 'Into the next bay without turning.', set: courseMissions[6].set },
   { id: 'drawbridge', title: 'Drawbridge', about: 'Lift the bridge for each sailboat.', set: stories[14].set },
   { id: 'vending', title: 'Vending machine', about: 'One snack per press: a whole turn.', set: stories[17].set },
   { id: 'automaticDoor', title: 'Automatic door', about: 'A slow sliding door: open it before they get there.', set: stories[15].set },
@@ -411,6 +414,8 @@ let limitReads: ReturnType<typeof readLimits> = new Map()
 let elapsed = 0
 let playTime = 0 // since Play: the OLED Screens' clock
 let sinceSensed = Infinity
+/** How far each Wheel Encoder's motor has turned since Play (radians, either way). */
+const encoderTurns = new Map<number, number>()
 runner.sensors = () => ({
   distance: Object.fromEntries(assembly.parts.filter((p) => p.type === 'distance' && p.echo !== undefined)
     .map((p) => [p.echo!, { trigger: p.trigger!, distance: distances.get(p.id)?.distance ?? 1 }])),
@@ -423,6 +428,7 @@ runner.sensors = () => ({
   light: Object.fromEntries(assembly.parts.filter((p) => p.type === 'lightSensor' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round((lights.get(p.id)?.value ?? 0) * 1000) / 1000])),
   // Temperature Sensors read the air; Moisture Sensors read the soil, through the MCP3008 chip like a knob.
   temperature: Object.fromEntries(assembly.parts.filter((p) => p.type === 'temp' && p.gpio !== undefined).map((p) => [p.gpio!, Math.round(lightPanel.climate().temperature * 10) / 10])),
+  encoders: Object.fromEntries(assembly.parts.filter((p) => p.type === 'encoder' && p.gpio !== undefined).map((p) => [p.gpio!, Math.floor(((encoderTurns.get(p.id) ?? 0) / (2 * Math.PI)) * PHYSICS.encoderSlots)])),
   hour: stories.find((s) => s.on())?.light()?.hour ?? lightPanel.hour(),
   analog: (() => {
     const a = dials.analog()
@@ -465,6 +471,11 @@ view.renderer.setAnimationLoop(() => {
   parcels.stage(story?.crates() ?? [], story?.pad() ?? null)
   if (sim && story) { parcels.start(sim); parcels.update(sim, story.drops(), story.time(), dt, assembly, meshes) }
   sim?.step(dt)
+  if (!sim) encoderTurns.clear()
+  else for (const e of assembly.parts) {
+    const motor = e.type === 'encoder' ? assembly.encoderMotor(e) : null
+    if (motor) encoderTurns.set(e.id, (encoderTurns.get(e.id) ?? 0) + (sim.motorSpeed(motor.id) ?? 0) * dt)
+  }
   labels.servoAngles(sim ? (id) => sim!.servoAngle(id) : null, (s) => (s.gpio !== undefined ? runner.servoAngle(s.gpio) : null))
   lineMission.update(!!sim, dt)
   for (const m of courseMissions) m.update(sim, dt)

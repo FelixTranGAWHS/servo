@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { LAYER_U, STUD_U, TREAD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Box, type PartType, type Placed, type Teeth } from './assembly'
+import { LAYER_U, STUD_U, TREAD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Assembly, type Box, type PartType, type Placed, type Roller, type Teeth, type Wheel } from './assembly'
 import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
@@ -63,6 +63,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   stepper: { name: 'Stepper Motor', w: 1, h: 2, d: 1, color: 0x26292e }, // turns its hub an exact number of steps (200 a turn) and holds
   actuator: { name: 'Linear Actuator', w: 1, h: 2, d: 1, color: 0x9aa3ad }, // its rod pushes its top straight out (STROKE), slowly and strongly, and holds
   solenoid: { name: 'Solenoid', w: 1, h: 2, d: 1, color: 0x2b2f36 }, // a quick, short push while its pin is on; a spring pulls it back
+  encoder: { name: 'Wheel Encoder', w: 1, h: 1, d: 1, color: 0x1f6f4a }, // a slotted disc and a light gate: put it against a Gear Motor, it counts the turns
   claw: { name: 'Claw', w: 2, h: 2, d: 1, color: 0x3a3f47 }, // a gripper with its own little servo: two jaws reach out its front (+z)
   color: { name: 'Color Sensor', w: 1, h: 1, d: 1, color: 0x2b2f36 }, // looks down from an arm over the robot's edge
   line: { name: 'Line Sensor', w: 1, h: 1, d: 1, color: 0x1e4d3a }, // infrared, looks down from an arm like the Color Sensor's: line or no line
@@ -175,7 +176,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' || type === 'servo360' ? servoModel(ghost, type) : type === 'stepper' ? stepperModel(ghost) : type === 'actuator' || type === 'solenoid' ? sliderModel(type, ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' || type === 'servo360' ? servoModel(ghost, type) : type === 'stepper' ? stepperModel(ghost) : type === 'actuator' || type === 'solenoid' ? sliderModel(type, ghost) : type === 'encoder' ? encoderModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
     const bar = type.startsWith('bar')
@@ -609,6 +610,24 @@ function stepperModel(ghost?: THREE.Material): THREE.Group {
   for (const [z, wire] of wires) put(g, alongX(new THREE.CylinderGeometry(0.0009, 0.0009, 0.006, 8)), mat(wire), -0.017, wireY, z)
   g.userData.horn = horn
   g.userData.pins = { signal: new THREE.Vector3(-0.02, wireY, 0.0026), ground: new THREE.Vector3(-0.02, wireY, -0.0026) }
+  return g
+}
+/** Wheel Encoder: a green board on its stud mount, standing a slotted black disc in a light gate (its two posts). */
+function encoderModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  const mat = (m: THREE.Material) => ghost ?? m
+  addMount(g, ghost, 1, 1)
+  const top = LAYER / 2
+  put(g, new THREE.BoxGeometry(0.028, 0.0016, 0.028), mat(partMaterial('encoder')), 0, MOUNT_TOP + 0.0008, 0, true)
+  const disc = new THREE.Group()
+  disc.position.set(0, (MOUNT_TOP + top) / 2 + 0.001, 0)
+  put(disc, alongX(new THREE.CylinderGeometry(0.0055, 0.0055, 0.0008, 24)), mat(capBlack), 0, 0, 0)
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; put(disc, new THREE.BoxGeometry(0.0009, 0.0012, 0.0012), mat(whitePlastic), 0, Math.cos(a) * 0.0048, Math.sin(a) * 0.0048) } // its slots
+  g.add(disc)
+  for (const z of [-0.0072, 0.0072]) put(g, new THREE.BoxGeometry(0.006, top - MOUNT_TOP - 0.002, 0.003), mat(capBlack), 0.004, (top + MOUNT_TOP) / 2, z, true) // the light gate's posts
+  const wireY = MOUNT_TOP + 0.003
+  for (const [z, wire] of [[-0.0026, wireBlack], [0, wireRed], [0.0026, wireOrange]] as const) put(g, alongX(new THREE.CylinderGeometry(0.0008, 0.0008, 0.005, 8)), mat(wire), -0.0145, wireY, z)
+  g.userData.pins = { signal: new THREE.Vector3(-0.017, wireY, 0.0026), ground: new THREE.Vector3(-0.017, wireY, -0.0026) }
   return g
 }
 /** How far a Linear Actuator's or Solenoid's top slides out (m). */
@@ -1144,7 +1163,8 @@ export function makeGearMesh(teeth: Teeth, axis: Axis, ghost?: THREE.Material, c
 }
 
 /** Wheel: tire and hub, as children of an empty group so physics can rotate the group freely. Pass a material to draw a ghost. */
-export function makeWheelMesh(axis: Axis, ghost?: THREE.Material, color?: number, big = false): THREE.Group {
+export function makeWheelMesh(axis: Axis, ghost?: THREE.Material, color?: number, big = false, roller?: Roller): THREE.Group {
+  if (roller) return rollerWheelMesh(axis, roller, ghost, color)
   const group = new THREE.Group()
   const hub = color === undefined ? hubMat : own(hubMat)
   if (color !== undefined) hub.color.setHex(color)
@@ -1153,6 +1173,52 @@ export function makeWheelMesh(axis: Axis, ghost?: THREE.Material, color?: number
   return group
 }
 
+/**
+ * Omni or Mecanum Wheel: an orange hub between two side plates, and 12 dark rollers round its rim. An Omni Wheel's rollers lie
+ * along the rim; a Mecanum Wheel's at 45°, one way or the other (userData.hands: its two sets; setHand shows one). They're
+ * drawn, not simulated: see Simulation's rollers.
+ */
+function rollerWheelMesh(axis: Axis, roller: Roller, ghost?: THREE.Material, color?: number): THREE.Group {
+  const group = new THREE.Group()
+  const hub = color === undefined ? hubMat : own(hubMat)
+  if (color !== undefined) hub.color.setHex(color)
+  const { radius: R, width: W } = WHEEL, rr = W * 0.3
+  const plates = mergeGeometries([-1, 1].map((s) => new THREE.CylinderGeometry(R - rr * 1.6, R - rr * 1.6, W * 0.12, 28).translate(0, s * W * 0.4, 0)).concat(new THREE.CylinderGeometry(R * 0.45, R * 0.45, W * 0.7, 20)))
+  group.add(new THREE.Mesh(plates, ghost ?? hub))
+  const set = (hand: number) => {
+    const up = new THREE.Vector3(0, 1, 0)
+    return new THREE.Mesh(mergeGeometries(Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2, tangent = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a))
+      const dir = hand ? tangent.clone().multiplyScalar(Math.SQRT1_2).addScaledVector(up, hand * Math.SQRT1_2) : tangent
+      const geo = new THREE.CapsuleGeometry(rr, hand ? W * 0.7 : R * 0.3, 4, 12)
+      geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir))
+      return geo.translate(Math.cos(a) * (R - rr), 0, Math.sin(a) * (R - rr))
+    })), ghost ?? rubber)
+  }
+  const hands = roller === 'mecanum' ? [set(1), set(-1)] : [set(0)]
+  hands.forEach((h, i) => { h.visible = i === 0; group.add(h) })
+  group.userData.hands = hands
+  group.children.forEach((c) => orient(c, axis))
+  return group
+}
+/** Shows a Mecanum Wheel's rollers turned its hand's way (1 or -1). */
+export function setHand(mesh: THREE.Object3D, hand: number): void {
+  const hands = mesh.userData.hands as THREE.Object3D[] | undefined
+  if (hands?.length === 2) { hands[0].visible = hand > 0; hands[1].visible = hand < 0 }
+}
+/**
+ * Which way a Mecanum Wheel's rollers lean (1 or -1), so the build's mecanum wheels make an X seen from above: by which
+ * corner it's on, from the middle of them all. Then its rollers' grip runs along (rolling direction + hand × shaft).
+ */
+export function mecanumHand(a: Pick<Assembly, 'parts' | 'wheels' | 'outset'>, w: Wheel): number {
+  const center = (x: Wheel) => { const m = a.parts.find((p) => p.id === x.motorId)!; return wheelCenter(m, x.side, undefined, a.outset(m.id, x.side)) }
+  const all = a.wheels.filter((x) => x.roller === 'mecanum').map(center)
+  const mid = all.reduce((s, c) => s.add(c), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, all.length))
+  const motor = a.parts.find((p) => p.id === w.motorId)!
+  const shaft = axisVector(shaftAxis(motor)), roll = new THREE.Vector3(0, 1, 0).cross(shaft)
+  const p = center(w).sub(mid)
+  return p.dot(roll) * p.dot(shaft) >= 0 ? 1 : -1
+}
 /**
  * Tank Tread, built with its shaft along x and its length along z (like a motor's): a big wheel at each end that fills the
  * track's curve, a small road wheel on the bottom run and a return roller under the top one, all split in two halves (the

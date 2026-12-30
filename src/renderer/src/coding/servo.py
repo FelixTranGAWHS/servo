@@ -527,6 +527,28 @@ class Stepper:
         return self._at
 
 
+class WheelEncoder:
+    """A Wheel Encoder on a GPIO pin, against a Gear Motor: .steps counts the motor's turns, 20 steps a turn.
+
+    It counts up whichever way the motor turns (one light gate can't tell). reset() starts again from 0.
+    """
+
+    def __init__(self, pin, **_):
+        self._pin = _pin(pin, "WheelEncoder pin")
+        if not _servo.has_encoder(self._pin):
+            raise RuntimeError(f"No Wheel Encoder is wired to GPIO {self._pin}. Right-click it and choose Properties to see its pin.")
+        self._zero = 0
+
+    @property
+    def steps(self):
+        _fresh()
+        return _servo.encoder(self._pin) - self._zero
+
+    def reset(self):
+        _fresh()
+        self._zero = _servo.encoder(self._pin)
+
+
 class LinearActuator:
     """A Linear Actuator on a GPIO pin: extend() pushes its top out, retract() pulls it in, .position = 0.5 goes halfway.
 
@@ -594,6 +616,6 @@ gpiozero.AngularServo = servo.AngularServo = AngularServo
 servo.Claw = Claw
 gpiozero.Servo = servo.Servo = Servo
 servo.Stepper = Stepper
-servo.LinearActuator, servo.Solenoid = LinearActuator, Solenoid
+servo.LinearActuator, servo.Solenoid, servo.WheelEncoder = LinearActuator, Solenoid, WheelEncoder
 sys.modules["gpiozero"] = gpiozero
 sys.modules["servo"] = servo

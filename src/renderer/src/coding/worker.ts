@@ -15,7 +15,7 @@ export {} // a module, so names like `print` don't clash with the browser's glob
 
 const post = (message: unknown) => (self as unknown as Worker).postMessage(message)
 const pins = new Map<number, number>()
-let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {}, hour: 12 }
+let sensors: SensorReadings = { distance: {}, color: null, buttons: {}, motion: {}, light: {}, line: {}, analog: null, temperature: {}, encoders: {}, hour: 12 }
 
 /** Pin value 0 (off) to 1 (fully on); in between is PWM, like a real Pi uses to run a motor at part speed. */
 function setPin(pin: number, value: number): void {
@@ -321,6 +321,18 @@ class Stepper {
   get position(): number { return this.at }
 }
 
+/** A Wheel Encoder: new WheelEncoder(16).steps counts its motor's turns, 20 steps a turn (up, whichever way it turns). reset() starts again from 0. */
+class WheelEncoder {
+  private pin: number
+  private zero = 0
+  constructor(pin: number) {
+    this.pin = checkPin(pin, 'WheelEncoder pin')
+    if (!(this.pin in sensors.encoders)) throw new Error(`No Wheel Encoder is wired to GPIO ${this.pin}. Right-click it and choose Properties to see its pin.`)
+  }
+  get steps(): number { return (sensors.encoders[this.pin] ?? 0) - this.zero }
+  reset(): void { this.zero = sensors.encoders[this.pin] ?? 0 }
+}
+
 /** A Linear Actuator: extend() pushes its top out, retract() pulls it in, .position = 0.5 goes halfway. Servo pulses: 1 ms in, 2 ms out. */
 class LinearActuator {
   private pin: number
@@ -385,6 +397,8 @@ async function runPython(code: string): Promise<void> {
     color: () => sensors.color?.name ?? 'black',
     rgb: () => sensors.color?.rgb ?? [0, 0, 0],
     stepper_rate: PHYSICS.stepperRate,
+    has_encoder: (pin: number) => pin in sensors.encoders,
+    encoder: (pin: number) => sensors.encoders[pin] ?? 0,
   })
   py.runPython(SERVO_PY, { filename: 'servo.py' }) // its own name, so an error's line number is always the student's
   post({ type: 'ready' })
@@ -400,9 +414,9 @@ self.onmessage = async (e: MessageEvent<{ code: string; language?: 'javascript' 
     else {
       // An async function, so programs can `await sleep(1)`.
       const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>
-      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'Claw', 'Servo', 'Stepper', 'LinearActuator', 'Solenoid', 'sleep', 'print', e.data.code)
+      const program = new AsyncFunction('Motor', 'LED', 'RGBLED', 'MCP3008', 'OLED', 'OutputDevice', 'TemperatureSensor', 'clock', 'Button', 'Buzzer', 'MotionSensor', 'LightSensor', 'LineSensor', 'DistanceSensor', 'ColorSensor', 'AngularServo', 'Claw', 'Servo', 'Stepper', 'LinearActuator', 'Solenoid', 'WheelEncoder', 'sleep', 'print', e.data.code)
       post({ type: 'ready' })
-      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, Claw, Servo, Stepper, LinearActuator, Solenoid, sleep, print)
+      await program(Motor, LED, RGBLED, MCP3008, OLED, OutputDevice, TemperatureSensor, clock, Button, Buzzer, MotionSensor, LightSensor, LineSensor, DistanceSensor, ColorSensor, AngularServo, Claw, Servo, Stepper, LinearActuator, Solenoid, WheelEncoder, sleep, print)
     }
     post({ type: 'done' })
   } catch (err) {

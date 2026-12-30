@@ -61,7 +61,8 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
     if (!sim) { run = null; done = false; last = null }
     else if (!done) {
       run ??= { x: 0, z: 0, low: 0, time: 0, bumps: 0, distance, tipped: false, onTop: 0, items: [], itemsStart: deps.looseNow(), strayed: false }
-      Object.assign(run, where(), { distance, items: deps.looseNow() })
+      Object.assign(run, where(), { distance, items: deps.looseNow(), encoders: assembly.parts.filter((p) => p.type === 'encoder').length })
+      run.start ??= { x: run.x, z: run.z }
       if (def.stray?.(run)) run.strayed = true
       run.time += dt
       if (sim.touchingWall()) run.bumps++

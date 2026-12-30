@@ -2,7 +2,7 @@ import { GEAR_TEETH, type AssemblyState } from './assembly.ts'
 import { orientation, worldSize, type Dir } from './orientation.ts'
 import { PROP_KINDS, type Prop } from '../missions/course.ts'
 
-const MISSIONS = ['blink', 'delivery', 'lineFollow', 'burglar', 'doorbell', 'streetLights', 'museum', 'crosswalk', 'garage', 'escape', 'serverRoom', 'greenhouse', 'petFeeder', 'elevator', 'sorter', 'pickPlace', 'marsRover', 'maze', 'rampClimb', 'sumo', 'cleaning', 'rescue', 'drawbridge', 'vending', 'automaticDoor', 'ballLauncher'] as const
+const MISSIONS = ['blink', 'delivery', 'lineFollow', 'burglar', 'doorbell', 'streetLights', 'museum', 'crosswalk', 'garage', 'escape', 'serverRoom', 'greenhouse', 'petFeeder', 'elevator', 'sorter', 'pickPlace', 'marsRover', 'maze', 'rampClimb', 'sumo', 'cleaning', 'rescue', 'drawbridge', 'vending', 'automaticDoor', 'ballLauncher', 'exact', 'sideways'] as const
 export type MissionId = (typeof MISSIONS)[number]
 
 /**
@@ -58,6 +58,7 @@ export function parseSave(text: string, sizeOf: (type: string) => { w: number; h
   const partIds = new Set(ids)
   for (const w of b.wheels) {
     if (!w || !Number.isInteger(w.id) || ids.has(w.id) || !partIds.has(w.motorId) || (w.side !== 1 && w.side !== -1)) return 'This Servo file is damaged: it has a wheel on nothing.'
+    if (w.roller !== undefined && w.roller !== 'omni' && w.roller !== 'mecanum') return 'This Servo file is damaged: it has an unknown wheel.'
     if (w.teeth !== undefined && !GEAR_TEETH.includes(w.teeth)) return 'This Servo file is damaged: it has a gear Servo doesn\'t know.'
     ids.add(w.id)
   }

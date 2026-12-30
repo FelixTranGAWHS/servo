@@ -83,6 +83,8 @@ export const RAMP_CLIMB = {
 export interface CourseRun {
   x: number; z: number; low: number; time: number; bumps: number; distance: number; tipped: boolean; onTop: number
   items: { x: number; z: number }[]; itemsStart: { x: number; z: number }[]; strayed: boolean
+  /** Where the robot's middle was when the run started, and how many Wheel Encoders it has. */
+  start?: { x: number; z: number }; encoders?: number
 }
 export interface CourseChecks { ticks: boolean[]; finished: boolean; over: boolean; notes: string[] }
 
@@ -207,5 +209,42 @@ export const RESCUE_MISSION: CourseMission = {
     if (!fast) notes.push(`Too slow: the limit is ${RESCUE.limit} s.`)
     const finished = found && clean && fast
     return { ticks: [found, clean, finished], finished, over: finished || !clean || r.time > RESCUE.limit || r.tipped, notes }
+  },
+}
+
+// ---- Exact distance: drive 1 m and stop, measured from where the robot started. No mark to see: count the wheel's turns
+// with a Wheel Encoder (a 90 mm wheel rolls 28 cm a turn). A timed drive is thrown off by speeding up and coasting.
+export const EXACT = { distance: 1, within: 0.03, stay: 1.5, limit: 15 }
+const travelled = (r: CourseRun) => (r.start && Number.isFinite(r.x) ? dist(r, r.start) : 0)
+export const EXACT_MISSION: CourseMission = {
+  title: 'Exact distance', brief: `Drive exactly ${EXACT.distance} m and stop. Nothing on the floor shows where.`, props: [], finish: { x: 0, z: 0, half: 0 },
+  goals: [`Stopped ${EXACT.distance} m from the start (±${EXACT.within * 100} cm)`, `Stayed stopped ${EXACT.stay} s`, `In ${EXACT.limit} s or less`],
+  onTarget: (r) => Math.abs(travelled(r) - EXACT.distance) <= EXACT.within,
+  judge(r) {
+    const notes: string[] = []
+    const d = travelled(r), there = Math.abs(d - EXACT.distance) <= EXACT.within, held = r.onTop >= EXACT.stay, fast = r.time <= EXACT.limit
+    const over = held || r.time > EXACT.limit || d > EXACT.distance + 0.3 || r.tipped
+    if (!r.encoders) notes.push('Add a Wheel Encoder against a Gear Motor: it counts turns, 20 steps each.')
+    if (over && !held) notes.push(d > EXACT.distance ? `Went ${Math.round((d - EXACT.distance) * 100)} cm too far. Stop a step or two early: it coasts.` : `Stopped ${Math.round((EXACT.distance - d) * 100)} cm short. One turn of a wheel is 28 cm.`)
+    return { ticks: [there || held, held, held && fast], finished: held && fast, over, notes }
+  },
+}
+
+// ---- Sideways: shift into the next bay without turning. The corridor is too narrow to turn round in, so it takes wheels that
+// drive sideways: Mecanum Wheels in an X, or an Omni Wheel on a motor turned across (an H-drive).
+export const SIDEWAYS = { finish: { x: 0.75, z: 0.16, half: 0.15 }, limit: 15 }
+export const SIDEWAYS_MISSION: CourseMission = {
+  title: 'Sideways', brief: 'Move into the green bay, to your right. The corridor is too narrow to turn in.',
+  props: [...wallLine(-0.4, -0.07, 1.1, -0.07), ...wallLine(-0.4, 0.39, 1.1, 0.39), ...wallLine(-0.4, -0.07, -0.4, 0.39), ...wallLine(1.1, -0.07, 1.1, 0.39)], // 44 cm inside: a robot on a 6×8 plate needs about 46 to turn
+  finish: SIDEWAYS.finish,
+  goals: ['Reached the green bay', 'Didn’t touch a wall', `In ${SIDEWAYS.limit} s or less`],
+  onTarget: () => false,
+  judge(r) {
+    const notes: string[] = []
+    const reached = inSquare(SIDEWAYS.finish, r.x, r.z), clean = r.bumps === 0, fast = r.time <= SIDEWAYS.limit
+    if (!clean) notes.push('Touched a wall. Wheels that roll sideways: four Mecanum Wheels in an X, or an Omni Wheel across.')
+    if (!fast) notes.push(`Too slow: the limit is ${SIDEWAYS.limit} s.`)
+    const finished = reached && clean && fast
+    return { ticks: [reached, clean, finished], finished, over: finished || !clean || r.time > SIDEWAYS.limit || r.tipped, notes }
   },
 }

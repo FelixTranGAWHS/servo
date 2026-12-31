@@ -44,14 +44,15 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
 
   const box = new THREE.Box3(), part = new THREE.Box3(), mid = new THREE.Vector3(), up = new THREE.Vector3()
   /** The robot's middle on the floor and its lowest point; tipped if its first part leans over more than 60°. */
-  function where(): Pick<CourseRun, 'x' | 'z' | 'low' | 'tipped'> {
+  function where(): Pick<CourseRun, 'x' | 'z' | 'low' | 'tipped'> & { yaw: number } {
     box.makeEmpty()
     for (const m of meshes.values()) if (m.visible) box.union(part.setFromObject(m))
-    if (box.isEmpty()) return { x: Infinity, z: Infinity, low: 0, tipped: false }
+    if (box.isEmpty()) return { x: Infinity, z: Infinity, low: 0, tipped: false, yaw: 0 }
     box.getCenter(mid)
     const first = assembly.parts[0] && meshes.get(assembly.parts[0].id)
     const tipped = !!first && up.set(0, 1, 0).applyQuaternion(first.quaternion).y < 0.5
-    return { x: mid.x, z: mid.z, low: box.min.y, tipped }
+    const side = first ? up.set(1, 0, 0).applyQuaternion(first.quaternion) : up.set(1, 0, 0)
+    return { x: mid.x, z: mid.z, low: box.min.y, tipped, yaw: Math.atan2(-side.z, side.x) }
   }
 
   /** Call every frame. */
@@ -61,8 +62,11 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
     if (!sim) { run = null; done = false; last = null }
     else if (!done) {
       run ??= { x: 0, z: 0, low: 0, time: 0, bumps: 0, distance, tipped: false, onTop: 0, items: [], itemsStart: deps.looseNow(), strayed: false }
-      Object.assign(run, where(), { distance, items: deps.looseNow(), encoders: assembly.parts.filter((p) => p.type === 'encoder').length })
-      run.start ??= { x: run.x, z: run.z }
+      const { yaw, ...at } = where()
+      Object.assign(run, at, { distance, items: deps.looseNow(), encoders: assembly.parts.filter((p) => p.type === 'encoder').length })
+      run.start ??= { x: run.x, z: run.z, yaw }
+      const turn = Math.abs(Math.atan2(Math.sin(yaw - (run.start.yaw ?? yaw)), Math.cos(yaw - (run.start.yaw ?? yaw))))
+      run.turned = Math.max(run.turned ?? 0, (turn * 180) / Math.PI)
       if (def.stray?.(run)) run.strayed = true
       run.time += dt
       if (sim.touchingWall()) run.bumps++

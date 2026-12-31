@@ -45,9 +45,12 @@ test('Exact distance: stop 1 m from the start, within 3 cm, and stay', () => {
   assert.match(EXACT_MISSION.judge(run({ start: { x: 0, z: 0 } })).notes.join(' '), /Wheel Encoder/)
 })
 
-test('Sideways: into the bay with no bump', () => {
+test('Sideways: into the bay with no bump and no turning', () => {
   const { x, z } = SIDEWAYS.finish
   assert.equal(SIDEWAYS_MISSION.judge(run({ x, z })).finished, true)
   assert.equal(SIDEWAYS_MISSION.judge(run({ x, z, bumps: 1 })).finished, false)
   assert.equal(SIDEWAYS_MISSION.judge(run({ x: 0.12, z: 0.16 })).over, false)
+  const wiggled = SIDEWAYS_MISSION.judge(run({ x, z, turned: 30 })) // a plain car turning its way across
+  assert.equal(wiggled.finished, false); assert.equal(wiggled.over, true)
+  assert.equal(SIDEWAYS_MISSION.judge(run({ x, z, time: 8 })).finished, false)
 })

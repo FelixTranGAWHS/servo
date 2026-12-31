@@ -83,8 +83,10 @@ export const RAMP_CLIMB = {
 export interface CourseRun {
   x: number; z: number; low: number; time: number; bumps: number; distance: number; tipped: boolean; onTop: number
   items: { x: number; z: number }[]; itemsStart: { x: number; z: number }[]; strayed: boolean
-  /** Where the robot's middle was when the run started, and how many Wheel Encoders it has. */
-  start?: { x: number; z: number }; encoders?: number
+  /** Where the robot's middle was when the run started (and which way it faced, radians), and how many Wheel Encoders it has. */
+  start?: { x: number; z: number; yaw?: number }; encoders?: number
+  /** The most it has turned from the way it faced at the start (degrees). */
+  turned?: number
 }
 export interface CourseChecks { ticks: boolean[]; finished: boolean; over: boolean; notes: string[] }
 
@@ -230,19 +232,23 @@ export const EXACT_MISSION: CourseMission = {
   },
 }
 
-// ---- Sideways: shift into the next bay without turning. The corridor is too narrow to turn round in, so it takes wheels that
+// ---- Sideways: shift into the next bay without turning (judged: more than 20° fails), quickly. It takes wheels that
 // drive sideways: Mecanum Wheels in an X, or an Omni Wheel on a motor turned across (an H-drive).
-export const SIDEWAYS = { finish: { x: 0.75, z: 0.16, half: 0.15 }, limit: 15 }
+// A plain car can't spin in it, but it could wiggle across, turning a little each way: so it mustn't turn, and must be quick.
+export const SIDEWAYS = { finish: { x: 0.75, z: 0.16, half: 0.15 }, limit: 5, turn: 20 }
 export const SIDEWAYS_MISSION: CourseMission = {
-  title: 'Sideways', brief: 'Move into the green bay, to your right. The corridor is too narrow to turn in.',
+  title: 'Sideways', brief: 'Move into the green bay, to your right, without turning. Quick: 5 s.',
   props: [...wallLine(-0.4, -0.07, 1.1, -0.07), ...wallLine(-0.4, 0.39, 1.1, 0.39), ...wallLine(-0.4, -0.07, -0.4, 0.39), ...wallLine(1.1, -0.07, 1.1, 0.39)], // 44 cm inside: a robot on a 6×8 plate needs about 46 to turn
   finish: SIDEWAYS.finish,
-  goals: ['Reached the green bay', 'Didn’t touch a wall', `In ${SIDEWAYS.limit} s or less`],
+  goals: ['Reached the green bay', 'Didn’t touch a wall or turn', `In ${SIDEWAYS.limit} s or less`],
   onTarget: () => false,
   judge(r) {
     const notes: string[] = []
-    const reached = inSquare(SIDEWAYS.finish, r.x, r.z), clean = r.bumps === 0, fast = r.time <= SIDEWAYS.limit
-    if (!clean) notes.push('Touched a wall. Wheels that roll sideways: four Mecanum Wheels in an X, or an Omni Wheel across.')
+    const straight = (r.turned ?? 0) <= SIDEWAYS.turn
+    const reached = inSquare(SIDEWAYS.finish, r.x, r.z), clean = r.bumps === 0 && straight, fast = r.time <= SIDEWAYS.limit
+    const hint = 'Wheels that roll sideways: four Mecanum Wheels in an X, or an Omni Wheel across.'
+    if (!straight) notes.push(`Turned more than ${SIDEWAYS.turn}°: keep facing forward. ${hint}`)
+    else if (r.bumps) notes.push(`Touched a wall. ${hint}`)
     if (!fast) notes.push(`Too slow: the limit is ${SIDEWAYS.limit} s.`)
     const finished = reached && clean && fast
     return { ticks: [reached, clean, finished], finished, over: finished || !clean || r.time > SIDEWAYS.limit || r.tipped, notes }

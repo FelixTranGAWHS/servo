@@ -336,59 +336,58 @@ function sideProfile(shape: THREE.Shape, width: number, bevel = 0.0008): THREE.B
 }
 
 /**
- * Gear Motor: a graphite two-shell gearbox (rounded nose, seam, orange covers round the shaft, mounting holes, screws, ribs)
- * on its stud mount, a steel motor can with an orange label and a black end cap with copper tabs and wires, and a
- * steel hex shaft out of both sides.
+ * Gear Motor: a metal gearmotor lying along its mount. A brushed-steel motor can (orange label, black end cap with copper tabs
+ * and wires) at the back, a square right-angle gearbox in the middle (graphite, machined ribs, screws, orange covers round the
+ * shaft) and a round gearhead with steel bands in front. Two clamps hold the can on the stud mount. A steel hex shaft comes
+ * out of both sides of the gearbox.
  */
 function motorModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
   const mat = (m: THREE.Material) => ghost ?? m
-  const yellow = mat(partMaterial('motor')) // the gearbox's color
+  const body = mat(partMaterial('motor')) // the gearbox's color
   addMount(g, ghost)
 
-  // Gearbox: two shells, each a side profile (square back, round nose round the shaft at y = 0, z = 0) with soft edges.
-  const boxW = 0.026, top = 0.014, bottom = MOUNT_TOP, r = (top - bottom) / 2, yMid = (top + bottom) / 2
-  const back = -0.012, nose = 0.036 - r
-  const outline2d = new THREE.Shape()
-  outline2d.moveTo(back + 0.002, bottom).lineTo(nose, bottom).absarc(nose, yMid, r, -Math.PI / 2, Math.PI / 2, false)
-    .lineTo(back + 0.002, top).quadraticCurveTo(back, top, back, top - 0.002).lineTo(back, bottom + 0.002).quadraticCurveTo(back, bottom, back + 0.002, bottom)
-  const half = boxW / 2 - 0.0004
-  for (const side of [1, -1]) put(g, sideProfile(outline2d, half), yellow, side * (half / 2 + 0.0004), 0, 0)
-  // The dark gap between the shells, a hair inside them, reads as the seam.
-  put(g, sideProfile(outline2d, 0.0012, 0.0002), mat(seamDark), 0, 0, 0)
+  // The line the can and gearhead share: a little above the shaft, so the can clears the mount.
+  const canR = 0.0105, yMid = MOUNT_TOP + canR + 0.0007
 
+  // Gearbox: a rounded block round the shaft (y = 0, z = 0), with ribs across its top and four screws on each side.
+  const boxW = 0.026, boxTop = 0.0145, front = 0.013, back = -0.011
+  put(g, new RoundedBoxGeometry(boxW, boxTop - MOUNT_TOP, front - back, 3, 0.0025), body, 0, (boxTop + MOUNT_TOP) / 2, (front + back) / 2, true)
+  for (const z of [-0.006, -0.002, 0.002, 0.006]) put(g, new RoundedBoxGeometry(boxW - 0.004, 0.0009, 0.0014, 1, 0.0004), body, 0, boxTop + 0.0003, z)
+  put(g, new THREE.BoxGeometry(boxW + 0.0002, 0.0006, front - back - 0.004), mat(seamDark), 0, MOUNT_TOP + 0.006, (front + back) / 2) // the two halves' seam
   for (const side of [1, -1]) {
     const face = side * (boxW / 2)
-    // A round boss round the shaft, and the two mounting holes that go right through the gearbox.
     put(g, alongX(new THREE.CylinderGeometry(0.0072, 0.0072, 0.0008, 32)), mat(accent), face + side * 0.0004, 0, 0) // its orange cover
-    put(g, alongX(new THREE.CylinderGeometry(0.0042, 0.0048, 0.0016, 6)), yellow, face + side * 0.0012, 0, 0) // a hex boss
-    for (const [z, y] of [[back + 0.0055, yMid + 0.0045], [back + 0.0055, yMid - 0.0045]]) {
-      put(g, alongX(new THREE.CylinderGeometry(0.0017, 0.0017, 0.0004, 16)), mat(holeDark), face + side * 0.0001, y, z)
+    put(g, alongX(new THREE.CylinderGeometry(0.0042, 0.0048, 0.0016, 6)), body, face + side * 0.0012, 0, 0) // a hex boss
+    put(g, new THREE.TorusGeometry(0.0034, 0.00045, 6, 20).rotateY(Math.PI / 2), mat(metal), face + side * 0.0014, 0, 0) // the shaft's collar
+    for (const [y, z] of [[boxTop - 0.003, back + 0.003], [boxTop - 0.003, front - 0.003], [MOUNT_TOP + 0.003, back + 0.003], [MOUNT_TOP + 0.003, front - 0.003]]) {
+      put(g, alongX(new THREE.CylinderGeometry(0.0011, 0.0011, 0.0006, 12)), mat(metal), face + side * 0.0003, y, z)
+      put(g, new THREE.BoxGeometry(0.0003, 0.0014, 0.0003), mat(holeDark), face + side * 0.0006, y, z) // its slot
     }
-    for (const z of [0.004, 0.017]) {
-      const y = (z > 0.01 ? -1 : 1) * 0.0068
-      put(g, alongX(new THREE.CylinderGeometry(0.0015, 0.0015, 0.0007, 12)), mat(metal), face + side * 0.0003, y, z)
-      for (const turn of [0, Math.PI / 2]) put(g, new THREE.BoxGeometry(0.0003, 0.0019, 0.0004), mat(holeDark), face + side * 0.0007, y, z).rotation.x = turn // its cross
-    }
-    if (side > 0) put(g, alongX(new THREE.CylinderGeometry(0.0013, 0.0013, 0.0022, 14)), yellow, face + 0.0011, yMid - 0.0055, nose + 0.002) // the locating peg
   }
-  // Molded ribs across the gearbox top, and a raised ring round the shaft hole where it leaves each side.
-  for (const z of [0.0, 0.006, 0.012]) put(g, new RoundedBoxGeometry(boxW - 0.003, 0.0008, 0.0012, 1, 0.0003), yellow, 0, top + 0.0003, z)
-  for (const side of [1, -1]) {
-    put(g, new THREE.TorusGeometry(0.0034, 0.00045, 6, 20).rotateY(Math.PI / 2), mat(metal), side * (boxW / 2 + 0.0014), 0, 0) // the shaft's collar
-  }
+
+  // Gearhead in front: a round housing on the can's line, two steel bands and an end plate with three screws.
+  const headR = 0.0095, headEnd = 0.037
+  put(g, alongZ(new THREE.CylinderGeometry(headR, headR, headEnd - front, 36)), body, 0, yMid, (headEnd + front) / 2, true)
+  for (const z of [front + 0.004, headEnd - 0.006]) put(g, alongZ(new THREE.CylinderGeometry(headR + 0.0004, headR + 0.0004, 0.002, 36)), mat(canSteel), 0, yMid, z)
+  put(g, alongZ(new THREE.CylinderGeometry(headR - 0.0008, headR - 0.0008, 0.0012, 36)), mat(darkMetal), 0, yMid, headEnd + 0.0006)
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + Math.PI / 2; put(g, alongZ(new THREE.CylinderGeometry(0.0009, 0.0009, 0.0008, 10)), mat(metal), Math.cos(a) * 0.006, yMid + Math.sin(a) * 0.006, headEnd + 0.0014) }
 
   // Motor can out the back: brushed steel with two flats (top and bottom), a rolled lip at each end, an orange label band
   // with a white stripe, and a black plastic end cap with vent slots, a brass bearing bush and the brush holders' rivets.
-  const canR = 0.0105, canBack = -0.035, flat = 0.0088
+  const canBack = -0.035, flat = 0.0088
   const can = new THREE.Shape()
   { const a = Math.asin(flat / canR); can.absarc(0, 0, canR, -a, a, false).absarc(0, 0, canR, Math.PI - a, Math.PI + a, false).closePath() }
-  const canGeo = new THREE.ExtrudeGeometry(can, { depth: back - canBack, bevelEnabled: false, curveSegments: 36 }) // its flats on top and bottom
-  put(g, canGeo, mat(canSteel), 0, yMid, canBack)
+  put(g, new THREE.ExtrudeGeometry(can, { depth: back - canBack, bevelEnabled: false, curveSegments: 36 }), mat(canSteel), 0, yMid, canBack)
   for (const z of [back - 0.0012, canBack + 0.0012]) put(g, new THREE.TorusGeometry(canR - 0.0002, 0.0005, 6, 36), mat(canSteel), 0, yMid, z) // rolled lips
   const label = (r: number, len: number, m: THREE.Material, z: number) => put(g, new THREE.ExtrudeGeometry(new THREE.Shape(can.getPoints(36).map((v) => v.clone().multiplyScalar(r / canR))), { depth: len, bevelEnabled: false }), mat(m), 0, yMid, z)
   label(canR + 0.0003, 0.011, accent, -0.029) // the label, wrapped round the can (flats too)
   label(canR + 0.0004, 0.0012, labelWhite, -0.0236)
+  // Two clamps hold the can down on the mount.
+  for (const z of [-0.016, -0.031]) {
+    put(g, new THREE.BoxGeometry(0.024, yMid - MOUNT_TOP, 0.003), body, 0, (yMid + MOUNT_TOP) / 2, z)
+    put(g, new THREE.TorusGeometry(canR + 0.0007, 0.0008, 6, 36, Math.PI).rotateZ(0), body, 0, yMid, z)
+  }
   put(g, alongZ(new THREE.CylinderGeometry(canR - 0.0004, canR - 0.0012, 0.003, 36)), mat(capBlack), 0, yMid, canBack - 0.0015, true)
   for (const a of [0.5, 1.5, 2.5, 3.5].map((k) => (k * Math.PI) / 2)) {
     put(g, new THREE.BoxGeometry(0.0022, 0.0012, 0.0004), mat(holeDark), Math.cos(a) * 0.0068, yMid + Math.sin(a) * 0.0068, canBack - 0.0031).rotation.z = a + Math.PI / 2
@@ -405,7 +404,7 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
   }
   g.userData.terminals = { forward: new THREE.Vector3(-0.0055, yMid + 0.006, canBack - 0.009), backward: new THREE.Vector3(0.0055, yMid + 0.006, canBack - 0.009) }
 
-  // White double-D shaft out of both sides.
+  // Steel hex shaft out of both sides.
   const shaftLen = SHAFT_REACH - boxW / 2 - 0.0014
   const shaft = alongX(new THREE.CylinderGeometry(0.0026, 0.0026, shaftLen, 6)).translate(shaftLen / 2, 0, 0) // hex
   for (const side of [1, -1]) {

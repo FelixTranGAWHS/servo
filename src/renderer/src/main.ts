@@ -388,7 +388,7 @@ const pi = setupPortHover(view.scene, view.camera, view.renderer.domElement, ass
 tool.onClick = pi.click
 tool.hoverTaken = pi.busy
 // Dev builds only: lets test scripts build robots and inspect the app from the console. Not in the installed app.
-if (import.meta.env.DEV) Object.assign(window, { servo: { parcels, tool, assembly, runner, meshes, workspace, view, cables, file, mission, lineMission, course, missions, stories, get sim() { return sim }, get distances() { return distances } } })
+if (import.meta.env.DEV) Object.assign(window, { servo: { parcels, tool, assembly, runner, meshes, workspace, useBlocks, view, cables, file, mission, lineMission, course, missions, stories, get sim() { return sim }, get distances() { return distances } } })
 /** What each motor really gets this frame: the program's power, if the battery, wires and Motor Driver let it through. */
 const driveOf = (motor: Part) => reading?.drive.get(motor.id)
 

@@ -455,7 +455,11 @@ export class BuildTool {
     // Pointed at the face toward another bar, it crosses over to it instead: then it sticks out of this bar's back.
     const back = { ...box, [key[a]]: sign > 0 ? bar[key[a]] - 1 : bar[key[a]] + bar[dim[a]] + 1 - length }
     const holds = (b: Box) => (this.assembly.canPlace(b, type) ? this.assembly.rodThrough(b)!.length : 0)
+    // A Panel or Bar lying on a plate: neither way fits (it would cut into the plate), so it starts flush with the far face
+    // and sticks out of the one pointed at.
+    const flush = { ...box, [key[a]]: sign > 0 ? bar[key[a]] : bar[key[a]] + bar[dim[a]] - length }
     if (holds(back) > holds(box)) Object.assign(box, back)
+    if (holds(flush) > holds(box)) Object.assign(box, flush)
     this.face(a === 1 ? 'x+' : 'y+', a === 2 ? 1 : 0) // its own x (its length) along the hole
     this.target = box
     const through = this.assembly.rodThrough(box)

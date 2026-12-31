@@ -104,7 +104,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     if (!run.playing && t > 0) restart()
     if (run.playing && run.going) {
       t += dt // the story plays on after it's decided (the robber runs off), but its result is fixed
-      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos, steppers: run.steppers, actuators: run.actuators, solenoids: run.solenoids, fan: run.fan, pump: run.pump, cargo: run.cargo, items: run.items, crates: run.crates, solar: run.solar })
+      if (!story.done()) story.step({ t, buzzer: run.buzzer, light: run.light, sees: run.sees, beam: run.beam, colors: run.colors, servos: run.servos, steppers: run.steppers, actuators: run.actuators, solenoids: run.solenoids, fan: run.fan, pump: run.pump, cargo: run.cargo, items: run.items, crates: run.crates, solar: run.solar, motors: run.has.motors })
     }
     story.cast.forEach((c, i) => poseCharacter(figures[i], c.walk.at(t), run.going ? dt : 0, c.kind))
     scenery.userData.open?.(story.opening?.() ?? 0) // a life-size barrier or door, turned by the build's servo
@@ -161,6 +161,8 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     pad: () => (on ? story.pad ?? null : null),
     /** Which way the story's sun is (toward it), for Solar Panels, or null: straight up. */
     sun: () => (on ? story.sun ?? null : null),
+    /** Whether the story has cut the power now. */
+    powerCut: (): boolean => on && t > 0 && !!story.powerCut?.(t),
     /** Whether the story presses the build's Push Buttons now. */
     pressing: (): boolean | number => (on && t > 0 ? story.pressing(t) : false),
   }

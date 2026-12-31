@@ -8,6 +8,8 @@ import { drawbridge } from './drawbridge.ts'
 import { vendingMachine } from './vending.ts'
 import { automaticDoor } from './automatic-door.ts'
 import { ballLauncher, PITCH } from './ball-launcher.ts'
+import { CUT, powerCut } from './power-cut.ts'
+import { BELTS, twoBelts } from './two-belts.ts'
 
 const fixed = () => 0.5
 const all: Has = { motion: false, buzzer: false, led: true, button: true, lightSensor: false, servo: true, buttons: 4, colors: new Set(['red', 'green']) }
@@ -167,4 +169,31 @@ test('Ball launcher: kick on the whistle, into the goal, coil off soon', () => {
   const hot = run(0.2, PITCH.ball.x, 1.5)
   assert.deepEqual(hot.r[2], false)
   assert.match(hot.notes, /coil stayed on/)
+})
+
+test('Power cut: up after the call, and still up after the power goes', () => {
+  const lift = (drop: number) => (t: number) => { // up 14 cm a second after the call; then down `drop` m once the power is out
+    const up = Math.min(0.14, Math.max(0, t - CUT.call) * 0.05) - (t >= CUT.cut ? drop : 0)
+    return { cargo: [up, up] }
+  }
+  assert.deepEqual(play(powerCut(), lift(0.003)), [true, true, true]) // a worm creeps a few mm at most
+  const s = powerCut()
+  assert.deepEqual(play(s, lift(0.04)), [true, true, false]) // plain gears let it slide
+  assert.match(s.notes({ motion: false, buzzer: false, led: false, button: true, lightSensor: false, rack: true, motor: true, cargo: 2 }).join(' '), /Worm Gear/)
+})
+
+test('Two belts: every parcel off the far end of the second belt, with one motor', () => {
+  const speed = 0.25
+  const ride = (motors: number, stopAt = Infinity) => (t: number) => ({
+    motors,
+    items: Array.from({ length: Math.max(0, Math.min(BELTS.count, Math.floor((t - BELTS.first) / BELTS.every) + 1)) }, (_, i) => {
+      const along = Math.min(stopAt, (t - BELTS.first - i * BELTS.every) * speed)
+      return { color: 'blue', along, across: 0, up: along > 0.66 ? -0.05 : 0 }
+    }),
+  })
+  assert.deepEqual(play(twoBelts(), ride(1)), [true, true])
+  assert.deepEqual(play(twoBelts(), ride(2)), [true, false])
+  const stuck = twoBelts()
+  assert.deepEqual(play(stuck, ride(1, 0.31)), [false, true]) // the second belt doesn't run
+  assert.match(stuck.notes({ motion: false, buzzer: false, led: false, button: false, lightSensor: false, conveyor: true, conveyors: 2, motors: 1 }).join(' '), /pulleys/)
 })

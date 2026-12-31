@@ -110,13 +110,15 @@ export interface Frame {
   crates?: Crate[]
   /** How much sun the best Solar Panel catches now (0–1). */
   solar?: number
+  /** How many Gear Motors the build has. */
+  motors?: number
 }
 export interface Crate { x: number; y: number; z: number; held: boolean }
 export interface Item { color: string; along: number; across: number; up: number }
 /** The air and the soil, as the story's sensors read them: °C, and how wet the soil is (0 dry – 1 soaked). */
 export interface Climate { temperature: number; moisture: number }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; stepper?: boolean; actuator?: boolean; solenoid?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; conveyor?: boolean; colorSensor?: boolean; claw?: boolean; solar?: boolean; buttons?: number; colors?: Set<string> }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; stepper?: boolean; actuator?: boolean; solenoid?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; motors?: number; conveyor?: boolean; conveyors?: number; colorSensor?: boolean; claw?: boolean; solar?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -157,6 +159,8 @@ export interface Story {
   sun?: { x: number; y: number; z: number }
   /** A way to solve it: what to build (shown as holograms) and a block program for the build's own parts. */
   solution?(part: PartOf): Solution
+  /** Whether the story has cut the power now (a storm): motors and servos get none, battery or not. */
+  powerCut?(t: number): boolean
 }
 
 /** The id of the build's nth part of a type, counting from the left (0 first), or null if it isn't there yet. */

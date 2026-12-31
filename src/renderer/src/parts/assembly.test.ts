@@ -614,3 +614,31 @@ test('a Tank Tread goes on a motor or axle and needs room for its front and back
   assert.equal(tread.tread, true)
   assert.equal(wheelName(tread), 'Tank Tread')
 })
+
+test('a belt joins two pulleys in line, any distance apart: the same ratio as gears, but the same way round', () => {
+  const a = new Assembly()
+  a.place('bar1x12', S({ x: 1, y: 0, z: 0, w: 1, h: 1, d: 12 }))
+  const motor = a.place('motor', S({ x: 1, y: 1, z: 0, w: 1, h: 2, d: 2 }))!
+  const axle = a.place('axle', S({ x: 1, y: 1, z: 8, w: 1, h: 2, d: 2 }))! // 8 studs away: far past any gear's reach
+  const small = a.attachWheel(motor.id, 1, 8, undefined, undefined, 'pulley')!
+  const big = a.attachWheel(axle.id, 1, 24, undefined, undefined, 'pulley')!
+  assert.equal(a.beltedTo(small)?.id, big.id)
+  assert.deepEqual(a.driveOf(axle.id), { motor, ratio: 1 / 3 })
+  assert.equal(wheelName(big), 'Pulley Medium')
+  assert.deepEqual(a.meshingWith(small), []) // pulleys don't mesh like gears
+  const far = a.attachWheel(axle.id, -1, 8, undefined, undefined, 'pulley')! // the other end: not in the same plane
+  assert.equal(a.beltedTo(far), null)
+})
+
+test('a worm turns a gear across it, 1 tooth a turn, and locks it', () => {
+  const a = new Assembly()
+  const motor = a.place('motor', { x: 0, y: 0, z: 0, w: 5, h: 4, d: 10 })! // its shaft along x, at y 2, z 5
+  const worm = a.attachWheel(motor.id, 1, undefined, undefined, undefined, 'worm')!
+  assert.equal(worm.teeth, 8)
+  assert.equal(a.attachWheel(motor.id, 1), null) // no room for a wheel past the worm
+  const axle = a.place('axle', { x: 2, y: 4, z: 6, w: 10, h: 4, d: 5 }, 1)! // on the motor, its shaft along z, 4 steps above the worm's
+  const gear = a.attachWheel(axle.id, -1, 8)!
+  assert.deepEqual(a.wormTurns(worm).map((g) => g.id), [gear.id])
+  assert.deepEqual(a.driveOf(axle.id), { motor, ratio: 1 / 8, locked: true })
+  assert.equal(a.driveOf(motor.id)?.locked, undefined) // the motor itself isn't behind the worm
+})

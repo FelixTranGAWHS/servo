@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, canRecolor, isRod, isRack, isBracket, isPivot, hasHorn, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, WORM_U, canRecolor, isRod, isRack, isBracket, isPivot, hasHorn, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, TREAD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -77,14 +77,17 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     shownId = id
     const rows: [string, string | HTMLElement][] = [['Name', title(assembly, id)]]
     if ('motorId' in item && item.teeth) {
-      rows.push(['Teeth', String(item.teeth)])
-      rows.push(['Size', `⌀ ${mm(gearRadius(item.teeth) * U * 2)} × ${mm(GEAR.width)}`])
+      const worm = item.kind === 'worm', pulley = item.kind === 'pulley'
+      if (!item.kind) rows.push(['Teeth', String(item.teeth)])
+      rows.push(['Size', worm ? `⌀ ${mm(WORM_U.radius * U * 2)} × ${mm(WORM_U.length * U)}` : `⌀ ${mm(gearRadius(item.teeth) * U * 2)} × ${mm(GEAR.width)}`])
       rows.push(['Mass', grams(gearMass(item.teeth))])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
-      const partners = assembly.meshingWith(item)
-      rows.push(['Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet'])
+      const partners = pulley ? [assembly.beltedTo(item)].filter((g) => !!g) : worm ? assembly.wormTurns(item) : [...assembly.meshingWith(item), ...assembly.wheels.filter((w) => assembly.wormTurns(w).includes(item))]
+      rows.push([pulley ? 'Belted to' : worm ? 'Turns' : 'Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet'])
       const drive = assembly.driveOf(item.motorId)
-      if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}`])
+      if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}${drive.locked ? ' · holds with the power off' : ''}`])
+      if (pulley) rows.push(['About', 'A belt joins it to the nearest pulley in line: a shaft beside it, the same way out. Like gears, small turning big is slower and stronger, but both turn the same way, and they can be far apart.'])
+      if (worm) rows.push(['About', 'Each turn of the worm moves a gear on a shaft across it by one tooth: a 24-tooth gear turns 24× slower and stronger. Nothing can turn it back, so what it lifts stays up with the power off.'])
     } else if ('motorId' in item) {
       const R = wheelRadius(item.big), rollers = item.tread ? 3 : 1
       rows.push(['Size', item.tread ? `${mm(4 * TREAD.spread / 2 + R * 2)} long × ${mm(R * 2)} tall × ${mm(WHEEL.width)}` : `⌀ ${mm(R * 2)} × ${mm(WHEEL.width)}`])

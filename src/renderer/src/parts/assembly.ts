@@ -104,7 +104,13 @@ export const GEAR_TEETH: Teeth[] = [8, 24, 40]
  * color: a wheel's hub color or a gear's color, if recolored (a wheel's tire stays black).
  */
 /** A wheel or (with teeth) a gear on a shaft end. big: the Large Wheel. tread: a Tank Tread (see TREAD_U). */
-export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number; roller?: Roller }
+export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number; roller?: Roller; kind?: GearKind }
+/**
+ * What sits in a shaft end's gear slot (teeth set), if not a gear. A Pulley (its teeth give its size, like a gear's) is belted to
+ * the nearest pulley in line with it: same speed ratio as gears, but the same way round. A Worm Gear (teeth 8, not used) turns a
+ * gear on a shaft across it: one tooth a turn, and nothing can turn it back.
+ */
+export type GearKind = 'pulley' | 'worm'
 /** An Omni Wheel (rollers round its rim: it grips only as it rolls, and slides sideways) or a Mecanum Wheel (rollers at 45°: four in an X drive sideways). */
 export type Roller = 'omni' | 'mecanum'
 
@@ -161,6 +167,8 @@ export const gearRadius = (teeth: Teeth) => (teeth * STUD_U) / 16
 interface Disk { a: number; a0: number; a1: number; u: number; v: number; r: number }
 /** Gear thickness, the gap to its motor or axle, and how far the teeth reach past the pitch circle, in grid steps (8 mm). */
 export const GEAR_U = { width: 1, gap: 0.25, tooth: 0.3 }
+/** A Worm Gear's length along its shaft and its radius (where it meets a gear's teeth), in grid steps. */
+export const WORM_U = { length: 4, radius: 1.5 }
 /** Wheel size in grid steps (45 mm radius, 70 mm for the Large Wheel, 25 mm wide, 3 mm from its motor); catalog.ts turns it into meters. */
 export const WHEEL_U = { radius: 45 / 8, bigRadius: 70 / 8, width: 25 / 8, gap: 3 / 8 }
 /**
@@ -174,13 +182,14 @@ export const STACK_U = GEAR_U.gap + GEAR_U.width
  */
 export const TREAD_U = { spread: 60 / 8 }
 /** What goes on a shaft end: a gear (teeth), a Large Wheel (big), a Tank Tread (tread), or else a wheel. */
-export interface Fit { teeth?: Teeth; big?: boolean; tread?: boolean }
+export interface Fit { teeth?: Teeth; big?: boolean; tread?: boolean; kind?: GearKind }
 /** Which way a Tank Tread runs: along its motor's or axle's length (its own z), across the shaft. */
 export const treadAxis = (p: Placed): Axis => worldAxis(orientation(p.up, p.rot), 2)
 function shaftDisk(part: Placed & { type?: PartType }, side: 1 | -1, fit: Fit, outset = 0, shift = 0): Disk {
   const shaft = shaftBox(part)
   const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
-  const [width, gap, r] = fit.teeth ? [GEAR_U.width, GEAR_U.gap, gearRadius(fit.teeth) + GEAR_U.tooth]
+  const [width, gap, r] = fit.kind === 'worm' ? [WORM_U.length, GEAR_U.gap, WORM_U.radius + GEAR_U.tooth]
+    : fit.teeth ? [GEAR_U.width, GEAR_U.gap, gearRadius(fit.teeth) + GEAR_U.tooth]
     : [WHEEL_U.width, WHEEL_U.gap, fit.big ? WHEEL_U.bigRadius : WHEEL_U.radius]
   const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * (gap + outset), far = near + side * width
   const t = AXES.indexOf(treadAxis(part)) // a tread's front and back rollers sit shift along its length
@@ -195,9 +204,12 @@ function diskHits(d: Disk, b: Box): boolean {
 }
 
 /** How the turning passes from a motor to a shaft: the shaft's speed = ratio × the motor's (negative: the other way). */
-export interface Drive { motor: Part; ratio: number }
+/** locked: a Worm Gear is on the way, so the shaft can't be turned back (it holds with the power off). */
+export interface Drive { motor: Part; ratio: number; locked?: boolean }
 /** "Wheel" or "Gear 24T". */
-export const wheelName = (w: Wheel) => (w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : w.tread ? 'Tank Tread' : w.roller === 'omni' ? 'Omni Wheel' : w.roller === 'mecanum' ? 'Mecanum Wheel' : 'Wheel')
+export const wheelName = (w: Wheel) => (w.kind === 'worm' ? 'Worm Gear' : w.kind === 'pulley' ? `Pulley ${PULLEY_NAME[w.teeth!]}` : w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : w.tread ? 'Tank Tread' : w.roller === 'omni' ? 'Omni Wheel' : w.roller === 'mecanum' ? 'Mecanum Wheel' : 'Wheel')
+/** A pulley's size, by the teeth of the gear it matches. */
+export const PULLEY_NAME: Record<Teeth, string> = { 8: 'Small', 24: 'Medium', 40: 'Large' }
 /** A gear ratio in plain words: "3× slower, 3× stronger · turns the other way". */
 export function ratioWords(ratio: number): string {
   const r = Math.abs(ratio), n = (v: number) => `${Math.round(v * 10) / 10}×`
@@ -282,7 +294,7 @@ function shaftsMeet(pa: Part, pb: Part): boolean {
 export interface AssemblyState { parts: Part[]; mates: Mate[]; wheels: Wheel[]; nextId: number; raised?: number }
 
 /** Copied parts, with positions relative to the copy's lowest corner, plus the wheels on copied motors. */
-export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number; roller?: Roller }[] }
+export interface Clip { parts: { type: PartType; box: Box; rot?: number; up?: Dir; color?: number }[]; wheels: { part: number; side: 1 | -1; teeth?: Teeth; big?: true; tread?: true; color?: number; roller?: Roller; kind?: GearKind }[] }
 
 export class Assembly {
   parts: Part[] = []
@@ -308,7 +320,7 @@ export class Assembly {
     const min = { x: Math.min(...parts.map((p) => p.x)), y: Math.min(...parts.map((p) => p.y)), z: Math.min(...parts.map((p) => p.z)) }
     return {
       parts: parts.map((p) => ({ type: p.type, rot: p.rot, up: p.up, color: p.color, box: { x: p.x - min.x, y: p.y - min.y, z: p.z - min.z, w: p.w, h: p.h, d: p.d } })),
-      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, tread: w.tread, color: w.color, roller: w.roller })),
+      wheels: this.wheels.filter((w) => parts.some((p) => p.id === w.motorId)).map((w) => ({ part: parts.findIndex((p) => p.id === w.motorId), side: w.side, teeth: w.teeth, big: w.big, tread: w.tread, color: w.color, roller: w.roller, kind: w.kind })),
     }
   }
 
@@ -331,7 +343,7 @@ export class Assembly {
     }
     const wheels: number[] = []
     for (const w of clip.wheels) {
-      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big, w.tread)
+      const wheel = this.attachWheel(placed[w.part].id, w.side, w.teeth, w.big, w.tread, w.kind)
       if (!wheel) { this.load(before); return null } // its wheel or gear would cut into a part here
       if (w.color !== undefined) wheel.color = w.color
       if (w.roller) wheel.roller = w.roller
@@ -373,16 +385,26 @@ export class Assembly {
     const start = this.parts.find((p) => p.id === shaftId && isShaft(p.type))
     if (!start) return null
     // Walk out from this shaft. k: how fast this shaft turns for each turn of the one reached (so the motor's k is the ratio).
-    const k = new Map<number, number>([[start.id, 1]])
+    const k = new Map<number, number>([[start.id, 1]]), locked = new Set<number>()
     let frontier = [start]
+    const shaftOf = (w: Wheel) => this.parts.find((p) => p.id === w.motorId)!
     while (frontier.length) {
       const next: Part[] = []
       for (const a of frontier) {
-        if (a.type === 'motor') return { motor: a, ratio: k.get(a.id)! }
-        const reach = (b: Part, factor: number) => { if (!k.has(b.id)) { k.set(b.id, k.get(a.id)! * factor); next.push(b) } }
+        if (a.type === 'motor') return { motor: a, ratio: k.get(a.id)!, ...(locked.has(a.id) ? { locked: true } : {}) }
+        const reach = (b: Part, factor: number, worm = false) => {
+          if (k.has(b.id)) return
+          k.set(b.id, k.get(a.id)! * factor); next.push(b)
+          if (worm || locked.has(a.id)) locked.add(b.id)
+        }
         for (const b of this.parts) if (isShaft(b.type) && shaftsMeet(a, b)) reach(b, 1)
         for (const g of this.wheels.filter((w) => w.motorId === a.id && w.teeth)) {
-          for (const h of this.meshingWith(g)) reach(this.parts.find((p) => p.id === h.motorId)!, -h.teeth! / g.teeth!)
+          if (g.kind === 'pulley') { const h = this.beltedTo(g); if (h) reach(shaftOf(h), h.teeth! / g.teeth!) } // a belt: the same way round
+          else if (g.kind === 'worm') for (const h of this.wormTurns(g)) reach(shaftOf(h), h.teeth!, true) // one tooth a turn
+          else {
+            for (const h of this.meshingWith(g)) reach(shaftOf(h), -h.teeth! / g.teeth!)
+            for (const w of this.wheels.filter((w) => w.kind === 'worm' && this.wormTurns(w).includes(g))) reach(shaftOf(w), 1 / g.teeth!, true)
+          }
         }
       }
       frontier = next
@@ -396,14 +418,57 @@ export class Assembly {
    */
   meshingWith(gear: Wheel): Wheel[] {
     const shaft = this.parts.find((p) => p.id === gear.motorId), teeth = gear.teeth
-    if (!teeth || !shaft) return []
+    if (!teeth || !shaft || gear.kind) return []
     return this.wheels.filter((h) => {
-      const other = h.teeth && h.id !== gear.id && h.side === gear.side && this.parts.find((p) => p.id === h.motorId)
+      const other = h.teeth && !h.kind && h.id !== gear.id && h.side === gear.side && this.parts.find((p) => p.id === h.motorId)
       if (!other || other === shaft || shaftAxis(other) !== shaftAxis(shaft)) return false
       const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a), s = shaftBox(shaft), o = shaftBox(other)
       const end = (b: Box) => (gear.side > 0 ? lo(b, a) + len(b, a) : lo(b, a))
       if (end(o) !== end(s)) return false
       return Math.abs(Math.hypot(mid(o, i) - mid(s, i), mid(o, k) - mid(s, k)) - gearRadius(teeth) - gearRadius(h.teeth!)) <= SLACK
+    })
+  }
+
+  /** A wheel's or gear's disk where it sits now (see shaftDisk). */
+  private diskOf(w: Wheel): Disk { return shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w, this.outset(w.motorId, w.side, w.teeth)) }
+
+  /**
+   * Belts: each Pulley is belted to the nearest free pulley in line with it (shafts parallel, the two pulleys in one plane,
+   * give or take SLACK), nearest pairs first. A pulley takes one belt.
+   */
+  belts(): [Wheel, Wheel][] {
+    const pulleys = this.wheels.filter((w) => w.kind === 'pulley').map((w) => ({ w, d: this.diskOf(w) }))
+    const pairs: { a: Wheel; b: Wheel; gap: number }[] = []
+    for (const [i, p] of pulleys.entries()) for (const q of pulleys.slice(i + 1)) {
+      if (p.d.a !== q.d.a || p.w.motorId === q.w.motorId || Math.abs(p.d.a0 - q.d.a0) > SLACK) continue
+      pairs.push({ a: p.w, b: q.w, gap: Math.hypot(p.d.u - q.d.u, p.d.v - q.d.v) })
+    }
+    const used = new Set<number>(), out: [Wheel, Wheel][] = []
+    for (const { a, b } of pairs.sort((x, y) => x.gap - y.gap)) if (!used.has(a.id) && !used.has(b.id)) { used.add(a.id); used.add(b.id); out.push([a, b]) }
+    return out
+  }
+  /** The pulley this one is belted to, or null. */
+  beltedTo(pulley: Wheel): Wheel | null {
+    const pair = this.belts().find(([a, b]) => a.id === pulley.id || b.id === pulley.id)
+    return pair ? (pair[0].id === pulley.id ? pair[1] : pair[0]) : null
+  }
+
+  /**
+   * Gears this Worm Gear turns: on a shaft across its own, the gear's teeth on the worm (their centers the worm's and the
+   * gear's radii apart, the third way), the worm across the gear's face and the gear's middle along the worm, give or take SLACK.
+   */
+  wormTurns(worm: Wheel): Wheel[] {
+    if (worm.kind !== 'worm') return []
+    const d = this.diskOf(worm), A = d.a
+    const centerOf = (x: Disk) => { const c = [0, 0, 0]; c[x.a] = (x.a0 + x.a1) / 2; [c[across(x.a)[0]], c[across(x.a)[1]]] = [x.u, x.v]; return c }
+    const cw = centerOf(d)
+    return this.wheels.filter((g) => {
+      if (!g.teeth || g.kind || g.motorId === worm.motorId) return false
+      const e = this.diskOf(g), B = e.a
+      if (B === A) return false
+      const C = 3 - A - B, cg = centerOf(e)
+      return cw[B] >= e.a0 - SLACK && cw[B] <= e.a1 + SLACK && cg[A] >= d.a0 - SLACK && cg[A] <= d.a1 + SLACK
+        && Math.abs(Math.abs(cg[C] - cw[C]) - gearRadius(g.teeth) - WORM_U.radius) <= SLACK
     })
   }
 
@@ -416,7 +481,7 @@ export class Assembly {
     const L = AXES.indexOf(worldAxis(m, 2)), N = AXES.indexOf(worldAxis(m, 1)), out = m[3 * N + 1] // its length; the way its teeth face
     const face = out > 0 ? lo(rack, N) + len(rack, N) : lo(rack, N)
     return this.wheels.find((w) => {
-      const shaft = w.teeth && this.parts.find((p) => p.id === w.motorId)
+      const shaft = w.teeth && !w.kind && this.parts.find((p) => p.id === w.motorId)
       if (!shaft) return false
       const d = shaftDisk(shaft, w.side, w, this.outset(w.motorId, w.side, w.teeth))
       if (d.a === L || d.a === N || !(d.a0 < lo(rack, d.a) + len(rack, d.a) && lo(rack, d.a) < d.a1)) return false
@@ -640,11 +705,12 @@ export class Assembly {
    * A wheel or gear fits on a motor's, axle's or rod's shaft end if that end has no wheel (or no gear) yet and it wouldn't
    * cut into a part (see blockedBy). One of each may share an end (see STACK_U).
    */
-  canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean): boolean {
+  canAttachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean, kind?: GearKind): boolean {
     const motor = this.parts.find((p) => p.id === motorId)
+    const here = this.wheels.filter((w) => w.motorId === motorId && w.side === side)
     return !!motor && isShaft(motor.type) && (motor.type !== 'conveyor' || !!teeth) && (!tread || motor.type === 'motor' || motor.type === 'axle')
-      && !this.wheels.some((w) => w.motorId === motorId && w.side === side && !w.teeth === !teeth)
-      && !this.blockedBy(motorId, side, { teeth, big, tread })
+      && !here.some((w) => !w.teeth === !teeth || w.kind === 'worm') && !(kind === 'worm' && here.length) // a long worm leaves no room for a wheel
+      && !this.blockedBy(motorId, side, { teeth, big, tread, kind })
   }
 
   /** How much further out (grid steps) a wheel sits on this shaft end because a gear shares it; 0 for gears. */
@@ -670,10 +736,12 @@ export class Assembly {
   }
 
   /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
-  attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean): Wheel | null {
-    if (!this.canAttachWheel(motorId, side, teeth, big, tread)) return null
+  attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean, kind?: GearKind): Wheel | null {
+    if (kind === 'worm') teeth = 8
+    if (!this.canAttachWheel(motorId, side, teeth, big, tread, kind)) return null
     const wheel: Wheel = { id: this.nextId++, motorId, side }
     if (teeth) wheel.teeth = teeth
+    if (teeth && kind) wheel.kind = kind
     else if (big) wheel.big = true
     else if (tread) wheel.tread = true
     this.wheels.push(wheel)

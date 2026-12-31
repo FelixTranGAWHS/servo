@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import type { PartType } from '../parts/assembly'
+import { PULLEY_NAME, type PartType } from '../parts/assembly'
 import { CATALOG, makeGearMesh, makePartMesh, makeTreadMesh, makeWheelMesh } from '../parts/catalog'
-import { onShaft, teethOf, type GearTool, type Tool } from './build-tool'
+import { kindOf, onShaft, teethOf, type GearTool, type Tool } from './build-tool'
 
 /**
  * What the parts sidebar offers, in groups. Descriptions say what each part is for, in a few words.
@@ -54,6 +54,8 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'omni', name: 'Omni Wheel', desc: 'grips only as it rolls; slides sideways on its rollers' },
     { tool: 'mecanum', name: 'Mecanum Wheel', desc: 'rollers at 45°: four in an X drive sideways' },
     { tool: 'tread', name: 'Tank Tread', desc: 'on a motor: grips rough ground, turns by skidding' },
+    { tool: 'pulley24', name: 'Pulley', desc: 'a belt joins two in line, any distance apart: like gears, but turning the same way', sizes: ['pulley8', 'pulley24', 'pulley40'] },
+    { tool: 'worm', name: 'Worm Gear', desc: 'turns a gear on a shaft across it, 1 tooth a turn: very slow, very strong, and holds with the power off' },
   ] },
   { title: 'Advanced electronics', closed: true, items: [
     { tool: 'solar', name: 'Solar Panel', desc: 'charges the battery in sunlight: face it at the sun' },
@@ -105,7 +107,8 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
         const sizes = Object.assign(document.createElement('span'), { className: 'sizes' })
         for (const size of item.sizes) {
           const teeth = teethOf(size)
-          const { w, d, size: label, name } = teeth ? { w: 0, d: 0, size: `${teeth}T`, name: `${{ 8: 'Small', 24: 'Medium', 40: 'Large' }[teeth]} gear: ${teeth} teeth` }
+          const { w, d, size: label, name } = teeth && size.startsWith('pulley') ? { w: 0, d: 0, size: PULLEY_NAME[teeth][0], name: `${PULLEY_NAME[teeth]} pulley: the size of a ${teeth}-tooth gear` }
+            : teeth ? { w: 0, d: 0, size: `${teeth}T`, name: `${PULLEY_NAME[teeth]} gear: ${teeth} teeth` }
             : size === 'wheel' ? { w: 0, d: 0, size: '90 mm', name: 'Wheel: fits right on a motor on a plate' }
             : size === 'wheelBig' ? { w: 0, d: 0, size: '140 mm', name: 'Large Wheel: room for a big gear' }
             : CATALOG[size as PartType]
@@ -138,7 +141,7 @@ function renderThumbnails(tools: Item[]): Map<string, string> {
   for (const tool of tools) {
     const teeth = teethOf(tool)
     const object = tool === 'tread' ? makeTreadMesh() : tool === 'omni' || tool === 'mecanum' ? makeWheelMesh('x', undefined, undefined, false, tool) : tool === 'wheel' || tool === 'wheelBig' ? makeWheelMesh('x', undefined, undefined, tool === 'wheelBig')
-      : teeth ? makeGearMesh(teeth, 'x')
+      : teeth ? makeGearMesh(teeth, 'x', undefined, undefined, kindOf(tool))
       : makePartMesh(tool as PartType, { x: 0, y: 0, z: 0, w: CATALOG[tool as PartType].w, h: CATALOG[tool as PartType].h, d: CATALOG[tool as PartType].d })
     // Center the part and back the camera off until it fits.
     const box = new THREE.Box3().setFromObject(object)

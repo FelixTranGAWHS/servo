@@ -1,24 +1,26 @@
 import * as THREE from 'three'
-import { Assembly as Trial, STUD_U, LAYER_U, isRod, isShaft, isStructure, ratioWords, STACK_U, shaftAxis, wheelName, type Assembly, type Box, type Clip, type Part, type PartType, type Placed, type Roller, type Teeth, type Wheel } from '../parts/assembly'
-import { CATALOG, U, makeGearMesh, makePartMesh, makeTreadMesh, makeWheelMesh, mecanumHand, orient, setHand, paintMesh, partCenter, partQuaternion, partSize, wheelCenter } from '../parts/catalog'
+import { Assembly as Trial, STUD_U, LAYER_U, PULLEY_NAME, gearRadius, isRod, isShaft, isStructure, ratioWords, STACK_U, shaftAxis, wheelName, type Assembly, type Box, type Clip, type GearKind, type Part, type PartType, type Placed, type Roller, type Teeth, type Wheel } from '../parts/assembly'
+import { CATALOG, U, makeBeltMesh, makeGearMesh, makePartMesh, makeTreadMesh, makeWheelMesh, mecanumHand, orient, setHand, paintMesh, partCenter, partQuaternion, partSize, wheelCenter } from '../parts/catalog'
 import { AXES, dirOf, orientation, worldSize, type Axis, type Dir } from '../parts/orientation'
 import { GLOW, Glow } from './glow'
 import { hideHoverLabel, showHoverLabel } from './hover-label'
 import { castShadows } from './scene'
 import { PROP_KINDS, type PropKind } from '../missions/course'
 
-/** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth). */
-export type GearTool = `gear${Teeth}`
+/** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth); a pulley the same way; or the Worm Gear. */
+export type GearTool = `gear${Teeth}` | `pulley${Teeth}` | 'worm'
 export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | Roller | GearTool | 'delete' | 'select' | 'paste' | 'tape' | 'erase' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
 /** The teeth of the gear a tool places, or undefined if it isn't a gear. */
-export const teethOf = (tool: Tool): Teeth | undefined => (tool.startsWith('gear') ? (Number(tool.slice(4)) as Teeth) : undefined)
+export const teethOf = (tool: Tool): Teeth | undefined => (tool === 'worm' ? 8 : /^(gear|pulley)\d+$/.test(tool) ? (Number(tool.replace(/\D/g, '')) as Teeth) : undefined)
+/** What a gear-slot tool places, if not a gear: a Pulley or the Worm Gear. */
+export const kindOf = (tool: Tool): GearKind | undefined => (tool === 'worm' ? 'worm' : tool.startsWith('pulley') ? 'pulley' : undefined)
 /** Does this tool put something on a shaft end (a wheel or a gear)? */
 export const onShaft = (tool: Tool) => tool === 'wheel' || tool === 'wheelBig' || tool === 'tread' || !!rollerOf(tool) || !!teethOf(tool)
 const rollerOf = (tool: Tool): Roller | undefined => (tool === 'omni' || tool === 'mecanum' ? tool : undefined)
 /** A wheel's or gear's mesh, on its shaft's axis. */
 /** A wheel's, gear's or Tank Tread's mesh for a shaft end: its shaft along this axis (a tread also turns with its motor). */
-const shaftMesh = (w: { teeth?: Teeth; big?: boolean; tread?: boolean; roller?: Roller }, axis: Axis, ghost?: THREE.Material, color?: number, motor?: Placed) =>
-  w.teeth ? makeGearMesh(w.teeth, axis, ghost, color) : w.tread ? turned(makeTreadMesh(ghost, color), motor) : makeWheelMesh(axis, ghost, color, w.big, w.roller)
+const shaftMesh = (w: { teeth?: Teeth; big?: boolean; tread?: boolean; roller?: Roller; kind?: GearKind }, axis: Axis, ghost?: THREE.Material, color?: number, motor?: Placed) =>
+  w.teeth ? makeGearMesh(w.teeth, axis, ghost, color, w.kind) : w.tread ? turned(makeTreadMesh(ghost, color), motor) : makeWheelMesh(axis, ghost, color, w.big, w.roller)
 const turned = (o: THREE.Object3D, motor?: Placed) => { if (motor) o.quaternion.copy(partQuaternion(motor)); return o }
 
 const okMat = new THREE.MeshStandardMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, depthWrite: false })
@@ -207,7 +209,7 @@ export class BuildTool {
     if (this.ghost instanceof THREE.Mesh) this.ghost.geometry.dispose()
     this.ghost = this.tool === 'delete' || this.tool === 'select' || this.floorTool() ? new THREE.Object3D()
       : this.tool === 'paste' ? this.clipGhost(this.pasteClip!)
-      : onShaft(this.tool) ? shaftMesh({ teeth: teethOf(this.tool), big: this.tool === 'wheelBig', tread: this.tool === 'tread', roller: rollerOf(this.tool) }, 'x', okMat)
+      : onShaft(this.tool) ? shaftMesh({ teeth: teethOf(this.tool), big: this.tool === 'wheelBig', tread: this.tool === 'tread', roller: rollerOf(this.tool), kind: kindOf(this.tool) }, 'x', okMat)
       : makePartMesh(this.tool as PartType, { x: 0, y: 0, z: 0, ...this.size(this.tool as PartType), rot: this.rot, up: this.up }, okMat)
     this.ghost.visible = false
     this.scene.add(this.ghost)
@@ -228,7 +230,7 @@ export class BuildTool {
       const c = clip.parts[w.part], motor = { ...c.box, rot: c.rot, up: c.up }
       const wheel = shaftMesh(w, shaftAxis(motor), okMat, undefined, motor)
       const stacked = !w.teeth && clip.wheels.some((g) => g.teeth && g.part === w.part && g.side === w.side)
-      wheel.position.copy(wheelCenter(motor, w.side, w.teeth, stacked ? STACK_U : 0))
+      wheel.position.copy(wheelCenter(motor, w.side, w.teeth, stacked ? STACK_U : 0, w.kind))
       group.add(wheel)
     }
     return group
@@ -285,11 +287,11 @@ export class BuildTool {
       // A rod is thin: anywhere on it picks its nearer end.
       const side = isRod(part.type) ? (hit.point[axis] > middle ? 1 : -1) : along > 0 ? 1 : -1
       this.wheelTarget = { motorId: part.id, side }
-      const teeth = teethOf(this.tool), big = this.tool === 'wheelBig', tread = this.tool === 'tread'
+      const teeth = teethOf(this.tool), big = this.tool === 'wheelBig', tread = this.tool === 'tread', kind = kindOf(this.tool)
       if (tread) turned(this.ghost, part) // a tread runs along its motor: turn the whole thing with it
       else this.ghost.children.forEach((c) => orient(c, axis))
-      this.showGhost(wheelCenter(part, side, teeth, this.assembly.outset(part.id, side, teeth)), this.assembly.canAttachWheel(part.id, side, teeth, big, tread))
-      if (teeth) showHoverLabel(e, this.dom, `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth))
+      this.showGhost(wheelCenter(part, side, teeth, this.assembly.outset(part.id, side, teeth), kind), this.assembly.canAttachWheel(part.id, side, teeth, big, tread, kind))
+      if (teeth) showHoverLabel(e, this.dom, kind === 'worm' ? 'Worm Gear' : kind ? `Pulley ${PULLEY_NAME[teeth]}` : `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth, kind))
       else {
         const blocked = this.assembly.blockedBy(part.id, side, { big, tread })
         const name = big ? 'Large Wheel' : tread ? 'Tank Tread' : this.tool === 'omni' ? 'Omni Wheel' : this.tool === 'mecanum' ? 'Mecanum Wheel' : 'Wheel'
@@ -410,7 +412,7 @@ export class BuildTool {
       if (ids) { this.reload(); this.select(ids) }
       if (this.lastMove) this.aim(this.lastMove)
     } else if (this.wheelTarget) {
-      this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side, teethOf(this.tool), this.tool === 'wheelBig', this.tool === 'tread', rollerOf(this.tool))
+      this.addWheel(this.wheelTarget.motorId, this.wheelTarget.side, teethOf(this.tool), this.tool === 'wheelBig', this.tool === 'tread', rollerOf(this.tool), kindOf(this.tool))
     } else if (this.target) {
       this.addPart(this.tool as PartType, this.target, this.rot, this.up)
     }
@@ -486,7 +488,7 @@ export class BuildTool {
   private wheelMesh(wheel: Wheel): THREE.Object3D {
     const motor = this.assembly.parts.find((p) => p.id === wheel.motorId)!
     const mesh = shaftMesh(wheel, shaftAxis(motor), undefined, wheel.color, motor)
-    mesh.position.copy(wheelCenter(motor, wheel.side, wheel.teeth, this.assembly.outset(motor.id, wheel.side, wheel.teeth)))
+    mesh.position.copy(wheelCenter(motor, wheel.side, wheel.teeth, this.assembly.outset(motor.id, wheel.side, wheel.teeth), wheel.kind))
     return mesh
   }
 
@@ -494,24 +496,47 @@ export class BuildTool {
   private placeWheels(): void {
     for (const w of this.assembly.wheels) {
       const motor = this.assembly.parts.find((p) => p.id === w.motorId)!
-      this.meshes.get(w.id)?.position.copy(wheelCenter(motor, w.side, w.teeth, this.assembly.outset(motor.id, w.side, w.teeth)))
+      this.meshes.get(w.id)?.position.copy(wheelCenter(motor, w.side, w.teeth, this.assembly.outset(motor.id, w.side, w.teeth), w.kind))
       const mesh = this.meshes.get(w.id)
       if (mesh && w.roller === 'mecanum') setHand(mesh, mecanumHand(this.assembly, w))
+    }
+    this.drawBelts()
+  }
+
+  /** Each belt, drawn round its two pulleys. It hangs on the first pulley's shaft part, so it rides along with the robot. */
+  private belts: THREE.Object3D[] = []
+  private drawBelts(): void {
+    for (const b of this.belts) { b.removeFromParent(); (b as THREE.Mesh).geometry.dispose() }
+    this.belts = []
+    for (const [a, b] of this.assembly.belts()) {
+      const at = (w: Wheel) => wheelCenter(this.assembly.parts.find((p) => p.id === w.motorId)!, w.side, w.teeth, 0, w.kind)
+      const shaft = this.assembly.parts.find((p) => p.id === a.motorId)!, holder = this.meshes.get(shaft.id)
+      if (!holder) continue
+      const belt = makeBeltMesh(at(a), gearRadius(a.teeth!) * U, at(b), gearRadius(b.teeth!) * U, shaftAxis(shaft))
+      holder.updateMatrixWorld()
+      belt.geometry.applyMatrix4(holder.matrixWorld.clone().invert())
+      holder.add(belt)
+      this.belts.push(belt)
     }
   }
 
   /** What a gear put here would do, in a line for the label on its ghost. */
-  private gearPreview(shaftId: number, side: 1 | -1, teeth: Teeth): string {
+  private gearPreview(shaftId: number, side: 1 | -1, teeth: Teeth, kind?: GearKind): string {
     const name = (id: number) => { const p = this.assembly.parts.find((q) => q.id === id)!; return `${CATALOG[p.type].name} #${p.id}` }
     if (this.assembly.wheels.some((w) => w.motorId === shaftId && w.side === side && w.teeth)) return 'This shaft end already has a gear on it'
-    const blocked = this.assembly.blockedBy(shaftId, side, { teeth })
+    if (kind === 'worm' && this.assembly.wheels.some((w) => w.motorId === shaftId && w.side === side)) return 'A worm is long: take the wheel off this end first'
+    const blocked = this.assembly.blockedBy(shaftId, side, { teeth, kind })
     if (blocked) return `It would cut into ${name(blocked.id)}. Raise the shaft on bricks, or move it to the edge`
     // Try it on a copy of the build, to see what it meshes with and how that changes each shaft's speed.
     const trial = new Trial()
     trial.load(this.assembly.snapshot())
-    const gear = trial.attachWheel(shaftId, side, teeth)!
-    const partners = trial.meshingWith(gear)
-    if (!partners.length) return 'Not touching another gear'
+    const gear = trial.attachWheel(shaftId, side, teeth, undefined, undefined, kind)!
+    const partners = kind === 'pulley' ? [trial.beltedTo(gear)].filter((g) => !!g) : kind === 'worm' ? trial.wormTurns(gear) : trial.meshingWith(gear)
+    if (!partners.length) return kind === 'pulley' ? 'No pulley in line with it yet: put one on a shaft beside, the same way out' : kind === 'worm' ? 'Not touching a gear: put a gear on a shaft across it, its teeth on the worm' : 'Not touching another gear'
+    if (kind) {
+      const other = partners[0].motorId, drive = trial.driveOf(other)
+      return `${kind === 'pulley' ? 'Belted to' : 'Turns'} ${wheelName(partners[0])} #${partners[0].id}` + (drive && other !== drive.motor.id ? ` · ${name(other)} turns ${ratioWords(drive.ratio)}${drive.locked ? ' · holds with the power off' : ''}` : '')
+    }
     const shafts = [shaftId, ...partners.map((g) => g.motorId)]
     const turned = shafts.map((id) => ({ id, drive: trial.driveOf(id) })).filter((s) => s.drive && s.drive.ratio !== 1)
     return `Meshes with ${partners.map((g) => `${wheelName(g)} #${g.id}`).join(', ')}`
@@ -519,8 +544,8 @@ export class BuildTool {
   }
 
   /** Puts a wheel (or a gear, given its teeth) on one end of a motor's or axle's shaft, if that end is free. */
-  addWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean, roller?: Roller): Wheel | null {
-    const wheel = this.assembly.attachWheel(motorId, side, teeth, big, tread)
+  addWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean, roller?: Roller, kind?: GearKind): Wheel | null {
+    const wheel = this.assembly.attachWheel(motorId, side, teeth, big, tread, kind)
     if (!wheel) return null
     if (roller && !teeth && !big && !tread) wheel.roller = roller
     this.placeWheels() // a new gear pushes a wheel on the same end outward

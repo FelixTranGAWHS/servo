@@ -30,7 +30,7 @@ export class Simulation {
    * Every driven wheel's (or gear's) hinge, with the bodies on both sides of it (to measure how fast it turns), and its gear
    * ratio: it turns at ratio × the motor's speed, with the motor's torque ÷ ratio (1 straight on the motor or a coupled axle).
    */
-  private motors: { joint: RAPIER.UnitImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3; reach?: number; share?: number }[] = []
+  private motors: { joint: RAPIER.UnitImpulseJoint; motor: Part; ratio: number; chassis: RAPIER.RigidBody; wheel: RAPIER.RigidBody; axis: THREE.Vector3; reach?: number; share?: number; locked?: boolean }[] = []
   /** Every Tank Tread's mesh (it rides on the robot), its middle roller and the robot, its shaft, and how far its links have run (m). */
   /** Each driven Omni or Mecanum Wheel: its tire slides freely; stepRollers grips it along its rollers' one way (hand 0 for omni). */
   private rollers: { wheel: RAPIER.RigidBody; chassis: RAPIER.RigidBody; axis: THREE.Vector3; hand: number }[] = []
@@ -117,7 +117,7 @@ export class Simulation {
     const spun = new Set<number>()
     for (const w of assembly.wheels) {
       const motor = partOf(assembly, w.motorId)
-      const center = wheelCenter(motor, w.side, w.teeth, assembly.outset(w.motorId, w.side, w.teeth))
+      const center = wheelCenter(motor, w.side, w.teeth, assembly.outset(w.motorId, w.side, w.teeth), w.kind)
       const axis = axisVector(shaftAxis(motor)), chassis = bodyOf.get(motor.id)!
       // A Tank Tread is three hidden wheels in a row along its motor, each with a third of the motor's torque: the loop of
       // links round them is only drawn (real track links shake apart in physics). It turns by skidding, like a real tank.
@@ -148,7 +148,7 @@ export class Simulation {
       // A wheel on a motor is driven by it; so is a wheel on a shaft a motor turns through a coupler or gears (Assembly.driveOf).
       // shortcut: each driven wheel gets the motor's full torque, so a motor driving 3 wheels is 3× too strong; split it when tuning to the real robot.
       const drive = assembly.driveOf(motor.id)
-      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(motor.id)!, wheel: body, axis, share: 1 / rollers.length })
+      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(motor.id)!, wheel: body, axis, share: 1 / rollers.length, locked: drive.locked })
       if (drive && w.roller) this.rollers.push({ wheel: body, chassis, axis, hand: w.roller === 'mecanum' ? mecanumHand(assembly, w) : 0 })
       else {
         // Axle wheels spin freely, but a real bearing has a little friction: without it a bump rolls the robot forever.
@@ -225,7 +225,7 @@ export class Simulation {
       joint.configureMotorModel(RAPIER.MotorModel.ForceBased) // contacts stay on: the rack rests on (and slides over) what it was put on
       joint.setLimits(-half - offset, half - offset) // from one end of the teeth to the other under the gear
       const drive = assembly.driveOf(shaft.id)
-      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(shaft.id)!, wheel: bodyOf.get(rack.id)!, axis: slide, reach })
+      if (drive) this.motors.push({ joint, motor: drive.motor, ratio: drive.ratio, chassis: bodyOf.get(shaft.id)!, wheel: bodyOf.get(rack.id)!, axis: slide, reach, locked: drive.locked })
       else { joint.setMotorMaxForce(PHYSICS.axleFriction / reach); joint.configureMotorVelocity(0, 1) }
     }
     for (const part of assembly.parts.filter((p) => p.type === 'claw')) {
@@ -384,15 +384,16 @@ export class Simulation {
       // The roller drives the belt's under side, so its top runs the other way to the roller's top: a motor's forward runs it +z.
       b.speed = b.drive ? power * PHYSICS.motorNoLoadSpeed * scale * b.drive.ratio * BELT_ROLLER : 0
     }
-    for (const { joint, motor, ratio, reach = 1, share = 1 } of this.motors) {
+    for (const { joint, motor, ratio, reach = 1, share = 1, locked } of this.motors) {
       const power = Math.max(-1, Math.min(1, powerOf(motor)))
       const scale = voltsOf(motor) / ELECTRIC.motorRatedVolts
       const r = Math.abs(ratio)
       // A rack's slide is the gear's spin times its radius (reach, m): speed × reach, force ÷ reach.
       if (power === 0 || scale <= 0) {
-        // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction.
-        joint.setMotorMaxForce((PHYSICS.motorGearFriction * share) / r / reach)
-        joint.configureMotorVelocity(0, 1)
+        // Unpowered: the gearbox holds the shaft still, until something pushes harder than its friction. Behind a worm, it holds.
+        const hold = locked ? (PHYSICS.wormHold * share) / reach : (PHYSICS.motorGearFriction * share) / r / reach
+        joint.setMotorMaxForce(hold)
+        joint.configureMotorVelocity(0, locked ? hold / 0.005 : 1) // a worm pushes back with all its hold by 5 mm/s (or 5 mrad/s) of creep
       } else {
         joint.setMotorMaxForce((PHYSICS.motorStallTorque * scale * share) / r / reach)
         joint.configureMotorVelocity(-power * PHYSICS.motorNoLoadSpeed * scale * ratio * reach, (PHYSICS.motorStallTorque * share) / (PHYSICS.motorNoLoadSpeed * r * r * reach * reach))

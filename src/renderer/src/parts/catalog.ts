@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { LAYER_U, STUD_U, TREAD_U, WHEEL_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Assembly, type Box, type PartType, type Placed, type Roller, type Teeth, type Wheel } from './assembly'
+import { LAYER_U, STUD_U, TREAD_U, WHEEL_U, WORM_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Assembly, type Box, type PartType, type Placed, type GearKind, type Roller, type Teeth, type Wheel } from './assembly'
 import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
@@ -130,10 +130,10 @@ export const gearMass = (teeth: Teeth) => teeth * 0.0003
  * Where a wheel's (or a gear's, given its teeth) center sits on one end of a motor's or axle's shaft, in meters. outset: grid
  * steps further out, for a wheel outside a gear on the same end (Assembly.outset).
  */
-export function wheelCenter(part: Placed & { type?: PartType }, side: 1 | -1, teeth?: Teeth, outset = 0): THREE.Vector3 {
+export function wheelCenter(part: Placed & { type?: PartType }, side: 1 | -1, teeth?: Teeth, outset = 0, kind?: GearKind): THREE.Vector3 {
   const motor = shaftBox(part), axis = shaftAxis(motor)
   const half = ((axis === 'x' ? motor.w : axis === 'y' ? motor.h : motor.d) * U) / 2
-  const out = (teeth ? GEAR.gap + GEAR.width / 2 : WHEEL.gap + WHEEL.width / 2) + outset * U
+  const out = (kind === 'worm' ? GEAR.gap + (WORM_U.length * U) / 2 : teeth ? GEAR.gap + GEAR.width / 2 : WHEEL.gap + WHEEL.width / 2) + outset * U
   return partCenter(motor).addScaledVector(axisVector(axis), side * (half + out))
 }
 
@@ -1153,12 +1153,53 @@ function gearGeometry(teeth: Teeth): THREE.BufferGeometry {
 }
 const bossGeo = new THREE.CylinderGeometry(0.0055, 0.0055, GEAR.width * 1.5, 20)
 
-/** Gear: hub and toothed disk, as children of an empty group (like a wheel) so physics can turn the group. */
-export function makeGearMesh(teeth: Teeth, axis: Axis, ghost?: THREE.Material, color?: number): THREE.Group {
+/** A Pulley standing on y: a wheel with a round groove round its rim for the belt (at its pitch radius), and a flange each side. */
+const pulleyGeos = new Map<Teeth, THREE.BufferGeometry>()
+function pulleyGeometry(teeth: Teeth): THREE.BufferGeometry {
+  let geo = pulleyGeos.get(teeth)
+  if (geo) return geo
+  const R = gearRadius(teeth) * U, W = GEAR.width / 2, groove = 0.0018
+  const profile = [[0.003, -W], [R + 0.0015, -W], [R + 0.0015, -W * 0.6], ...Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (i / 8 - 0.5); return [R - groove * Math.cos(a), W * 0.6 * Math.sin(a)] }), [R + 0.0015, W * 0.6], [R + 0.0015, W], [0.003, W]]
+  geo = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 48)
+  pulleyGeos.set(teeth, geo)
+  return geo
+}
+/** A Worm Gear standing on y: a core with a thread winding round it (gear-tooth size), the length of the worm. */
+let wormGeo: THREE.BufferGeometry | null = null
+function wormGeometry(): THREE.BufferGeometry {
+  if (wormGeo) return wormGeo
+  const L = WORM_U.length * U, R = WORM_U.radius * U, turns = 4, thread = 0.0016
+  const helix = new THREE.CatmullRomCurve3(Array.from({ length: 61 }, (_, n) => { const t = n / 60, a = t * turns * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * (R - thread), (t - 0.5) * (L - 2 * thread), Math.sin(a) * (R - thread)) }))
+  wormGeo = mergeGeometries([new THREE.CylinderGeometry(R - thread * 1.6, R - thread * 1.6, L, 24), new THREE.TubeGeometry(helix, 120, thread, 8)])
+  return wormGeo
+}
+
+/**
+ * A rubber belt round two pulleys (centers a and b, their shafts along axis), as one mesh in world space: a round cord over
+ * the outside of both, like a kit's rubber band belt. shortcut: it doesn't run round when they turn; animate it if students miss it.
+ */
+export function makeBeltMesh(a: THREE.Vector3, ra: number, b: THREE.Vector3, rb: number, axis: Axis): THREE.Mesh {
+  const [i, k] = (['x', 'y', 'z'] as const).filter((c) => c !== axis)
+  // The loop is the outline round both circles: the convex hull of points round each.
+  const pts: [number, number][] = []
+  for (const [c, r] of [[a, ra], [b, rb]] as const) for (let n = 0; n < 48; n++) { const t = (n / 48) * Math.PI * 2; pts.push([c[i] + Math.cos(t) * r, c[k] + Math.sin(t) * r]) }
+  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  const cross = (o: number[], p: number[], q: number[]) => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+  const half = (list: [number, number][]) => { const h: [number, number][] = []; for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p) } h.pop(); return h }
+  const hull = [...half(pts), ...half([...pts].reverse())]
+  const loop = hull.map(([u, v]) => { const p = a.clone(); p[i] = u; p[k] = v; return p })
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(loop, true), loop.length * 2, 0.002, 8, true), beltMat)
+  mesh.raycast = () => {} // clicks go through it, to the parts
+  return mesh
+}
+const beltMat = new THREE.MeshStandardMaterial({ color: 0xe0592a, roughness: 0.7 }) // orange rubber, so it reads against dark parts
+
+/** Gear: hub and toothed disk, as children of an empty group (like a wheel) so physics can turn the group. Or a Pulley or Worm Gear. */
+export function makeGearMesh(teeth: Teeth, axis: Axis, ghost?: THREE.Material, color?: number, kind?: GearKind): THREE.Group {
   const group = new THREE.Group()
   const body = color === undefined ? gearMat : own(gearMat)
   if (color !== undefined) body.color.setHex(color)
-  group.add(new THREE.Mesh(bossGeo, ghost ?? bossMat), new THREE.Mesh(gearGeometry(teeth), ghost ?? body))
+  group.add(new THREE.Mesh(bossGeo, ghost ?? bossMat), new THREE.Mesh(kind === 'pulley' ? pulleyGeometry(teeth) : kind === 'worm' ? wormGeometry() : gearGeometry(teeth), ghost ?? body))
   group.children.forEach((c) => orient(c, axis))
   return group
 }

@@ -369,6 +369,13 @@ export class BuildTool {
     const pad = (n: number) => (STUD_U - (n % STUD_U)) % STUD_U
     if (this.tipped && !side) { if (this.up === 'x-') x += pad(w); if (this.up === 'z-') z += pad(d) }
     let y = this.assembly.restingY({ x, y: from, z, w, h, d }, from)
+    // Aimed at a surface just next to a part, a wide part (a Panel, a big Plate) would climb onto it: slide it off by whole
+    // studs, still under the cursor, so it sits beside it on the surface aimed at.
+    if (!side && y !== null && y > from) {
+      const moves = [1, 2, 3, 4, 5, 6, 7].flatMap((n) => [[n, 0], [-n, 0], [0, n], [0, -n]].map(([i, k]) => [i * STUD_U, k * STUD_U]))
+      const slid = moves.find(([dx, dz]) => Math.abs(dx) < w && Math.abs(dz) < d && this.assembly.restingY({ x: x + dx, y: from, z: z + dz, w, h, d }, from) === from)
+      if (slid) { x += slid[0]; z += slid[1]; y = from }
+    }
     // Beside a part, it stays beside it: it never jumps up onto something else its footprint reaches.
     if (side && part && y !== null && y >= part.y + part.h) y = null
     if (y === null && side) showHoverLabel(e, this.dom, CATALOG[type].name, 'No room beside it: something is in the way')

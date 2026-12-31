@@ -88,8 +88,8 @@ export class Simulation {
             .setTranslation(at.x, at.y, at.z)
             .setFriction(PHYSICS.partFriction)
             .setRestitution(PHYSICS.restitution)
-          // Batteries get their real mass (cells are dense); other parts the average plastic density.
-          if (isBattery(p.type)) collider.setMass(partMass(p.type, p)); else collider.setDensity(PHYSICS.partDensity)
+          // Batteries, the Counterweight and the Standoff get their own mass (see partMass); other parts the average plastic density.
+          if (isBattery(p.type) || p.type === 'weight' || p.type === 'standoff') collider.setMass(partMass(p.type, p)); else collider.setDensity(PHYSICS.partDensity)
           if (p.type === 'conveyor') collider.setFriction(PHYSICS.beltSlide).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
           const made = this.world.createCollider(collider, body)
           if (p.type === 'conveyor') {

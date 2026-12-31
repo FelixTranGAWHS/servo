@@ -15,8 +15,6 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'brick1x4', name: 'Brick', desc: 'risers, spacers, walls', sizes: ['brick1x4', 'brick1x2', 'brick2x2', 'brick2x4'] },
     { tool: 'bar1x8', name: 'Bar', desc: 'long metal frame with holes', sizes: ['bar1x8', 'bar1x4', 'bar1x12', 'bar1x16'] },
     { tool: 'panel', name: 'Panel', desc: 'thin metal sheet with holes: walls, decks, boxes' },
-    { tool: 'standoff', name: 'Standoff', desc: 'a post: lifts a board up, light' },
-    { tool: 'weight', name: 'Counterweight', desc: 'a heavy 500 g block: balances a crane or tipping arm' },
     { tool: 'rod4', name: 'Rod', desc: 'goes through holes in bars and brackets: joins them, or is an axle', sizes: ['rod4', 'rod8', 'rod12'] },
     { tool: 'bracket', name: 'Angle Bracket', desc: 'an L: joins a flat part to a standing one', sizes: ['bracket', 'bracket2'] },
   ] },
@@ -48,6 +46,10 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'temp', name: 'Temperature Sensor', desc: 'reads how warm the air is (°C)' },
   ] },
   // Start closed, so beginners see the basic parts first.
+  { title: 'Advanced structure', closed: true, items: [
+    { tool: 'standoff', name: 'Standoff', desc: 'a post: lifts a board up, light' },
+    { tool: 'weight', name: 'Counterweight', desc: 'a heavy 500 g block: balances a crane or tipping arm' },
+  ] },
   { title: 'Advanced motion', closed: true, items: [
     { tool: 'servo360', name: 'Continuous Servo', desc: 'keeps spinning at the speed you set: turntables, winches' },
     { tool: 'stepper', name: 'Stepper Motor', desc: 'turns an exact number of steps (200 a turn): dispensers, dials' },

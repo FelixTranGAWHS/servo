@@ -192,7 +192,7 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
     // Rounded toy-brick look; the sharp grid box stays as the invisible hit box so snapping is exact.
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true
-    const rounded = new RoundedBoxGeometry(W - GAP, H, D - GAP, 3, Math.min(bar ? 0.002 : 0.004, H * 0.3))
+    const rounded = new RoundedBoxGeometry(W - GAP, H, D - GAP, 3, Math.min(bar ? 0.0015 : 0.001, H * 0.3))
     mesh.add(new THREE.Mesh(rounded, material), bar ? barHoles(b, H, ghost) : studsFor(b, H, material))
   }
   mesh.position.copy(partCenter(p))

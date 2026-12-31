@@ -337,7 +337,7 @@ function sideProfile(shape: THREE.Shape, width: number, bevel = 0.0008): THREE.B
 
 /**
  * Gear Motor: a graphite two-shell gearbox (rounded nose, seam, orange covers round the shaft, mounting holes, screws, ribs)
- * on its stud mount, a dark finned motor can with an orange band and a black end cap with copper tabs and wires, and a
+ * on its stud mount, a steel motor can with an orange label and a black end cap with copper tabs and wires, and a
  * steel hex shaft out of both sides.
  */
 function motorModel(ghost?: THREE.Material): THREE.Group {
@@ -378,18 +378,18 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
     put(g, new THREE.TorusGeometry(0.0034, 0.00045, 6, 20).rotateY(Math.PI / 2), mat(metal), side * (boxW / 2 + 0.0014), 0, 0) // the shaft's collar
   }
 
-  // Motor can out the back: silver with two flats (top and bottom), two rolled ridges, a clear strap round it, and a
-  // black end cap with vent slots, a brass bearing bush and the brush holders' rivets.
+  // Motor can out the back: brushed steel with two flats (top and bottom), a rolled lip at each end, an orange label band
+  // with a white stripe, and a black plastic end cap with vent slots, a brass bearing bush and the brush holders' rivets.
   const canR = 0.0105, canBack = -0.035, flat = 0.0088
   const can = new THREE.Shape()
   { const a = Math.asin(flat / canR); can.absarc(0, 0, canR, -a, a, false).absarc(0, 0, canR, Math.PI - a, Math.PI + a, false).closePath() }
   const canGeo = new THREE.ExtrudeGeometry(can, { depth: back - canBack, bevelEnabled: false, curveSegments: 36 }) // its flats on top and bottom
-  put(g, canGeo, mat(canDark), 0, yMid, canBack)
-  for (let k = 0; k < 4; k++) put(g, new THREE.TorusGeometry(canR, 0.0005, 6, 36), mat(canDark), 0, yMid, canBack + 0.007 + k * 0.0035) // cooling fins
-  for (const z of [back - 0.002, canBack + 0.0035]) put(g, new THREE.TorusGeometry(canR, 0.00045, 6, 36), mat(darkMetal), 0, yMid, z)
-  put(g, new THREE.BoxGeometry(0.0006, 0.0004, back - canBack - 0.004), mat(darkMetal), canR + 0.0001, yMid, (back + canBack) / 2) // the can's seam
-  put(g, alongZ(new THREE.CylinderGeometry(canR + 0.0006, canR + 0.0006, 0.005, 36, 1, true)), mat(accent), 0, yMid, -0.0155)
-  put(g, alongZ(new THREE.CylinderGeometry(canR, canR - 0.0008, 0.003, 36)), mat(capBlack), 0, yMid, canBack - 0.0015, true)
+  put(g, canGeo, mat(canSteel), 0, yMid, canBack)
+  for (const z of [back - 0.0012, canBack + 0.0012]) put(g, new THREE.TorusGeometry(canR - 0.0002, 0.0005, 6, 36), mat(canSteel), 0, yMid, z) // rolled lips
+  const label = (r: number, len: number, m: THREE.Material, z: number) => put(g, new THREE.ExtrudeGeometry(new THREE.Shape(can.getPoints(36).map((v) => v.clone().multiplyScalar(r / canR))), { depth: len, bevelEnabled: false }), mat(m), 0, yMid, z)
+  label(canR + 0.0003, 0.011, accent, -0.029) // the label, wrapped round the can (flats too)
+  label(canR + 0.0004, 0.0012, labelWhite, -0.0236)
+  put(g, alongZ(new THREE.CylinderGeometry(canR - 0.0004, canR - 0.0012, 0.003, 36)), mat(capBlack), 0, yMid, canBack - 0.0015, true)
   for (const a of [0.5, 1.5, 2.5, 3.5].map((k) => (k * Math.PI) / 2)) {
     put(g, new THREE.BoxGeometry(0.0022, 0.0012, 0.0004), mat(holeDark), Math.cos(a) * 0.0068, yMid + Math.sin(a) * 0.0068, canBack - 0.0031).rotation.z = a + Math.PI / 2
   }
@@ -416,7 +416,8 @@ function motorModel(ghost?: THREE.Material): THREE.Group {
 }
 const seamDark = plastic(0x15171a)
 const accent = plastic(0xf07c2a) // Servo's orange
-const canDark = new THREE.MeshStandardMaterial({ color: 0x2b2f35, metalness: 0.7, roughness: 0.35 })
+const canSteel = new THREE.MeshStandardMaterial({ color: 0xb9bec5, metalness: 0.85, roughness: 0.38 })
+const labelWhite = plastic(0xf4f4f2)
 const solder = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, metalness: 0.9, roughness: 0.25 })
 const capBlack = plastic(0x1d1f22)
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a54a, metalness: 0.85, roughness: 0.35 })

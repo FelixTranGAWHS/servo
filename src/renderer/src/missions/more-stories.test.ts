@@ -10,6 +10,7 @@ import { automaticDoor } from './automatic-door.ts'
 import { ballLauncher, PITCH } from './ball-launcher.ts'
 import { CUT, powerCut } from './power-cut.ts'
 import { BELTS, twoBelts } from './two-belts.ts'
+import { waterPump } from './water-pump.ts'
 
 const fixed = () => 0.5
 const all: Has = { motion: false, buzzer: false, led: true, button: true, lightSensor: false, servo: true, buttons: 4, colors: new Set(['red', 'green']) }
@@ -196,4 +197,18 @@ test('Two belts: every parcel off the far end of the second belt, with one motor
   const stuck = twoBelts()
   assert.deepEqual(play(stuck, ride(1, 0.31)), [false, true]) // the second belt doesn't run
   assert.match(stuck.notes({ motion: false, buzzer: false, led: false, button: false, lightSensor: false, conveyor: true, conveyors: 2, motors: 1 }).join(' '), /pulleys/)
+})
+
+test('Water pump: 30 presses of the Spring in 15 s, no more than 36', () => {
+  const cam = (perSecond: number, stop = Infinity) => (t: number) => ({ springs: [t < stop ? 0.4 - 0.4 * Math.cos(t * perSecond * 2 * Math.PI) : 0] })
+  assert.deepEqual(play(waterPump(), cam(3, 10.5)), [true, true, true])
+  const slow = waterPump()
+  assert.deepEqual(play(slow, cam(1.5, 30)), [true, false, true])
+  assert.match(slow.notes({ motion: false, buzzer: false, led: false, button: false, lightSensor: false, spring: true, cam: true, motor: true }).join(' '), /too slow/)
+  const spill = waterPump()
+  assert.deepEqual(play(spill, cam(3)), [true, true, false])
+  assert.match(spill.notes({ motion: false, buzzer: false, led: false, button: false, lightSensor: false }).join(' '), /overflowed/)
+  const none = waterPump()
+  assert.deepEqual(play(none, () => ({ springs: [0] })), [false, false, false])
+  assert.match(none.notes({ motion: false, buzzer: false, led: false, button: false, lightSensor: false }).join(' '), /Add a Spring.*never pressed/)
 })

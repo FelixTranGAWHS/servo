@@ -9,7 +9,7 @@ export type PartType =
   | 'bar1x8' | 'bar1x12'
   | 'rod4' | 'rod8' | 'rod12'
   | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12' | 'conveyor'
-  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'actuator' | 'solenoid' | 'encoder' | 'claw'
+  | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'actuator' | 'solenoid' | 'spring' | 'encoder' | 'claw'
   | 'driver' | 'battery' | 'battery2s' | 'solar' // 'battery' is the 4 × AA pack
   | 'led' | 'ledYellow' | 'ledGreen' // 'led' is the red one
   | 'button' | 'buzzer' | 'motion' | 'lightSensor' | 'line' | 'limit' | 'rgb' | 'adc' | 'knob' | 'joystick' | 'oled' | 'temp' | 'moisture' | 'relay' | 'fan' | 'pump'
@@ -110,7 +110,15 @@ export interface Wheel { id: number; motorId: number; side: 1 | -1; teeth?: Teet
  * the nearest pulley in line with it: same speed ratio as gears, but the same way round. A Worm Gear (teeth 8, not used) turns a
  * gear on a shaft across it: one tooth a turn, and nothing can turn it back.
  */
-export type GearKind = 'pulley' | 'worm'
+export type GearKind = 'pulley' | 'worm' | 'cam' | 'crank'
+/** Cams and Cranks spin with their shaft and really touch what's beside them (a Spring's top): they don't pass the turning on. */
+export const isCam = (w: { kind?: GearKind }) => w.kind === 'cam' || w.kind === 'crank'
+/**
+ * A Cam's shape (grid steps): a round base and a lobe, the outline round both, so its edge goes from base out to lobe and back
+ * once a turn (quick rise, long rest). A Crank is a round disk off its shaft by offset: smooth in and out. Each lifts what
+ * rests on it by 2 steps (16 mm).
+ */
+export const CAM_U = { base: 2, lobe: 4, crank: 3, offset: 1 }
 /** An Omni Wheel (rollers round its rim: it grips only as it rolls, and slides sideways) or a Mecanum Wheel (rollers at 45°: four in an X drive sideways). */
 export type Roller = 'omni' | 'mecanum'
 
@@ -125,10 +133,10 @@ const across = (i: number) => [0, 1, 2].filter((k) => k !== i)
 export const isBracket = (type: PartType) => type.startsWith('bracket')
 /** Parts whose top turns: a Servo Motor's horn (to an angle), a Turntable's top (freely, around its up) and a Hinge's leaf (freely, around its pin). */
 /** A Servo Motor, Continuous Servo, Stepper Motor, Linear Actuator or Solenoid: on one pin, it moves the top of the part (its horn). */
-export const hasHorn = (type: PartType) => type === 'servo' || type === 'servo360' || type === 'stepper' || isSlider(type)
-/** A Linear Actuator or Solenoid: its top slides straight out (along its up) instead of turning. */
-export const isSlider = (type: PartType) => type === 'actuator' || type === 'solenoid'
-export const isPivot = (type: PartType) => hasHorn(type) || type === 'turntable' || type === 'hinge'
+export const hasHorn = (type: PartType) => type === 'servo' || type === 'servo360' || type === 'stepper' || type === 'actuator' || type === 'solenoid'
+/** A Linear Actuator, Solenoid or Spring: its top slides straight along its up instead of turning. A Spring's top is pushed out by its spring, not a pin. */
+export const isSlider = (type: PartType) => type === 'actuator' || type === 'solenoid' || type === 'spring'
+export const isPivot = (type: PartType) => hasHorn(type) || type === 'spring' || type === 'turntable' || type === 'hinge'
 /**
  * The solid blocks a part is made of, in the world (grid steps): its box, except a bracket, which is two blocks (its leaves),
  * leaving the corner inside the L free for other parts.
@@ -189,6 +197,7 @@ function shaftDisk(part: Placed & { type?: PartType }, side: 1 | -1, fit: Fit, o
   const shaft = shaftBox(part)
   const a = AXES.indexOf(shaftAxis(shaft)), [i, k] = across(a)
   const [width, gap, r] = fit.kind === 'worm' ? [WORM_U.length, GEAR_U.gap, WORM_U.radius + GEAR_U.tooth]
+    : fit.kind === 'cam' ? [GEAR_U.width, GEAR_U.gap, CAM_U.lobe] : fit.kind === 'crank' ? [GEAR_U.width, GEAR_U.gap, CAM_U.crank + CAM_U.offset]
     : fit.teeth ? [GEAR_U.width, GEAR_U.gap, gearRadius(fit.teeth) + GEAR_U.tooth]
     : [WHEEL_U.width, WHEEL_U.gap, fit.big ? WHEEL_U.bigRadius : WHEEL_U.radius]
   const near = (side > 0 ? lo(shaft, a) + len(shaft, a) : lo(shaft, a)) + side * (gap + outset), far = near + side * width
@@ -207,7 +216,7 @@ function diskHits(d: Disk, b: Box): boolean {
 /** locked: a Worm Gear is on the way, so the shaft can't be turned back (it holds with the power off). */
 export interface Drive { motor: Part; ratio: number; locked?: boolean }
 /** "Wheel" or "Gear 24T". */
-export const wheelName = (w: Wheel) => (w.kind === 'worm' ? 'Worm Gear' : w.kind === 'pulley' ? `Pulley ${PULLEY_NAME[w.teeth!]}` : w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : w.tread ? 'Tank Tread' : w.roller === 'omni' ? 'Omni Wheel' : w.roller === 'mecanum' ? 'Mecanum Wheel' : 'Wheel')
+export const wheelName = (w: Wheel) => (w.kind === 'worm' ? 'Worm Gear' : w.kind === 'cam' ? 'Cam' : w.kind === 'crank' ? 'Crank' : w.kind === 'pulley' ? `Pulley ${PULLEY_NAME[w.teeth!]}` : w.teeth ? `Gear ${w.teeth}T` : w.big ? 'Large Wheel' : w.tread ? 'Tank Tread' : w.roller === 'omni' ? 'Omni Wheel' : w.roller === 'mecanum' ? 'Mecanum Wheel' : 'Wheel')
 /** A pulley's size, by the teeth of the gear it matches. */
 export const PULLEY_NAME: Record<Teeth, string> = { 8: 'Small', 24: 'Medium', 40: 'Large' }
 /** A gear ratio in plain words: "3× slower, 3× stronger · turns the other way". */
@@ -537,7 +546,7 @@ export class Assembly {
     if (box.y < 0) return false
     if (type && isRod(type)) { if (!this.rodThrough(box)?.length) return false }
     else if (this.hits(box).length) return false // shortcut: a new bracket needs its whole box clear, corner too; parts can sit in its corner after
-    if (this.wheels.some((w) => !(w.teeth && type && isRack(type)) && diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w, this.outset(w.motorId, w.side, w.teeth)), box))) return false
+    if (this.wheels.some((w) => !(w.teeth && type && (isRack(type) || (isCam(w) && type === 'spring'))) && diskHits(shaftDisk(this.parts.find((p) => p.id === w.motorId)!, w.side, w, this.outset(w.motorId, w.side, w.teeth)), box))) return false
     return box.y === 0 || (!!type && isRod(type)) || this.contactsOf(box).length > 0 // a rod is held by its bars
   }
 
@@ -726,7 +735,8 @@ export class Assembly {
   blockedBy(motorId: number, side: 1 | -1, fit: Fit): Part | null {
     const shaft = this.parts.find((p) => p.id === motorId)
     if (!shaft) return null
-    const hits = (disk: Disk) => this.parts.find((p) => p !== shaft && !(disk === gearDisk && isRack(p.type)) && diskHits(disk, p)) ?? null // a gear's teeth go into a rack's
+    const into = (p: Part) => isRack(p.type) || (isCam(fit) && p.type === 'spring') // a gear's teeth go into a rack's; a cam presses a Spring's top
+    const hits = (disk: Disk) => this.parts.find((p) => p !== shaft && !(disk === gearDisk && into(p)) && diskHits(disk, p)) ?? null
     const gearDisk = fit.teeth ? shaftDisk(shaft, side, fit, this.outset(motorId, side, fit.teeth)) : null
     const out = this.outset(motorId, side, fit.teeth)
     const hit = gearDisk ? hits(gearDisk) : (fit.tread ? [0, -TREAD_U.spread, TREAD_U.spread] : [0]).map((s) => hits(shaftDisk(shaft, side, fit, out, s))).find((p) => p) ?? null
@@ -738,6 +748,7 @@ export class Assembly {
   /** Adds a wheel (or a gear, given its teeth) and a concentric mate to its motor. Returns null if that shaft end is taken. */
   attachWheel(motorId: number, side: 1 | -1, teeth?: Teeth, big?: boolean, tread?: boolean, kind?: GearKind): Wheel | null {
     if (kind === 'worm') teeth = 8
+    if (kind && isCam({ kind })) teeth = 24 // not used: it sits in a gear's slot
     if (!this.canAttachWheel(motorId, side, teeth, big, tread, kind)) return null
     const wheel: Wheel = { id: this.nextId++, motorId, side }
     if (teeth) wheel.teeth = teeth

@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, WORM_U, canRecolor, isRod, isRack, isBracket, isPivot, hasHorn, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, WORM_U, CAM_U, canRecolor, isRod, isRack, isBracket, isPivot, hasHorn, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, TREAD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -77,16 +77,18 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     shownId = id
     const rows: [string, string | HTMLElement][] = [['Name', title(assembly, id)]]
     if ('motorId' in item && item.teeth) {
-      const worm = item.kind === 'worm', pulley = item.kind === 'pulley'
+      const worm = item.kind === 'worm', pulley = item.kind === 'pulley', cam = item.kind === 'cam' || item.kind === 'crank'
       if (!item.kind) rows.push(['Teeth', String(item.teeth)])
-      rows.push(['Size', worm ? `⌀ ${mm(WORM_U.radius * U * 2)} × ${mm(WORM_U.length * U)}` : `⌀ ${mm(gearRadius(item.teeth) * U * 2)} × ${mm(GEAR.width)}`])
+      rows.push(['Size', cam ? `${mm((CAM_U.base + CAM_U.lobe) * U)} across × ${mm(GEAR.width)}` : worm ? `⌀ ${mm(WORM_U.radius * U * 2)} × ${mm(WORM_U.length * U)}` : `⌀ ${mm(gearRadius(item.teeth) * U * 2)} × ${mm(GEAR.width)}`])
       rows.push(['Mass', grams(gearMass(item.teeth))])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
       const partners = pulley ? [assembly.beltedTo(item)].filter((g) => !!g) : worm ? assembly.wormTurns(item) : [...assembly.meshingWith(item), ...assembly.wheels.filter((w) => assembly.wormTurns(w).includes(item))]
-      rows.push([pulley ? 'Belted to' : worm ? 'Turns' : 'Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet'])
+      if (!cam) rows.push([pulley ? 'Belted to' : worm ? 'Turns' : 'Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet'])
       const drive = assembly.driveOf(item.motorId)
       if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}${drive.locked ? ' · holds with the power off' : ''}`])
       if (pulley) rows.push(['About', 'A belt joins it to the nearest pulley in line: a shaft beside it, the same way out. Like gears, small turning big is slower and stronger, but both turn the same way, and they can be far apart.'])
+      if (item.kind === 'cam') rows.push(['About', 'A pear-shaped disk: each turn, its bump presses whatever rests on its edge (a Spring’s top) quickly, then lets it rest.'])
+      if (item.kind === 'crank') rows.push(['About', 'A disk off-center on its shaft: each turn it pushes what rests on it smoothly in and out. A Spring brings it back.'])
       if (worm) rows.push(['About', 'Each turn of the worm moves a gear on a shaft across it by one tooth: a 24-tooth gear turns 24× slower and stronger. Nothing can turn it back, so what it lifts stays up with the power off.'])
     } else if ('motorId' in item) {
       const R = wheelRadius(item.big), rollers = item.tread ? 3 : 1
@@ -234,6 +236,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         if (assembly.jammedPivots().includes(item)) rows.push(['Careful', "It can't turn: what's on it touches other parts."])
         rows.push(['About', item.type === 'hinge' ? 'Its top leaf swings up on a pin (0–180°). No motor: gravity and pushes move it.' : 'Its top spins freely all the way round. No motor: push it, or let a gear or wheel turn it.'])
       }
+      if (item.type === 'spring') rows.push(['About', 'A soft spring: push its top in (up to 2 cm) and it pushes back. A Cam or Crank pressing on it makes a pump or a hammer.'])
       if (item.type === 'driver') driverRows(item, rows)
       if (isBattery(item.type)) batteryRows(item, rows)
     }

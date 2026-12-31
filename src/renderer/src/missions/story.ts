@@ -96,6 +96,8 @@ export interface Frame {
   actuators?: number[]
   /** How far each Solenoid is out now (0 in, 1 out). */
   solenoids?: number[]
+  /** How far each Spring's top is pressed in now (0 at rest, 1 all the way). */
+  springs?: number[]
   /** Whether a Fan, or a Water Pump, is running now (its Relay on). */
   fan?: boolean
   pump?: boolean
@@ -118,7 +120,7 @@ export interface Item { color: string; along: number; across: number; up: number
 /** The air and the soil, as the story's sensors read them: °C, and how wet the soil is (0 dry – 1 soaked). */
 export interface Climate { temperature: number; moisture: number }
 /** What the build has, for the hints. */
-export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; stepper?: boolean; actuator?: boolean; solenoid?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; motors?: number; conveyor?: boolean; conveyors?: number; colorSensor?: boolean; claw?: boolean; solar?: boolean; buttons?: number; colors?: Set<string> }
+export interface Has { motion: boolean; buzzer: boolean; led: boolean; button: boolean; lightSensor: boolean; servo?: boolean; stepper?: boolean; actuator?: boolean; solenoid?: boolean; spring?: boolean; cam?: boolean; temp?: boolean; moisture?: boolean; adc?: boolean; relay?: boolean; fan?: boolean; pump?: boolean; cargo?: number; rack?: boolean; motor?: boolean; motors?: number; conveyor?: boolean; conveyors?: number; colorSensor?: boolean; claw?: boolean; solar?: boolean; buttons?: number; colors?: Set<string> }
 
 export interface Story {
   title: string
@@ -235,6 +237,8 @@ export const ADD = {
   claw: 'Add a Claw (Motion parts), wired to a pin.',
   solar: 'Add a Solar Panel (Electronics).',
   colorSensor: 'Add a Color Sensor looking down at the belt.',
+  spring: 'Add a Spring (Parts › Advanced motion).',
+  cam: 'Put a Cam (Advanced motion) on a Gear Motor’s shaft, its edge on the Spring’s top.',
 }
 
 /**

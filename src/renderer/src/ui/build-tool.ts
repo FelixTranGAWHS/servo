@@ -8,12 +8,12 @@ import { castShadows } from './scene'
 import { PROP_KINDS, type PropKind } from '../missions/course'
 
 /** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth); a pulley the same way; or the Worm Gear. */
-export type GearTool = `gear${Teeth}` | `pulley${Teeth}` | 'worm'
+export type GearTool = `gear${Teeth}` | `pulley${Teeth}` | 'worm' | 'cam' | 'crank'
 export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | Roller | GearTool | 'delete' | 'select' | 'paste' | 'tape' | 'erase' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
 /** The teeth of the gear a tool places, or undefined if it isn't a gear. */
-export const teethOf = (tool: Tool): Teeth | undefined => (tool === 'worm' ? 8 : /^(gear|pulley)\d+$/.test(tool) ? (Number(tool.replace(/\D/g, '')) as Teeth) : undefined)
+export const teethOf = (tool: Tool): Teeth | undefined => (tool === 'worm' ? 8 : tool === 'cam' || tool === 'crank' ? 24 : /^(gear|pulley)\d+$/.test(tool) ? (Number(tool.replace(/\D/g, '')) as Teeth) : undefined)
 /** What a gear-slot tool places, if not a gear: a Pulley or the Worm Gear. */
-export const kindOf = (tool: Tool): GearKind | undefined => (tool === 'worm' ? 'worm' : tool.startsWith('pulley') ? 'pulley' : undefined)
+export const kindOf = (tool: Tool): GearKind | undefined => (tool === 'worm' || tool === 'cam' || tool === 'crank' ? tool : tool.startsWith('pulley') ? 'pulley' : undefined)
 /** Does this tool put something on a shaft end (a wheel or a gear)? */
 export const onShaft = (tool: Tool) => tool === 'wheel' || tool === 'wheelBig' || tool === 'tread' || !!rollerOf(tool) || !!teethOf(tool)
 const rollerOf = (tool: Tool): Roller | undefined => (tool === 'omni' || tool === 'mecanum' ? tool : undefined)
@@ -291,7 +291,7 @@ export class BuildTool {
       if (tread) turned(this.ghost, part) // a tread runs along its motor: turn the whole thing with it
       else this.ghost.children.forEach((c) => orient(c, axis))
       this.showGhost(wheelCenter(part, side, teeth, this.assembly.outset(part.id, side, teeth), kind), this.assembly.canAttachWheel(part.id, side, teeth, big, tread, kind))
-      if (teeth) showHoverLabel(e, this.dom, kind === 'worm' ? 'Worm Gear' : kind ? `Pulley ${PULLEY_NAME[teeth]}` : `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth, kind))
+      if (teeth) showHoverLabel(e, this.dom, kind === 'worm' ? 'Worm Gear' : kind === 'cam' ? 'Cam' : kind === 'crank' ? 'Crank' : kind ? `Pulley ${PULLEY_NAME[teeth]}` : `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth, kind))
       else {
         const blocked = this.assembly.blockedBy(part.id, side, { big, tread })
         const name = big ? 'Large Wheel' : tread ? 'Tank Tread' : this.tool === 'omni' ? 'Omni Wheel' : this.tool === 'mecanum' ? 'Mecanum Wheel' : 'Wheel'
@@ -527,6 +527,7 @@ export class BuildTool {
     if (kind === 'worm' && this.assembly.wheels.some((w) => w.motorId === shaftId && w.side === side)) return 'A worm is long: take the wheel off this end first'
     const blocked = this.assembly.blockedBy(shaftId, side, { teeth, kind })
     if (blocked) return `It would cut into ${name(blocked.id)}. Raise the shaft on bricks, or move it to the edge`
+    if (kind === 'cam' || kind === 'crank') return 'Spins with the shaft: put a Spring’s top against its edge, and each turn presses it in once'
     // Try it on a copy of the build, to see what it meshes with and how that changes each shaft's speed.
     const trial = new Trial()
     trial.load(this.assembly.snapshot())

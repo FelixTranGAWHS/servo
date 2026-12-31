@@ -44,6 +44,7 @@ import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene,
 import { elevator } from './missions/elevator'
 import { powerCut } from './missions/power-cut'
 import { twoBelts } from './missions/two-belts'
+import { waterPump } from './missions/water-pump'
 import { warehouseSorter } from './missions/sorter'
 import { pickAndPlace } from './missions/pick-place'
 import { marsRover } from './missions/mars-rover'
@@ -288,6 +289,7 @@ const stories = [
   storyOf({ make: () => vendingMachine(), scenery: vendingScene, walls: [], view: { position: [0.75, 0.6, 1.4], target: [0.25, 0.08, 0.1] } }),
   storyOf({ make: () => powerCut(), scenery: stockroomScene, walls: [], view: { position: [0.6, 0.5, 0.8], target: [0.12, 0.2, 0.14] } }),
   storyOf({ make: () => twoBelts(), scenery: warehouseScene, walls: [], view: { position: [0.85, 0.6, 1.1], target: [0.15, 0.05, 0.4] } }),
+  storyOf({ make: () => waterPump(), scenery: greenhouseScene, walls: [], view: { position: [0.55, 0.4, 0.75], target: [0.1, 0.05, 0.15] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
@@ -308,6 +310,7 @@ const missions = setupMissionMenu([
   { id: 'ballLauncher', title: 'Ball launcher', about: 'A penalty kick on the whistle.', set: stories[16].set },
   { id: 'powerCut', title: 'Power cut', about: 'A lift that holds when the power goes out.', set: stories[18].set },
   { id: 'twoBelts', title: 'Two belts', about: 'Two conveyors in a row, one motor.', set: stories[19].set },
+  { id: 'waterPump', title: 'Water pump', about: 'A cam presses a spring: pump the tank full.', set: stories[20].set },
   { id: 'burglar', title: 'Stop the burglar', about: 'Buzz for the robber, not the cat.', set: stories[0].set },
   { id: 'doorbell', title: 'Smart doorbell', about: 'Porch light and a doorbell.', set: stories[1].set },
   { id: 'streetLights', title: 'Street lights', about: 'On at night, off by day.', set: stories[2].set },
@@ -545,12 +548,13 @@ view.renderer.setAnimationLoop(() => {
     servos: sim ? assembly.parts.filter((p) => p.type === 'servo').map((p) => sim!.servoAngle(p.id) ?? 0) : [],
     solenoids: sim ? assembly.parts.filter((p) => p.type === 'solenoid').map((p) => sim!.slideOut(p.id)) : [],
     actuators: sim ? assembly.parts.filter((p) => p.type === 'actuator').map((p) => sim!.slideOut(p.id)) : [],
+    springs: sim ? assembly.parts.filter((p) => p.type === 'spring').map((p) => -sim!.slideOut(p.id)) : [],
     steppers: sim ? assembly.parts.filter((p) => p.type === 'stepper').map((p) => (sim!.servoAngle(p.id) ?? 90) - 90) : [],
     items: story ? parcels.items(assembly, meshes) : [],
     crates: parcels.crates(sim),
     solar: Math.max(0, ...solarShares(story?.sun() ?? null)),
     cargo: story ? assembly.parts.filter((p) => p.type === 'cargo').map((p) => new THREE.Box3().setFromObject(meshes.get(p.id)!).min.y) : [],
-    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), stepper: has((p) => p.type === 'stepper'), actuator: has((p) => p.type === 'actuator'), solenoid: has((p) => p.type === 'solenoid'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
+    has: { motion: has((p) => p.type === 'motion'), buzzer: has((p) => p.type === 'buzzer'), led: has((p) => isLed(p.type)), button: has((p) => p.type === 'button'), lightSensor: has((p) => p.type === 'lightSensor'), servo: has((p) => p.type === 'servo'), stepper: has((p) => p.type === 'stepper'), actuator: has((p) => p.type === 'actuator'), solenoid: has((p) => p.type === 'solenoid'), spring: has((p) => p.type === 'spring'), cam: assembly.wheels.some((w) => w.kind === 'cam' || w.kind === 'crank'), colors: new Set(assembly.parts.filter((p) => isLed(p.type)).map((p) => LED_COLOR[p.type] ?? 'red')), buttons: assembly.parts.filter((p) => p.type === 'button').length,
       temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump'),
       cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor'), motors: assembly.parts.filter((p) => p.type === 'motor').length, conveyor: has((p) => p.type === 'conveyor'), conveyors: assembly.parts.filter((p) => p.type === 'conveyor').length, colorSensor: has((p) => p.type === 'color'), claw: has((p) => p.type === 'claw'), solar: has((p) => p.type === 'solar') },
   }, dt)

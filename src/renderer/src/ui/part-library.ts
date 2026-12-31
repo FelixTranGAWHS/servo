@@ -56,6 +56,9 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'tread', name: 'Tank Tread', desc: 'on a motor: grips rough ground, turns by skidding' },
     { tool: 'pulley24', name: 'Pulley', desc: 'a belt joins two in line, any distance apart: like gears, but turning the same way', sizes: ['pulley8', 'pulley24', 'pulley40'] },
     { tool: 'worm', name: 'Worm Gear', desc: 'turns a gear on a shaft across it, 1 tooth a turn: very slow, very strong, and holds with the power off' },
+    { tool: 'cam', name: 'Cam', desc: 'pear-shaped, on a shaft: each turn its lobe presses what rests on it, then lets go' },
+    { tool: 'crank', name: 'Crank', desc: 'a disk off its shaft: each turn it pushes what rests on it out and back, smoothly' },
+    { tool: 'spring', name: 'Spring', desc: 'its top springs back out when pressed: under a cam, a return to rest' },
   ] },
   { title: 'Advanced electronics', closed: true, items: [
     { tool: 'solar', name: 'Solar Panel', desc: 'charges the battery in sunlight: face it at the sun' },

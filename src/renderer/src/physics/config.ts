@@ -15,6 +15,9 @@ export const PHYSICS = {
   motorStallTorque: 0.08, // N·m, torque when held still (about 0.8 kg·cm)
   motorNoLoadSpeed: 21, // rad/s, speed with nothing attached (about 200 rpm)
   motorGearFriction: 0.02, // N·m it takes to turn an unpowered motor's shaft by hand (the gearbox resists)
+  springStiffness: 150, // N/m a Spring pushes back with, per meter pressed in: soft (stiff springs make the physics explode)
+  springDamping: 3, // N per m/s: it settles instead of bouncing forever
+  camFriction: 0.1, // a Cam's or Crank's smooth edge slides over what it presses
   wormHold: 5, // N·m a shaft behind a Worm Gear holds with the power off (a worm can't be turned back: really, until something breaks)
   axleFriction: 0.004, // N·m it takes to turn a free axle in its bearings: enough to stop a robot rolling on after a bump
   // Servo Motor: a standard-size hobby servo with metal gears at about 6 V. Its horn turns 0–180° (1–2 ms pulses).

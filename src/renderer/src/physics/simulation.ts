@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { PROP, rampProfile, type PropKind } from '../missions/course'
 import { ELECTRIC, PHYSICS } from './config'
-import { BELT_ROLLER, CASTER, CLAW, GEAR, STROKE, mecanumHand, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
+import { BELT_ROLLER, CASTER, CLAW, GEAR, STROKE, camOutline, mecanumHand, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
 import { cellsOf, gearRadius, hasHorn, isBattery, isPivot, isSlider, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
@@ -126,8 +126,12 @@ export class Simulation {
       for (const [n, c] of rollers.entries()) {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(c.x, c.y + lift, c.z).setCanSleep(false))
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis) // Rapier cylinders stand on y
+      // A Cam or Crank is solid: its edge presses what's beside it (a Spring's top). Its shape turned the way its mesh is (orient).
+      const camQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(shaftAxis(motor) === 'z' ? Math.PI / 2 : 0, 0, shaftAxis(motor) === 'x' ? Math.PI / 2 : 0))
+      const cam = w.kind === 'cam' || w.kind === 'crank' ? new Float32Array(camOutline(w.kind).flatMap(([u, v]) => [-1, 1].flatMap((s) => [u, (s * GEAR.width) / 2, v]))) : null
       this.world.createCollider(
-        w.teeth
+        cam ? RAPIER.ColliderDesc.convexHull(cam)!.setRotation(camQ).setMass(gearMass(24)).setFriction(PHYSICS.camFriction).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
+        : w.teeth
           // A gear only turns: it touches nothing (collision groups 0), so even a big one can't drag on the floor or snag a
           // neighbor. Its teeth are faked: the gear ratio sets its speed (see Assembly.driveOf).
           ? RAPIER.ColliderDesc.cylinder(GEAR.width / 2, gearRadius(w.teeth) * U).setRotation(q).setMass(gearMass(w.teeth)).setCollisionGroups(0)
@@ -185,7 +189,7 @@ export class Simulation {
       let joint: RAPIER.RevoluteImpulseJoint | RAPIER.PrismaticImpulseJoint | null = null
       if (isSlider(part.type) && !jammed.has(part.id)) {
         // Its top slides along its up. With nothing built on it, the top is a thin body of its own, so a Solenoid can kick a ball.
-        const stroke = STROKE[part.type as 'actuator' | 'solenoid']
+        const stroke = STROKE[part.type as 'actuator' | 'solenoid' | 'spring']
         if (!horn) {
           const half = new THREE.Vector3(part.w, part.h, part.d).multiplyScalar(U * 0.4) // a little inside its sides
           half.setComponent(up.x ? 0 : up.y ? 1 : 2, 0.002)
@@ -196,7 +200,11 @@ export class Simulation {
         joint = this.world.createImpulseJoint(RAPIER.JointData.prismatic(pivot, pivot, up), base, horn, true) as RAPIER.PrismaticImpulseJoint
         joint.setContactsEnabled(false)
         joint.configureMotorModel(RAPIER.MotorModel.ForceBased)
-        joint.setLimits(0, stroke)
+        if (part.type === 'spring') { // built at rest, out: it presses in, and its spring pushes it back
+          joint.setLimits(-stroke, 0)
+          joint.configureMotorPosition(0, PHYSICS.springStiffness, PHYSICS.springDamping)
+          joint.setMotorMaxForce(PHYSICS.springStiffness * stroke * 2)
+        } else joint.setLimits(0, stroke)
       } else if (horn) {
         joint = this.world.createImpulseJoint(RAPIER.JointData.revolute(pivot, pivot, axis), base, horn, true) as RAPIER.RevoluteImpulseJoint
         joint.setContactsEnabled(false) // the horn's load rests on the servo's top: that mustn't drag
@@ -260,7 +268,7 @@ export class Simulation {
   /** How far a Linear Actuator's or Solenoid's top is out, 0 (in) to 1 (all the way out). */
   slideOut(id: number): number {
     const s = this.servos.find((v) => v.part.id === id)
-    return s && isSlider(s.part.type) ? s.angle / STROKE[s.part.type as 'actuator' | 'solenoid'] : 0
+    return s && isSlider(s.part.type) ? s.angle / STROKE[s.part.type as 'actuator' | 'solenoid' | 'spring'] : 0
   }
 
   /** The servo's horn angle right now (degrees, 0–180: 90 is how it was built). */
@@ -290,7 +298,7 @@ export class Simulation {
   /** One physics step of each servo's feedback loop: the target walks toward the goal at the servo's speed, and the joint follows it. */
   private stepServos(dt: number): void {
     for (const s of this.servos) {
-      if (s.jammed) continue
+      if (s.jammed || s.part.type === 'spring') continue // a Spring's joint is set once: it just springs
       if (isSlider(s.part.type)) {
         const actuator = s.part.type === 'actuator'
         if (s.goal !== null) {
@@ -347,6 +355,8 @@ export class Simulation {
           s.angle = new THREE.Vector3(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z).applyQuaternion(qa).dot(s.axis)
         }
         if (s.hornMesh) s.hornMesh.position.y = (s.hornMesh.userData.home ??= s.hornMesh.position.y) + s.angle
+        const coil = s.part.type === 'spring' ? (s.hornMesh?.parent?.userData.coil as THREE.Object3D | undefined) : undefined
+        if (coil) coil.scale.y = 1 + s.angle / (s.hornMesh!.userData.home - coil.position.y) // it squashes as its top comes down
         continue
       }
       if (s.horn) {
@@ -625,7 +635,7 @@ export class Simulation {
       mesh.position.copy(home)
       mesh.quaternion.copy(homeTurn)
     }
-    for (const s of this.servos) if (s.hornMesh) { s.hornMesh.rotation[s.spin] = 0; if (s.hornMesh.userData.home !== undefined) s.hornMesh.position.y = s.hornMesh.userData.home }
+    for (const s of this.servos) if (s.hornMesh) { s.hornMesh.rotation[s.spin] = 0; if (s.hornMesh.userData.home !== undefined) s.hornMesh.position.y = s.hornMesh.userData.home; s.hornMesh.parent?.userData.coil?.scale.set(1, 1, 1) }
     for (const t of this.treads) runTread(t.mesh, 0)
     for (const c of this.claws) c.jaws.forEach((jaw, i) => { jaw.position.x = (i ? 1 : -1) * (CLAW.open + CLAW.thick / 2) })
     this.world.free()

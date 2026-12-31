@@ -274,14 +274,22 @@ export const pinsOf = (a: Box & Partial<Part>, b: Box & Partial<Part>) =>
 const cellsBox = (p: Box & Partial<Part>) => (p.type ? cellsOf(p as Part) : [p])
 
 /**
- * Is (u, v), across axis a, the middle of one of this bar's holes? A bar has a hole through every stud of its face,
- * running the way its top points.
+ * Where a part has holes a rod fits: boxes of hole rows, each with the axis its holes run along. A bar has a hole through
+ * every stud of its face, running the way its top points. A bracket's flat leaf has a row along its front stud (the back
+ * one is under the upright leaf), and its upright leaf a row along its top stud, through it front to back.
  */
-function barHoleAt(bar: Part, a: number, u: number, v: number): boolean {
-  if (!bar.type.startsWith('bar') || AXES.indexOf(worldAxis(orientation(bar.up, bar.rot), 1)) !== a) return false
+export function holesOf(p: Part): { box: Box; axis: number }[] {
+  const along = (j: 0 | 1 | 2) => AXES.indexOf(worldAxis(orientation(p.up, p.rot), j))
+  if (p.type.startsWith('bar')) return [{ box: p, axis: along(1) }]
+  if (!isBracket(p.type)) return []
+  const [W, H, D] = ownSize(p)
+  return [{ box: localBox(p, [0, W, 0, 2, D - STUD_U, D]), axis: along(1) }, { box: localBox(p, [0, W, H - STUD_U, H, 0, 2]), axis: along(2) }]
+}
+/** The row of holes (see holesOf) with a hole whose middle is (u, v), across axis a; null if none. */
+export function holeAt(part: Part, a: number, u: number, v: number): Box | null {
   const [i, k] = across(a)
-  const onHole = (c: number, n: number) => c > lo(bar, n) && c < lo(bar, n) + len(bar, n) && (c - lo(bar, n) - STUD_U / 2) % STUD_U === 0
-  return onHole(u, i) && onHole(v, k)
+  const onHole = (b: Box, c: number, n: number) => c > lo(b, n) && c < lo(b, n) + len(b, n) && (c - lo(b, n) - STUD_U / 2) % STUD_U === 0
+  return holesOf(part).find((h) => h.axis === a && onHole(h.box, u, i) && onHole(h.box, v, k))?.box ?? null
 }
 /** The axis a rod's box runs along: its long side. */
 const rodAxis = (b: Box) => [0, 1, 2].reduce((best, i) => (len(b, i) > len(b, best) ? i : best), 0)
@@ -532,13 +540,13 @@ export class Assembly {
   private hits(box: Box): Part[] { return this.parts.filter((p) => cellsOf(p).some((c) => overlaps(c, box))) }
 
   /**
-   * The bars a rod in this box would go through, or null if it would go through anything else (only bars' holes take a rod,
-   * and only along the hole).
+   * The bars (and brackets) a rod in this box would go through, or null if it would go through anything else (only their
+   * holes take a rod, and only along the hole).
    */
   rodThrough(box: Box): Part[] | null {
     const a = rodAxis(box), [i, k] = across(a)
     const hit = this.hits(box)
-    return hit.every((p) => barHoleAt(p, a, mid(box, i), mid(box, k))) ? hit : null
+    return hit.every((p) => holeAt(p, a, mid(box, i), mid(box, k))) ? hit : null
   }
 
   /** On the floor or touching a part, and not inside any part or gear. A rod must instead go through at least one bar's hole. */

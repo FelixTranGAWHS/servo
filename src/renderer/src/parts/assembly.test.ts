@@ -539,6 +539,15 @@ test('Relays: a Fan takes a free Relay, a new Relay takes a Fan or Pump with non
   assert.equal(a.relayOf(fan), undefined)
 })
 
+test('a rod goes through an angle bracket: up through its flat leaf\'s front stud, or front to back through its upright leaf\'s top', () => {
+  const a = new Assembly()
+  const bracket = a.place('bracket', S({ x: 0, y: 0, z: 0, w: 1, h: 3.5, d: 2 }))!
+  assert.deepEqual(a.rodThrough({ x: 2, y: 0, z: 7, w: 1, h: 16, d: 1 })?.map((p) => p.id), [bracket.id])
+  assert.equal(a.rodThrough({ x: 2, y: 0, z: 2, w: 1, h: 16, d: 1 }), null) // the back stud: the upright leaf is in the way
+  assert.deepEqual(a.rodThrough({ x: 2, y: 4, z: -1, w: 1, h: 1, d: 16 })?.map((p) => p.id), [bracket.id])
+  assert.equal(a.rodThrough({ x: -1, y: 4, z: 0, w: 16, h: 1, d: 1 }), null) // across the leaf, not along its holes
+})
+
 test('an angle bracket is an L: a part fits in its corner and joins it', () => {
   const a = new Assembly()
   const bracket = a.place('bracket', S({ x: 0, y: 0, z: 0, w: 1, h: 3.5, d: 2 }))!

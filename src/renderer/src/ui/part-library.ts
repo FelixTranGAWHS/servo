@@ -14,7 +14,7 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'plate', name: 'Plate', desc: 'a base to build on', sizes: ['plate', 'plate2x4', 'plate2x8', 'plate6x8'] },
     { tool: 'brick1x4', name: 'Brick', desc: 'risers, spacers, walls', sizes: ['brick1x4', 'brick1x2', 'brick2x2', 'brick2x4'] },
     { tool: 'bar1x8', name: 'Bar', desc: 'long metal frame with holes', sizes: ['bar1x8', 'bar1x12'] },
-    { tool: 'rod4', name: 'Rod', desc: 'goes through bar holes: joins bars, or is an axle', sizes: ['rod4', 'rod8', 'rod12'] },
+    { tool: 'rod4', name: 'Rod', desc: 'goes through holes in bars and brackets: joins them, or is an axle', sizes: ['rod4', 'rod8', 'rod12'] },
     { tool: 'bracket', name: 'Angle Bracket', desc: 'an L: joins a flat part to a standing one', sizes: ['bracket', 'bracket2'] },
   ] },
   { title: 'Motion', items: [
@@ -100,7 +100,7 @@ export function buildLibrary(container: HTMLElement, onPick: (tool: Tool) => voi
       // A div, not a button: it holds the size buttons, and a button can't hold buttons.
       const card = Object.assign(document.createElement('div'), { className: 'part-card', role: 'button', tabIndex: 0 })
       card.dataset.part = item.tool
-      card.title = item.tool.startsWith('rod') ? 'Rod: click a hole in a Bar, and it goes through it' : onShaft(item.tool) ? `${item.name}: point at the end of a motor or axle shaft, then click` : `${CATALOG[item.tool as PartType].name}: click to pick, then click in the scene`
+      card.title = item.tool.startsWith('rod') ? 'Rod: click a hole in a Bar or Angle Bracket, and it goes through it' : onShaft(item.tool) ? `${item.name}: point at the end of a motor or axle shaft, then click` : `${CATALOG[item.tool as PartType].name}: click to pick, then click in the scene`
       card.append(
         Object.assign(document.createElement('img'), { src: pictures.get(item.tool)!, alt: '' }),
         Object.assign(document.createElement('span'), { className: 'name', textContent: item.name }),

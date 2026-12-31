@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Assembly as Trial, STUD_U, LAYER_U, PULLEY_NAME, gearRadius, isRod, isShaft, isStructure, ratioWords, STACK_U, shaftAxis, wheelName, type Assembly, type Box, type Clip, type GearKind, type Part, type PartType, type Placed, type Roller, type Teeth, type Wheel } from '../parts/assembly'
+import { Assembly as Trial, STUD_U, LAYER_U, PULLEY_NAME, gearRadius, holesOf, isRod, isShaft, isStructure, ratioWords, STACK_U, shaftAxis, wheelName, type Assembly, type Box, type Clip, type GearKind, type Part, type PartType, type Placed, type Roller, type Teeth, type Wheel } from '../parts/assembly'
 import { CATALOG, U, makeBeltMesh, makeGearMesh, makePartMesh, makeTreadMesh, makeWheelMesh, mecanumHand, orient, setHand, paintMesh, partCenter, partQuaternion, partSize, wheelCenter } from '../parts/catalog'
 import { AXES, dirOf, orientation, worldSize, type Axis, type Dir } from '../parts/orientation'
 import { GLOW, Glow } from './glow'
@@ -419,15 +419,16 @@ export class BuildTool {
   }
 
   /**
-   * A rod goes through the bar hole nearest the cursor, on the bar face you point at: it sticks out of that face by one
-   * grid step (room for a wheel or gear) and runs on through the bar, and through any bars lined up behind it.
+   * A rod goes through the hole nearest the cursor, on the bar (or bracket leaf) face you point at: it sticks out of that
+   * face by one grid step (room for a wheel or gear) and runs on through it, and through any bars lined up behind it.
    */
   private aimRod(e: PointerEvent, type: PartType, part: Part | undefined, n: THREE.Vector3, at: THREE.Vector3): void {
-    const bar = part?.type.startsWith('bar') ? part : null
     const out = dirOf(n)
-    const holeAxis = bar && AXES[[0, 1, 2].find((r) => orientation(bar.up, bar.rot)[3 * r + 1] !== 0)!]
+    // The row of holes on the face pointed at: a bar's, or a bracket leaf's (see holesOf).
+    const row = part && out ? holesOf(part).find((h) => AXES[h.axis] === out[0]) : undefined
+    const bar = row?.box, holeAxis = row && AXES[row.axis]
     if (!bar || !out || out[0] !== holeAxis) {
-      showHoverLabel(e, this.dom, CATALOG[type].name, 'Point at a hole in a Bar')
+      showHoverLabel(e, this.dom, CATALOG[type].name, 'Point at a hole in a Bar or an Angle Bracket')
       return
     }
     const key = ['x', 'y', 'z'] as const, dim = ['w', 'h', 'd'] as const
@@ -454,7 +455,7 @@ export class BuildTool {
     const ok = this.assembly.canPlace(box, type)
     if (ok) this.aimedBox = box
     showHoverLabel(e, this.dom, CATALOG[type].name, ok ? `Goes through ${through!.map((b) => `${CATALOG[b.type].name} #${b.id}`).join(' and ')}`
-      + (through!.length === 1 ? '. Line up another bar behind it to hold the rod at both ends' : '') : 'Something is in the way: a rod only goes through Bar holes')
+      + (through!.length === 1 ? '. Line up another bar behind it to hold the rod at both ends' : '') : 'Something is in the way: a rod only goes through the holes of Bars and Angle Brackets')
     this.showGhost(partCenter(box), ok)
   }
 

@@ -6,7 +6,7 @@ import { AXES, orientation, worldAxis, type Axis, type Dir } from './orientation
 export type PartType =
   | 'plate2x4' | 'plate' | 'plate2x8' | 'plate6x8' // 'plate' is the 4×6 one (the first plate Servo had)
   | 'brick1x2' | 'brick1x4' | 'brick2x2' | 'brick2x4'
-  | 'bar1x8' | 'bar1x12'
+  | 'bar1x4' | 'bar1x8' | 'bar1x12' | 'bar1x16' | 'panel' | 'standoff' | 'weight'
   | 'rod4' | 'rod8' | 'rod12'
   | 'bracket' | 'bracket2' | 'hinge' | 'turntable' | 'rack8' | 'rack12' | 'conveyor'
   | 'motor' | 'axle' | 'pi' | 'caster' | 'servo' | 'servo360' | 'stepper' | 'actuator' | 'solenoid' | 'spring' | 'encoder' | 'claw'
@@ -17,7 +17,7 @@ export type PartType =
   | 'cargo' // the box a Delivery Bot carries (or pushes) to B
 
 /** Plates, bricks, bars and rods: the frame a build is made of (everything else is a mechanism or electronics). */
-export const isStructure = (type: PartType) => /^(plate|brick|bar|rod|bracket|rack)/.test(type)
+export const isStructure = (type: PartType) => /^(plate|brick|bar|rod|bracket|rack|panel|standoff|weight)/.test(type)
 export const isRack = (type: PartType) => type.startsWith('rack')
 /** Rods: thin metal rods that go through the holes of bars, joining them, and spin wheels or gears on their ends like an axle. */
 export const isRod = (type: PartType) => type.startsWith('rod')
@@ -280,7 +280,7 @@ const cellsBox = (p: Box & Partial<Part>) => (p.type ? cellsOf(p as Part) : [p])
  */
 export function holesOf(p: Part): { box: Box; axis: number }[] {
   const along = (j: 0 | 1 | 2) => AXES.indexOf(worldAxis(orientation(p.up, p.rot), j))
-  if (p.type.startsWith('bar')) return [{ box: p, axis: along(1) }]
+  if (p.type.startsWith('bar') || p.type === 'panel') return [{ box: p, axis: along(1) }]
   if (!isBracket(p.type)) return []
   const [W, H, D] = ownSize(p)
   return [{ box: localBox(p, [0, W, 0, 2, D - STUD_U, D]), axis: along(1) }, { box: localBox(p, [0, W, H - STUD_U, H, 0, 2]), axis: along(2) }]

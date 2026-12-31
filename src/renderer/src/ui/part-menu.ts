@@ -230,6 +230,9 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['About', 'A gear turning on its teeth slides it along: spin becomes a straight line. A small gear pushes harder; a big one goes faster.'])
       }
       if (isBracket(item.type)) rows.push(['About', 'An L shape: one leaf lies flat, one stands up. Parts snap onto either leaf.'])
+      if (item.type === 'panel') rows.push(['About', 'A thin metal sheet: light walls, decks and boxes. Rods go through its holes.'])
+      if (item.type === 'standoff') rows.push(['About', 'A hollow post: lifts what’s on it as high as a brick, at a fifth of the weight.'])
+      if (item.type === 'weight') rows.push(['About', 'Heavy for its size. Put it on the far side of a crane’s pivot to balance the load.'])
       if (item.type === 'hinge' || item.type === 'turntable') {
         const on = assembly.onServoHorn(item.id)
         rows.push([item.type === 'hinge' ? 'On its leaf' : 'On its top', on.length ? on.map((o) => title(assembly, o)).join('\n') : 'Nothing yet'])

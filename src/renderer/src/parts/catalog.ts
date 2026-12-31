@@ -24,7 +24,12 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   brick1x4: { name: 'Brick 1×4', w: 1, h: 3, d: 4, color: 0x6e6e6e },
   brick2x2: { name: 'Brick 2×2', w: 2, h: 3, d: 2, color: 0x6e6e6e },
   brick2x4: { name: 'Brick 2×4', w: 2, h: 3, d: 4, color: 0x6e6e6e },
+  bar1x4: { name: 'Bar 1×4', w: 1, h: 1, d: 4, color: 0xb9c1ca },
   bar1x8: { name: 'Bar 1×8', w: 1, h: 1, d: 8, color: 0xb9c1ca },
+  bar1x16: { name: 'Bar 1×16', w: 1, h: 1, d: 16, color: 0xb9c1ca },
+  panel: { name: 'Panel 4×4', w: 4, h: 0.5, d: 4, color: 0xb9c1ca }, // a thin metal sheet with a hole on every stud: walls, decks, boxes
+  standoff: { name: 'Standoff', w: 1, h: 3, d: 1, color: 0xc9a227 }, // a brass hex post: lifts a board as high as a brick, for a fraction of the weight
+  weight: { name: 'Counterweight', w: 1, h: 2, d: 2, color: 0x2e3238 }, // a cast-iron block (PHYSICS.counterweightKg): balances a crane's load
   // Angle Brackets: a metal L (a flat leaf one layer thick, an upright leaf a stud tall at its back), with holes like a bar's.
   bracket: { name: 'Angle Bracket 1 wide', w: 1, h: 3.5, d: 2, color: 0xb9c1ca, size: '1 wide' },
   bracket2: { name: 'Angle Bracket 2 wide', w: 2, h: 3.5, d: 2, color: 0xb9c1ca, size: '2 wide' },
@@ -92,7 +97,9 @@ export function partSize(type: PartType): Pick<Box, 'w' | 'h' | 'd'> {
 
 /** A part's mass in kg: batteries weigh what real ones do (they're heavy for their size); other parts go by volume. */
 export function partMass(type: PartType, b: Pick<Box, 'w' | 'h' | 'd'>): number {
-  return isBattery(type) ? BATTERIES[type as BatteryType].massKg : b.w * b.h * b.d * U ** 3 * PHYSICS.partDensity
+  if (isBattery(type)) return BATTERIES[type as BatteryType].massKg
+  if (type === 'weight') return PHYSICS.counterweightKg
+  return b.w * b.h * b.d * U ** 3 * PHYSICS.partDensity * (type === 'standoff' ? PHYSICS.standoffFill : 1)
 }
 
 /** Wheel size in meters. Radius is a bit bigger than a real TT wheel (32 mm) so it reaches below a plate. */
@@ -171,16 +178,16 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump' || type === 'bracket' || type === 'bracket2' || type === 'hinge' || type === 'turntable' || type.startsWith('rack') || type === 'conveyor' || type === 'solar' || type === 'spring') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump' || type === 'bracket' || type === 'bracket2' || type === 'hinge' || type === 'turntable' || type.startsWith('rack') || type === 'conveyor' || type === 'solar' || type === 'spring' || type === 'standoff') {
     mesh = new THREE.Mesh(type.startsWith('bracket') ? bracketHitBox(W, H, D) : blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
     const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
-      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' || type === 'servo360' ? servoModel(ghost, type) : type === 'stepper' ? stepperModel(ghost) : type === 'actuator' || type === 'solenoid' ? sliderModel(type, ghost) : type === 'spring' ? springModel(ghost) : type === 'encoder' ? encoderModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
+      : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' || type === 'servo360' ? servoModel(ghost, type) : type === 'stepper' ? stepperModel(ghost) : type === 'actuator' || type === 'solenoid' ? sliderModel(type, ghost) : type === 'spring' ? springModel(ghost) : type === 'standoff' ? standoffModel(H, ghost) : type === 'encoder' ? encoderModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
   } else {
-    const bar = type.startsWith('bar')
+    const bar = type.startsWith('bar') || type === 'panel'
     const material = ghost ?? (bar ? barMetal : partMaterial(type, color))
     // Rounded toy-brick look; the sharp grid box stays as the invisible hit box so snapping is exact.
     mesh = new THREE.Mesh(blockGeo, hitBoxMat)
@@ -638,6 +645,14 @@ export const STROKE = { actuator: 0.025, solenoid: 0.01, spring: 0.02 } // a Spr
  * Spring: a steel coil spring between a cup on a 1 × 1 stud mount and a round top plate. userData.horn: the top (with what's
  * built on it) presses in, down its own y, by up to STROKE; userData.coil squashes with it.
  */
+/** Standoff: a brass hex post between two thin square pads, with one stud on top. */
+function standoffModel(H: number, ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), brass = ghost ?? partMaterial('standoff'), pad = 0.003
+  put(g, new THREE.CylinderGeometry(0.0065, 0.0065, H - 2 * pad, 6), brass, 0, 0, 0, true)
+  for (const s of [-1, 1]) put(g, new RoundedBoxGeometry(STUD * 0.7, pad, STUD * 0.7, 2, 0.001), brass, 0, s * (H - pad) / 2, 0, true)
+  put(g, studGeo.clone(), brass, 0, H / 2 + STUD * 0.1, 0, true)
+  return g
+}
 function springModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
   const mat = (m: THREE.Material) => ghost ?? m

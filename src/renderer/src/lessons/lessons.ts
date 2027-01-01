@@ -11,6 +11,16 @@ export interface Look {
   playing: boolean
   /** Is this GPIO pin on right now (and the Pi powered)? */
   pinOn(gpio: number): boolean
+  /** The camera: how far round it has turned (radians, about the up axis) and how far it is from what it looks at (m). */
+  camera?: { turn: number; distance: number }
+  /** How many mates the build has; motors plugged in through a Motor Driver; wheels on motors. */
+  mates?: number; driven?: number; wheels?: number
+  /** The program: blocks or Python, and whether its blocks run a motor. */
+  code?: { language: 'blocks' | 'python'; motorBlock: boolean }
+  /** While playing: how long (s), and how far the build's first part has gone from where it started (m). */
+  playTime?: number; moved?: number
+  /** Is the ⚡ Power meter showing? */
+  powerShown?: boolean
 }
 
 export interface Lesson {
@@ -23,6 +33,11 @@ export interface Lesson {
   solution(part: PartOf): Solution
   /** A fresh checker: each call says which steps are done. It can remember things (like how often an LED blinked). */
   checker(): (look: Look) => boolean[]
+  /**
+   * For a long guided path (the tutorial): where its progress is kept on this computer, so it picks up where the student
+   * stopped. Its steps can be skipped, and its hints always show.
+   */
+  remember?: string
 }
 
 /** The first lesson: from an empty floor to an LED blinking from code, in about 15 minutes. */

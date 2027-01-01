@@ -40,7 +40,8 @@ import { CLEAN_MISSION, MAZE_MISSION, PROP_KINDS, RAMP_MISSION, RESCUE_MISSION, 
 import { BRIDGE_MISSION, CRANE_MISSION, TOWER_MISSION } from './missions/structures'
 import { askToReplace, toBlockly } from './ui/solution-box'
 import type { Blk, PartOf, Solution } from './missions/story'
-import { blinkLesson } from './lessons/lessons'
+import { blinkLesson, type Look } from './lessons/lessons'
+import { tutorial } from './lessons/tutorial'
 import { createMotionCones } from './ui/motion-cones'
 import { createStory } from './ui/story-panel'
 import { crossing, escapeRoomScene, frontPorch, garageEntrance, greenhouseScene, kitchenScene, livingRoom, museumHall, roadside, serverRoomScene, stockroomScene, warehouseScene, marsScene, riverScene, vendingScene, shopScene, pitchScene } from './ui/story-scenery'
@@ -158,6 +159,7 @@ function togglePlay(): void {
   } else {
     cables.carry = null // a wire in your hand stays loose
     playTime = 0
+    playFrom = assembly.parts[0] ? meshes.get(assembly.parts[0].id)!.position.clone() : null
     playView = { position: view.camera.position.clone(), target: view.controls.target.clone() }
     const story = stories.find((s) => s.on())
     if (story && assembly.parts.length) { // a story's Play: pull back to see it all, the build up close in a corner
@@ -298,8 +300,10 @@ const stories = [
   storyOf({ make: () => waterPump(), scenery: greenhouseScene, walls: [], view: { position: [0.55, 0.4, 0.75], target: [0.1, 0.05, 0.15] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
+const tutorialPanel = createLessonPanel(tutorial, partOf, useSolution) // the full tutorial: it remembers where the student stopped
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
 const missions = setupMissionMenu([
+  { id: 'tutorial', title: tutorial.title, about: tutorial.about, set: tutorialPanel.set },
   { id: 'blink', title: `Lesson: ${blinkLesson.title}`, about: blinkLesson.about, set: lesson.set },
   { id: 'delivery', title: 'Delivery Bot', about: 'Carry a box from A to B. Fewest parts wins.', set: mission.set },
   { id: 'lineFollow', title: 'Line follow', about: 'Follow the tape round two turns. Fastest wins.', set: lineMission.set },
@@ -431,6 +435,7 @@ let lineReads = new Map<number, LineReading>()
 let limitReads: ReturnType<typeof readLimits> = new Map()
 let elapsed = 0
 let playTime = 0 // since Play: the OLED Screens' clock
+let playFrom: THREE.Vector3 | null = null // where the build's first part was at Play: how far it has driven, for the tutorial
 let sinceSensed = Infinity
 /** How far each Wheel Encoder's motor has turned since Play (radians, either way). */
 const encoderTurns = new Map<number, number>()
@@ -568,9 +573,21 @@ view.renderer.setAnimationLoop(() => {
       temp: has((p) => p.type === 'temp'), moisture: has((p) => p.type === 'moisture'), adc: has((p) => p.type === 'adc'), relay: has((p) => p.type === 'relay'), fan: has((p) => p.type === 'fan'), pump: has((p) => p.type === 'pump'),
       cargo: assembly.parts.filter((p) => p.type === 'cargo').length, rack: has((p) => isRack(p.type)), motor: has((p) => p.type === 'motor'), motors: assembly.parts.filter((p) => p.type === 'motor').length, conveyor: has((p) => p.type === 'conveyor'), conveyors: assembly.parts.filter((p) => p.type === 'conveyor').length, colorSensor: has((p) => p.type === 'color'), claw: has((p) => p.type === 'claw'), solar: has((p) => p.type === 'solar') },
   }, dt)
-  holograms.show(sim ? [] : [...lesson.holograms(), ...(story?.holograms() ?? [])]) // not while it runs: they'd sit in the way
+  holograms.show(sim ? [] : [...lesson.holograms(), ...tutorialPanel.holograms(), ...(story?.holograms() ?? [])]) // not while it runs: they'd sit in the way
   holograms.update(elapsed)
-  lesson.update({ parts: assembly.parts, powered: powerProblem() === null, playing: !!sim, pinOn: (gpio) => powered && runner.pin(gpio) > 0 })
+  const first = assembly.parts[0] && meshes.get(assembly.parts[0].id), code = codeUI.code.get()
+  const look: Look = {
+    parts: assembly.parts, powered: powerProblem() === null, playing: !!sim, pinOn: (gpio) => powered && runner.pin(gpio) > 0,
+    camera: { turn: view.controls.getAzimuthalAngle(), distance: view.controls.getDistance() },
+    mates: assembly.mates.filter((m) => m.kind === 'fixed').length,
+    driven: assembly.parts.filter((p) => assembly.isPlugged(p) && !!assembly.terminalFor(p.pins!.forward)?.driver).length,
+    wheels: assembly.wheels.filter((w) => !w.teeth && assembly.parts.some((p) => p.id === w.motorId && p.type === 'motor')).length,
+    code: { language: code.language === 'python' ? 'python' : 'blocks', motorBlock: JSON.stringify(code.blocks ?? '').includes('servo_motor_run') },
+    playTime, moved: sim && first && playFrom ? Math.hypot(first.position.x - playFrom.x, first.position.z - playFrom.z) : 0,
+    powerShown: !document.getElementById('power-panel')!.hidden,
+  }
+  lesson.update(look)
+  tutorialPanel.update(look)
   meter.update(reading)
   view.render()
 })

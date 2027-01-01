@@ -15,8 +15,8 @@ export interface Look {
   camera?: { turn: number; distance: number }
   /** How many mates the build has; motors plugged in through a Motor Driver; wheels on motors. */
   mates?: number; driven?: number; wheels?: number
-  /** The program: blocks or Python, and whether its blocks run a motor. */
-  code?: { language: 'blocks' | 'python'; motorBlock: boolean }
+  /** The program: blocks or Python, and the types of the blocks in it (like 'servo_led'). */
+  code?: { language: 'blocks' | 'python'; blocks: string[] }
   /** While playing: how long (s), and how far the build's first part has gone from where it started (m). */
   playTime?: number; moved?: number
   /** Is the ⚡ Power meter showing? */
@@ -38,6 +38,8 @@ export interface Lesson {
    * stopped. Its steps can be skipped, and its hints always show.
    */
   remember?: string
+  /** A long path's chapters: each from a step on, with a line on what it taught, shown once it's done. */
+  chapters?: { title: string; from: number; learned: string }[]
 }
 
 /** The first lesson: from an empty floor to an LED blinking from code, in about 15 minutes. */

@@ -74,7 +74,7 @@ export function createBuildTree(container: HTMLElement, assembly: Assembly, tool
     eye.addEventListener('click', (e) => { e.stopPropagation(); tool.setHidden(id, !isHidden); refresh() })
     el.append(fold, dot, name, eye)
     el.addEventListener('click', () => actions.open(id))
-    el.addEventListener('contextmenu', (e) => { e.preventDefault(); tool.onContextMenu(id, e.clientX, e.clientY) })
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!tool.selected.has(id)) tool.select([id]); tool.onContextMenu(id, e.clientX, e.clientY) }) // like the 3D view: right-clicking picks that part
     el.addEventListener('pointerenter', () => tool.glowPart(id))
     el.addEventListener('pointerleave', () => tool.glowPart(null))
     return el

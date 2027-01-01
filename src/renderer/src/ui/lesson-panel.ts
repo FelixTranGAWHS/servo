@@ -30,6 +30,7 @@ export function createLessonPanel(lesson: Lesson, partOf: PartOf, useSolution: (
     }
     return row
   })
+  const recap = el('p', 'lp-recap') // a chapter just done: what it taught
   const result = el('div', 'lp-done')
   result.append(el('div', 'mp-result ok', 'Lesson done! Nice work.'), el('p', 'mp-brief', `Try this next: ${lesson.challenge}`))
   if (guide) {
@@ -41,7 +42,7 @@ export function createLessonPanel(lesson: Lesson, partOf: PartOf, useSolution: (
   const head = el('div', 'pm-head'), name = el('span', 'pm-title', `🎓 ${lesson.title}`)
   name.append(solution.hint)
   head.append(name, progress)
-  panel.append(head, ...rows, result, solution.el)
+  panel.append(head, recap, ...rows, result, solution.el)
   document.getElementById('viewport')!.append(panel)
 
   let on = false, check = lesson.checker(), finished = false, shown = '', step = 0
@@ -67,7 +68,11 @@ export function createLessonPanel(lesson: Lesson, partOf: PartOf, useSolution: (
       row.classList.toggle('later', i > now)
       row.hidden = guide && !finished && (i < now - 1 || i > now + 3) // the tutorial's card: the last step done and the next few
     })
-    progress.textContent = finished ? 'all done' : `step ${now + 1} of ${done.length}`
+    const chapters = lesson.chapters ?? [], k = chapters.filter((c) => c.from <= now).length - 1
+    progress.textContent = finished ? 'all done' : `${k < 0 ? '' : `${chapters[k].title} · `}step ${now + 1} of ${done.length}`
+    const last = finished ? chapters.at(-1) : k > 0 && now === chapters[k].from ? chapters[k - 1] : undefined
+    recap.hidden = !last
+    recap.textContent = last ? `✓ ${last.title} done. ${last.learned}` : ''
     result.hidden = !finished
   }
   return {

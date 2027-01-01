@@ -48,9 +48,13 @@ test('Tutorial: camera steps need a real turn and zoom; the build and code steps
   assert.equal(currentStep(check(look([], cam(0.7, 0.6)))), 2)
   const plate = part(1, 'plate6x8'), brick = part(2, 'brick2x4', { rot: 1 })
   assert.equal(currentStep(check(look([plate, brick], { mates: 1 }))), 4, 'turned and snapped on; now delete it')
-  const robot = [plate, part(3, 'pi'), part(4, 'battery'), part(5, 'driver'), part(6, 'caster')]
-  const built = { powered: true, driven: 2, wheels: 2, code: { language: 'blocks' as const, motorBlock: true } }
-  assert.equal(currentStep(check(look(robot, built))), 12, 'built and programmed: press Play')
-  assert.equal(currentStep(check(look(robot, { ...built, playing: true, moved: 0.3, playTime: 6, powerShown: true }))), 14)
-  assert.equal(currentStep(check(look(robot, { ...built, code: { language: 'python', motorBlock: true }, playing: true, moved: 0.3 }))), 16)
+  const robot = [plate, part(3, 'pi'), part(4, 'battery'), part(5, 'driver'), part(6, 'caster'), part(7, 'led')]
+  const built = { powered: true, driven: 2, wheels: 2, code: { language: 'blocks' as const, blocks: ['servo_start', 'servo_motor_run'] } }
+  assert.equal(currentStep(check(look(robot, built))), 12, 'the LED is not on a pin yet')
+  robot[5] = part(7, 'led', { gpio: 27 })
+  assert.equal(currentStep(check(look(robot, built))), 14, 'wired and driving: now light the LED')
+  const lit = { ...built, code: { ...built.code, blocks: [...built.code.blocks, 'servo_led'] } }
+  assert.equal(currentStep(check(look(robot, lit))), 15, 'press Play')
+  assert.equal(currentStep(check(look(robot, { ...lit, playing: true, moved: 0.3, playTime: 6, powerShown: true }))), 17)
+  assert.equal(currentStep(check(look(robot, { ...built, code: { language: 'python', blocks: [] }, playing: true, moved: 0.3 }))), 19)
 })

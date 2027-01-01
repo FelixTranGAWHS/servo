@@ -582,7 +582,7 @@ view.renderer.setAnimationLoop(() => {
     mates: assembly.mates.filter((m) => m.kind === 'fixed').length,
     driven: assembly.parts.filter((p) => assembly.isPlugged(p) && !!assembly.terminalFor(p.pins!.forward)?.driver).length,
     wheels: assembly.wheels.filter((w) => !w.teeth && assembly.parts.some((p) => p.id === w.motorId && p.type === 'motor')).length,
-    code: { language: code.language === 'python' ? 'python' : 'blocks', motorBlock: JSON.stringify(code.blocks ?? '').includes('servo_motor_run') },
+    code: { language: code.language === 'python' ? 'python' : 'blocks', blocks: [...JSON.stringify(code.blocks ?? '').matchAll(/"type":"(\w+)"/g)].map((m) => m[1]) },
     playTime, moved: sim && first && playFrom ? Math.hypot(first.position.x - playFrom.x, first.position.z - playFrom.z) : 0,
     powerShown: !document.getElementById('power-panel')!.hidden,
   }

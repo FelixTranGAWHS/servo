@@ -320,6 +320,7 @@ body.mission-on #properties { left: 300px; } /* beside the mission's card, not o
 .lp-skip { margin-left: auto; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: none; font: inherit; font-size: 11px; font-weight: 600; color: var(--ink-soft); cursor: pointer; }
 .lp-skip:hover { border-color: var(--ink-soft); color: var(--ink); }
 .lp-step:not(.now) .lp-skip { display: none; }
+.lp-recap { margin: 4px 0 6px; padding: 6px 8px; border-radius: 6px; background: #e8f6ec; color: #1d6b3a; font-size: 12px; line-height: 1.35; }
 .lp-done .lp-skip { margin-left: 0; align-self: flex-start; }
 .hint-btn { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; background: none; font: inherit; font-size: 11px; font-weight: 600; color: var(--ink-soft); cursor: pointer; vertical-align: 1px; }
 .hint-btn:hover { border-color: var(--ink-soft); }

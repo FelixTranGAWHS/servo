@@ -154,9 +154,9 @@
    {
     "id": 15,
     "type": "buzzer",
-    "x": 25,
+    "x": 20,
     "y": 2,
-    "z": 35,
+    "z": 10,
     "w": 5,
     "h": 4,
     "d": 5,
@@ -257,12 +257,7 @@
    {
     "kind": "fixed",
     "a": 15,
-    "b": 5
-   },
-   {
-    "kind": "fixed",
-    "a": 15,
-    "b": 10
+    "b": 3
    }
   ],
   "wheels": [],
@@ -277,14 +272,14 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "?qHprj[$GdwQyk|eJ`KW",
+      "id": "de^y)g{y^_bu(D6w}e%$",
       "x": 24,
       "y": 24,
       "inputs": {
        "DO": {
         "block": {
          "type": "servo_led",
-         "id": "?ucXsL!GnxTnOBye1M~V",
+         "id": "c5B|`gW1Tw_JMhpdw)^?",
          "fields": {
           "LED": "9",
           "STATE": "on"
@@ -292,7 +287,7 @@
          "next": {
           "block": {
            "type": "servo_led",
-           "id": "#Y/m8==FiNK[BH-RFUS!",
+           "id": "%[fpR9qc8#ms6~[d{RwC",
            "fields": {
             "LED": "10",
             "STATE": "off"
@@ -300,7 +295,7 @@
            "next": {
             "block": {
              "type": "servo_servo_angle",
-             "id": "SMD@4w-tz5Rtpy)H,Vn~",
+             "id": "2D^mzQ?0%[oe=R651n`M",
              "fields": {
               "SERVO": "4"
              },
@@ -308,7 +303,7 @@
               "ANGLE": {
                "block": {
                 "type": "math_number",
-                "id": "~E=GUt8,L!By~C?}u;}t",
+                "id": "ZQrB:KLuLUqI)l}^;@GC",
                 "fields": {
                  "NUM": 90
                 }
@@ -318,7 +313,7 @@
              "next": {
               "block": {
                "type": "servo_servo_angle",
-               "id": ":eD7FZ=Fo7M~hb@~rH~/",
+               "id": "(+2f;@blJ.:j-=S:$`A7",
                "fields": {
                 "SERVO": "7"
                },
@@ -326,7 +321,7 @@
                 "ANGLE": {
                  "block": {
                   "type": "math_number",
-                  "id": ".u6iyyBC{UkULdY[/+#*",
+                  "id": "5VtMbRNkw@GBvX(;}7Rt",
                   "fields": {
                    "NUM": 90
                   }
@@ -336,12 +331,12 @@
                "next": {
                 "block": {
                  "type": "servo_screen",
-                 "id": "U+b2++b,QEf_b.kIRMag",
+                 "id": "b{J~p%h#Zqt3ZY^Ach%4",
                  "inputs": {
                   "TEXT": {
                    "block": {
                     "type": "text",
-                    "id": ")E)564pgD*A_Z[S+#MLy",
+                    "id": "E9Wd?C3@ra,U{+%kb0gN",
                     "fields": {
                      "TEXT": "PRESS"
                     }
@@ -351,12 +346,12 @@
                  "next": {
                   "block": {
                    "type": "servo_forever",
-                   "id": "yBxKbc4y85Z%yXf{M3rF",
+                   "id": "SkY,,]xA=GI5[!}3Q9w}",
                    "inputs": {
                     "DO": {
                      "block": {
                       "type": "servo_button_wait",
-                      "id": "Vz4t![+P)i7kIA],F+=J",
+                      "id": "VXc3pi8*/QhOM5KTPHHw",
                       "fields": {
                        "BUTTON": "11",
                        "WHEN": "press"
@@ -364,12 +359,12 @@
                       "next": {
                        "block": {
                         "type": "servo_screen",
-                        "id": "43hX69yL-EEZe:u-f(F;",
+                        "id": "L~cs}.AF|W%vGC1j#181",
                         "inputs": {
                          "TEXT": {
                           "block": {
                            "type": "text",
-                           "id": "BM%TzqSF!Rfgm;CMK,`i",
+                           "id": "?=v$em7~]E)=}J#UV+}A",
                            "fields": {
                             "TEXT": "TICKET"
                            }
@@ -379,7 +374,7 @@
                         "next": {
                          "block": {
                           "type": "servo_servo_angle",
-                          "id": "T8B6yUav8G7F:lPN`RAT",
+                          "id": "k,o{E=1)4zZ)Or^I6Q_V",
                           "fields": {
                            "SERVO": "7"
                           },
@@ -387,7 +382,7 @@
                            "ANGLE": {
                             "block": {
                              "type": "math_number",
-                             "id": ";zatkiT{mq5{2/eF`z+|",
+                             "id": "]B29q)=M%:D}/v7;mfw7",
                              "fields": {
                               "NUM": 0
                              }
@@ -397,7 +392,7 @@
                           "next": {
                            "block": {
                             "type": "servo_buzzer",
-                            "id": "/3Qq~xcWH_AeY/ZhfZq8",
+                            "id": "}99{p5|)dfk%mr.mG{(b",
                             "fields": {
                              "BUZZER": "15",
                              "STATE": "on"
@@ -405,14 +400,14 @@
                             "next": {
                              "block": {
                               "type": "servo_wait",
-                              "id": ":d,WEnq9p~SHpAjOQF~|",
+                              "id": "2h,qzLxC_NShWn%w-lYA",
                               "fields": {
                                "SECONDS": 0.2
                               },
                               "next": {
                                "block": {
                                 "type": "servo_buzzer",
-                                "id": "VG+!^YlC};PK_rCQqZ]3",
+                                "id": "qMz}y#z/p(x1%,R1Zd^p",
                                 "fields": {
                                  "BUZZER": "15",
                                  "STATE": "off"
@@ -420,7 +415,7 @@
                                 "next": {
                                  "block": {
                                   "type": "servo_led",
-                                  "id": "ppy^~HUWPC]GYgCdk2+X",
+                                  "id": ".9bq7X{muEdh6$ztphN3",
                                   "fields": {
                                    "LED": "9",
                                    "STATE": "off"
@@ -428,7 +423,7 @@
                                   "next": {
                                    "block": {
                                     "type": "servo_led",
-                                    "id": "%_Q=rfKIrhJ%jc.mD@Sg",
+                                    "id": "Zc^`{5HqFmI_*I,Ny8e/",
                                     "fields": {
                                      "LED": "10",
                                      "STATE": "on"
@@ -436,7 +431,7 @@
                                     "next": {
                                      "block": {
                                       "type": "servo_servo_angle",
-                                      "id": "5QH_x}mNEDuV50lmnaI]",
+                                      "id": "%9f|x/`g38IM@]R}HU!r",
                                       "fields": {
                                        "SERVO": "4"
                                       },
@@ -444,7 +439,7 @@
                                        "ANGLE": {
                                         "block": {
                                          "type": "math_number",
-                                         "id": "H4t|^g]M4B.o8O^2QG~4",
+                                         "id": "j~D]UsN^y{):,*z79TlE",
                                          "fields": {
                                           "NUM": 0
                                          }
@@ -454,12 +449,12 @@
                                       "next": {
                                        "block": {
                                         "type": "servo_screen",
-                                        "id": "j{r.wR|]~n1Ega#xzJbb",
+                                        "id": "Qqsie;Y8kqd7*?0tp$#[",
                                         "inputs": {
                                          "TEXT": {
                                           "block": {
                                            "type": "text",
-                                           "id": "iO:;By8gos0jO^trwubH",
+                                           "id": "mq|XJe=/6vsuxNKvx?/I",
                                            "fields": {
                                             "TEXT": "WELCOME"
                                            }
@@ -469,14 +464,14 @@
                                         "next": {
                                          "block": {
                                           "type": "servo_wait",
-                                          "id": "wl,g4U?n%oS2;jIImH7+",
+                                          "id": "yyx1CxN67Zv|mks_[]0#",
                                           "fields": {
                                            "SECONDS": 3
                                           },
                                           "next": {
                                            "block": {
                                             "type": "servo_servo_angle",
-                                            "id": "y7U39^o4Q;7sJxeR2At3",
+                                            "id": "}?-OhW;q?-fAq2K8PPLj",
                                             "fields": {
                                              "SERVO": "4"
                                             },
@@ -484,7 +479,7 @@
                                              "ANGLE": {
                                               "block": {
                                                "type": "math_number",
-                                               "id": "PvUU.XOG=X=C/XYp0^2:",
+                                               "id": "0Kx^b:+]8l)aJN1V0pt!",
                                                "fields": {
                                                 "NUM": 90
                                                }
@@ -494,7 +489,7 @@
                                             "next": {
                                              "block": {
                                               "type": "servo_servo_angle",
-                                              "id": "Q2)Ni%LgrgE{ShcaaPSX",
+                                              "id": ";ifJEjs}#n}4Zr8{My-P",
                                               "fields": {
                                                "SERVO": "7"
                                               },
@@ -502,7 +497,7 @@
                                                "ANGLE": {
                                                 "block": {
                                                  "type": "math_number",
-                                                 "id": "J`.H)H6^8--o#+7TD:`E",
+                                                 "id": "NF#.z8fAD6PC4b_sBsNu",
                                                  "fields": {
                                                   "NUM": 90
                                                  }
@@ -512,7 +507,7 @@
                                               "next": {
                                                "block": {
                                                 "type": "servo_led",
-                                                "id": "(K`N`P*A99V@@u$%:I5e",
+                                                "id": "A3Hx!V)}7#q5(!wtB%ac",
                                                 "fields": {
                                                  "LED": "10",
                                                  "STATE": "off"
@@ -520,7 +515,7 @@
                                                 "next": {
                                                  "block": {
                                                   "type": "servo_led",
-                                                  "id": "LiiqerO|P[z9x4Ov^^lB",
+                                                  "id": "FG^H%`4x+zqO]p10R89`",
                                                   "fields": {
                                                    "LED": "9",
                                                    "STATE": "on"
@@ -528,12 +523,12 @@
                                                   "next": {
                                                    "block": {
                                                     "type": "servo_screen",
-                                                    "id": "7#Gu.bf)J3@=Tgib)C}4",
+                                                    "id": "?1iUq?#$C4i2g]xgE6g7",
                                                     "inputs": {
                                                      "TEXT": {
                                                       "block": {
                                                        "type": "text",
-                                                       "id": "U$DJEXBgUK*L*p~UiYoO",
+                                                       "id": "YZ(NSh~i[)hP|$#IYpz/",
                                                        "fields": {
                                                         "TEXT": "PRESS"
                                                        }
@@ -591,7 +586,7 @@
    }
   },
   "javascript": "",
-  "python": "# Parking gate: press the button and the barrier lifts, the sign turns, and the light goes green.\n# After 3 seconds it all goes back. Try changing the angles, or the wait.\nfrom gpiozero import AngularServo, LED, Button\nfrom time import sleep\n\nbarrier = AngularServo(4, min_angle=0, max_angle=180)  # 90 = down (across the road), 0 = straight up\nsign = AngularServo(14, min_angle=0, max_angle=180)     # 90 = facing the cars, 0 = turned away\nred = LED(15)\ngreen = LED(7)\nbutton = Button(8)\n\nred.on()\nbarrier.angle = 90\nsign.angle = 90\n\nwhile True:\n    button.wait_for_press()\n    red.off()\n    green.on()\n    barrier.angle = 0\n    sign.angle = 0\n    sleep(3)\n    barrier.angle = 90\n    sign.angle = 90\n    green.off()\n    red.on()\n"
+  "python": "# Parking gate: press the button for a ticket, and the barrier lifts, the sign turns, and the light goes green.\n# After 3 seconds it all goes back. Try changing the angles, the wait, or the words on the screen.\nfrom gpiozero import AngularServo, LED, Button, Buzzer\nfrom oled import OLED\nfrom time import sleep\n\nbarrier = AngularServo(4, min_angle=0, max_angle=180)  # 90 = down (across the road), 0 = straight up\nsign = AngularServo(14, min_angle=0, max_angle=180)     # 90 = facing the cars, 0 = turned away\nred = LED(15)\ngreen = LED(7)\nbutton = Button(8)\nbeeper = Buzzer(9)\nscreen = OLED()\n\nred.on()\nbarrier.angle = 90\nsign.angle = 90\nscreen.show(\"PRESS\")\n\nwhile True:\n    button.wait_for_press()\n    screen.show(\"TICKET\")\n    sign.angle = 0\n    beeper.on()\n    sleep(0.2)\n    beeper.off()\n    red.off()\n    green.on()\n    barrier.angle = 0\n    screen.show(\"WELCOME\")\n    sleep(3)\n    barrier.angle = 90\n    sign.angle = 90\n    green.off()\n    red.on()\n    screen.show(\"PRESS\")\n"
  },
- "unlimitedPower": true
+ "unlimitedPower": false
 }

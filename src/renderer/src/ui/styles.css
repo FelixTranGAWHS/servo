@@ -370,7 +370,9 @@ dialog.start-menu::backdrop { background: var(--bg); }
 .sm-badge { padding: 3px 10px; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 13px; font-weight: 800; }
 .sm-skip { display: flex; align-items: center; gap: 6px; margin-top: auto; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
 .sm-right { margin: 0; justify-self: center; width: min(100%, 860px); }
-.sm-right img { display: block; width: 100%; border-radius: 24px; background: #fff; box-shadow: 0 24px 60px rgba(31, 38, 51, 0.14); }
+.sm-view { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 24px; background: #fff; box-shadow: 0 24px 60px rgba(31, 38, 51, 0.14); cursor: grab; }
+.sm-view:active { cursor: grabbing; }
+.sm-view canvas { display: block; }
 .sm-caption { min-height: 1.5em; margin: 18px 4px 0; color: var(--ink-soft); font-size: 18px; text-align: center; }
 
 /* Line icons (ui/icons.ts). */

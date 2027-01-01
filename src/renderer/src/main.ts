@@ -348,16 +348,16 @@ const missions = setupMissionMenu([
 const file = setupFileMenu({
   assembly, tool, history, code: codeUI.code, power: meter, mission: missions, tape, course,
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
-  opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
+  opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false); startMenu.hide() },
   photo: () => view.photo([...meshes.values()]),
   home: () => startMenu.show(),
 })
 const startMenu = createStartMenu({
-  last: file.lastBuild, resume: file.resume, fresh: file.fresh, starters: file.starters, open: file.open, missions: missions.open,
+  last: file.lastBuild, resume: file.resume, fresh: file.fresh, starters: file.starters, open: file.open, missions: () => missions.open(startMenu.hide),
   // Picks up where the student stopped: the build they closed with, if it was the tutorial's; else an empty floor.
   tutorial: async () => {
-    if (missions.current() === 'tutorial') return
-    if (file.lastBuild()?.mission === 'tutorial') await file.resume()
+    if (missions.current() === 'tutorial') startMenu.hide()
+    else if (file.lastBuild()?.mission === 'tutorial') await file.resume()
     else if (await file.fresh()) missions.set('tutorial')
   },
   firstTime: () => localStorage.getItem(tutorial.remember!) === null,

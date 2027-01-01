@@ -19,14 +19,15 @@ export function setupMissionMenu(entries: { id: MissionId; title: string; about:
     button.classList.toggle('active', !!id)
     document.body.classList.toggle('mission-on', !!id) // its card sits top left: Properties moves over (styles.css)
   }
-  function open(): void {
+  /** The gallery. `picked` runs after one is picked (the main menu closes then). */
+  function open(picked?: () => void): void {
     const on = entries.find((e) => e.id === current)
     showGallery('Pick a lesson, mission or story', entries.map((e) => ({
       name: `${current === e.id ? '✓ ' : ''}${e.title}`, thumb: PICTURES[`../missions/pictures/${e.id}.jpg`], note: e.about,
-      pick: () => set(e.id),
+      pick: () => { set(e.id); picked?.() },
     })), 'No missions found.', on ? { label: `Turn off ${on.title}`, pick: () => set(null) } : undefined)
   }
-  button.addEventListener('click', open)
+  button.addEventListener('click', () => open())
 
   return { current: () => current, set, open }
 }

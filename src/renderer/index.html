@@ -4,8 +4,16 @@
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:" />
     <title>Servo</title>
+    <style>
+      /* The loading screen: plain until Servo is ready (ui/start-menu.ts fades it), so the half-built page never shows. */
+      #boot { position: fixed; inset: 0; z-index: 2147483647; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #f4f6fa; color: #1f2633; font: 800 44px ui-rounded, 'Segoe UI', system-ui, sans-serif; letter-spacing: -1px; transition: opacity 0.35s; }
+      #boot.gone { opacity: 0; pointer-events: none; }
+      #boot i { width: 34px; height: 34px; border: 4px solid #e3e7ee; border-top-color: #4f7cff; border-radius: 50%; animation: boot-spin 0.9s linear infinite; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+    </style>
   </head>
   <body>
+    <div id="boot">Servo<i></i></div>
     <header id="topbar">
       <div class="brand">
         <button id="toggle-sidebar" class="icon-button" title="Hide or show the parts menu" aria-pressed="false">

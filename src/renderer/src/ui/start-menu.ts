@@ -1,13 +1,14 @@
 import { when, type LastBuild } from './file-menu'
+import { createShowcase } from './showcase-view'
 
 const SKIP_KEY = 'servo.skipMenu'
-const ROBOT = new URL('./pictures/menu-robot.jpg', import.meta.url).href
 const TAGLINE = 'Build it, wire it, code it.'
 
 /**
  * The main menu: shown when Servo opens (and from the logo, or File ▸ Main menu). Servo's name top left, a list of what to
- * do below it (one line each), and a robot on the right with a line about the choice under the mouse. A tick skips it next
- * time, straight to the last build.
+ * do below it (one line each), and a robot on the right to drag around, with a line about the choice under the mouse. A
+ * choice that opens a list (Open file, Missions, Starters) opens it over the menu; the menu goes only once something is
+ * picked (main.ts calls hide). A tick skips it next time, straight to the last build.
  */
 export function createStartMenu(deps: {
   last(): LastBuild | null
@@ -15,9 +16,11 @@ export function createStartMenu(deps: {
   /** Never started the tutorial: it gets a "Start here" badge. */
   firstTime(): boolean
 }) {
+  let open: HTMLDialogElement | null = null, showcase: ReturnType<typeof createShowcase> | null = null
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
 
   function show(): void {
+    if (open) return
     const d = el('dialog', 'start-menu'), list = el('nav', 'sm-list'), last = deps.last()
     const caption = el('p', 'sm-caption', TAGLINE)
     const item = (label: string, about: string, run: () => void, badge = '') => {
@@ -26,7 +29,7 @@ export function createStartMenu(deps: {
       const tell = () => (caption.textContent = about)
       b.addEventListener('pointerenter', tell)
       b.addEventListener('focus', tell)
-      b.addEventListener('click', () => { d.close(); run() })
+      b.addEventListener('click', run)
       list.append(b)
     }
     if (last) item('Continue', `${last.name}, last opened ${when(last.savedAt)}`, deps.resume)
@@ -44,17 +47,27 @@ export function createStartMenu(deps: {
     skip.append(tick, ' Next time, skip this menu and open my last build')
     left.append(title, list, skip)
     const right = el('figure', 'sm-right')
-    right.append(Object.assign(el('img'), { src: ROBOT, alt: 'A robot built in Servo' }), caption)
+    showcase ??= createShowcase() // built the first time: it's a whole second 3D view
+    right.append(showcase.el, caption)
+    showcase.run(true)
     d.append(left, right)
-    d.addEventListener('close', () => d.remove())
+    d.addEventListener('close', () => { showcase?.run(false); d.remove(); open = null })
     document.body.append(d)
     d.showModal()
+    open = d
     ;(list.firstElementChild as HTMLElement).focus()
   }
 
   return {
     show,
-    /** When Servo opens: the menu, or (if the student ticked skip and there is one) the last build. */
-    boot(): void { if (localStorage.getItem(SKIP_KEY) === '1' && deps.last()) deps.resume(); else show() },
+    /** Something was picked (a build opened, a mission started): back to building. */
+    hide(): void { open?.close() },
+    /** When Servo opens: the menu, or (if the student ticked skip and there is one) the last build. Then the loading screen fades. */
+    boot(): void {
+      if (localStorage.getItem(SKIP_KEY) === '1' && deps.last()) deps.resume(); else show()
+      const boot = document.getElementById('boot')
+      boot?.classList.add('gone')
+      setTimeout(() => boot?.remove(), 400)
+    },
   }
 }

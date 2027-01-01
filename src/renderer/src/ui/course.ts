@@ -49,6 +49,7 @@ export function createCourse(scene: THREE.Scene, camera: THREE.Camera, dom: HTML
     shown = [...fromMission.map((prop) => ({ prop, own: false })), ...own.map((prop) => ({ prop, own: true }))].map((s) => {
       const mesh = propMesh(s.prop.kind, mats[s.prop.kind])
       place(mesh, s.prop)
+      mesh.position.y += s.prop.y ?? 0
       group.add(mesh)
       return { ...s, mesh }
     })
@@ -115,10 +116,10 @@ export function createCourse(scene: THREE.Scene, camera: THREE.Camera, dom: HTML
     /** A mission's own course (null: none). */
     mission(list: Prop[] | null): void { fromMission = list ?? []; redraw() },
     /** Where a mission's loose props are now (blocks, balls, crates), in the order it lists them. */
-    looseNow: (): { x: number; z: number }[] => shown.filter((s) => !s.own && s.prop.kind !== 'wall' && s.prop.kind !== 'ramp').map((s) => ({ x: s.mesh.position.x, z: s.mesh.position.z })),
+    looseNow: (): { x: number; y: number; z: number }[] => shown.filter((s) => !s.own && s.prop.kind !== 'wall' && s.prop.kind !== 'ramp').map((s) => ({ x: s.mesh.position.x, y: s.mesh.position.y, z: s.mesh.position.z })),
     /** Play: every prop goes into the physics world, and sensors see them. Stop puts loose ones back (Simulation.dispose). */
     start(sim: Simulation): void {
-      for (const s of shown) { s.mesh.updateMatrixWorld(); sim.addCourseProp(s.mesh, s.prop.kind); seen.push(s.mesh) }
+      for (const s of shown) { s.mesh.updateMatrixWorld(); sim.addCourseProp(s.mesh, s.prop.kind, s.prop.kg); seen.push(s.mesh) }
     },
   }
 }

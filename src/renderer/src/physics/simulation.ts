@@ -58,8 +58,16 @@ export class Simulation {
   private loose = new Set<number>()
   private claws: { part: Part; body: RAPIER.RigidBody; angle: number; goal: number | null; jaws: THREE.Object3D[]; gap: number; grip: RAPIER.ImpulseJoint | null; held: RAPIER.RigidBody | null }[] = []
   private leftover = 0 // seconds not yet simulated
-  /** Each rigid body of two or more parts, with its cuts (see strength.ts) and how strained each is now (smoothed). */
-  private frames: { body: RAPIER.RigidBody; parts: { id: number; center: THREE.Vector3; kg: number }[]; colliders: RAPIER.Collider[]; joints: Joint[]; share: number[] }[] = []
+  /**
+   * Each rigid body of the build's parts, with its cuts (see strength.ts) and how strained each is now (smoothed). Each part's
+   * middle is in its body (as built), and area is its side facing +x (m², as built), for the wind.
+   */
+  private frames: { body: RAPIER.RigidBody; parts: { id: number; center: THREE.Vector3; kg: number; area: number }[]; colliders: RAPIER.Collider[]; joints: Joint[]; share: number[] }[] = []
+  /**
+   * A wind blowing toward +x (Pa): each part is pushed at its middle by its side's area, as built.
+   * shortcut: the area doesn't turn with the build, and parts in front don't shelter those behind; fine for a tower standing up.
+   */
+  wind = 0
   /** Which part each build collider is, and where its middle is in its body (as built). */
   private owner = new Map<number, { part: number; offset: THREE.Vector3 }>()
   private steps = 0
@@ -120,7 +128,7 @@ export class Simulation {
         this.links.push({ mesh, body, offset: c, home: c, homeTurn: mesh.quaternion.clone() })
         bodyOf.set(p.id, body)
       }
-      if (group.length > 1) {
+      {
         const ids = new Set(group.map((p) => p.id))
         const centers = new Map(group.map((p) => [p.id, partCenter(p)]))
         const mates = assembly.mates.filter((m) => m.kind === 'fixed' && ids.has(m.a) && ids.has(m.b)).map((m) => {
@@ -131,7 +139,7 @@ export class Simulation {
         const colliders: RAPIER.Collider[] = []
         for (let i = 0; i < body.numColliders(); i++) colliders.push(body.collider(i))
         const kg = (id: number) => colliders.filter((c) => this.owner.get(c.handle)?.part === id).reduce((s, c) => s + c.mass(), 0)
-        if (joints.length) this.frames.push({ body, parts: group.map((p) => ({ id: p.id, center: centers.get(p.id)!, kg: kg(p.id) })), colliders, joints, share: joints.map(() => 0) })
+        this.frames.push({ body, parts: group.map((p) => ({ id: p.id, center: centers.get(p.id)!, kg: kg(p.id), area: p.h * p.d * U * U })), colliders, joints, share: joints.map(() => 0) })
       }
     }
 
@@ -463,6 +471,7 @@ export class Simulation {
       this.stepRollers(PHYSICS.timestep)
       this.stepBelts(PHYSICS.timestep)
       this.stepClaws(PHYSICS.timestep)
+      if (this.wind) this.blow()
       this.world.step()
       this.measureServos()
       if (++this.steps % STRAIN_EVERY === 0 && this.steps > STRAIN_FROM) this.measureStrain()
@@ -489,13 +498,24 @@ export class Simulation {
    * else (the floor, a support, a load, a robot), in its body's own frame. Smoothed, so a bump doesn't flash it red.
    * shortcut: friction pushes are left out (only pushes straight into a surface count); fine for loads resting on top.
    */
+  private blow(): void {
+    const turn = new THREE.Quaternion(), at = new THREE.Vector3()
+    for (const f of this.frames) {
+      const r = f.body.rotation(), t = f.body.translation()
+      turn.set(r.x, r.y, r.z, r.w)
+      for (const p of f.parts) f.body.applyImpulseAtPoint({ x: this.wind * p.area * PHYSICS.timestep, y: 0, z: 0 }, at.copy(p.center).applyQuaternion(turn).add(t as THREE.Vector3), true)
+    }
+  }
+
   private measureStrain(): void {
     const turn = new THREE.Quaternion(), back = new THREE.Quaternion()
     for (const f of this.frames) {
+      if (!f.joints.length) continue
       const r = f.body.rotation()
       back.copy(turn.set(r.x, r.y, r.z, r.w)).invert()
       const down = new THREE.Vector3(0, PHYSICS.gravity, 0).applyQuaternion(back)
-      const pushes: Push[] = f.parts.map((p) => ({ part: p.id, at: p.center, force: down.clone().multiplyScalar(p.kg) }))
+      const blown = new THREE.Vector3(this.wind, 0, 0).applyQuaternion(back)
+      const pushes: Push[] = f.parts.map((p) => ({ part: p.id, at: p.center, force: down.clone().multiplyScalar(p.kg).addScaledVector(blown, p.area) }))
       for (const c of f.colliders) {
         const own = this.owner.get(c.handle)
         if (!own) continue // a caster's ball
@@ -658,7 +678,7 @@ export class Simulation {
    * Adds a course prop (see missions/course.ts) where its mesh is. Walls and ramps are fixed; blocks and balls are loose,
    * their meshes following them, and back where they were when the run ends.
    */
-  addCourseProp(mesh: THREE.Object3D, kind: PropKind): void {
+  addCourseProp(mesh: THREE.Object3D, kind: PropKind, kg?: number): void {
     const at = mesh.position, q = mesh.quaternion, loose = kind !== 'wall' && kind !== 'ramp'
     const desc = (loose ? RAPIER.RigidBodyDesc.dynamic().setCanSleep(false) : RAPIER.RigidBodyDesc.fixed()).setTranslation(at.x, at.y, at.z).setRotation(q)
     if (kind === 'ball') desc.setAngularDamping(PHYSICS.ballRolling) // a real ball slows as it rolls (Rapier's would roll forever)
@@ -666,7 +686,7 @@ export class Simulation {
     const { wall, ramp, block, ball, crate } = PROP
     const shape = kind === 'wall' ? RAPIER.ColliderDesc.cuboid(wall.length / 2, wall.height / 2, wall.thick / 2)
       : kind === 'block' ? RAPIER.ColliderDesc.cuboid(block.size / 2, block.size / 2, block.size / 2).setMass(block.mass)
-      : kind === 'crate' ? RAPIER.ColliderDesc.cuboid(crate.size / 2, crate.size / 2, crate.size / 2).setMass(crate.mass)
+      : kind === 'crate' ? RAPIER.ColliderDesc.cuboid(crate.size / 2, crate.size / 2, crate.size / 2).setMass(kg ?? crate.mass)
       : kind === 'ball' ? RAPIER.ColliderDesc.ball(ball.radius).setMass(ball.mass).setRestitution(0.4)
       : RAPIER.ColliderDesc.convexHull(new Float32Array(rampProfile(true).flatMap(([z, y]) => [-ramp.width / 2, y, z, ramp.width / 2, y, z])))!
     if (loose) shape.setFriction(PHYSICS.parcelFriction).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min) // loose things slide, like cardboard on a floor

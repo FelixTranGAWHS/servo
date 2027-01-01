@@ -4,7 +4,7 @@
 export const PROP_KINDS = ['wall', 'ramp', 'block', 'ball', 'crate'] as const
 export type PropKind = (typeof PROP_KINDS)[number]
 /** A prop on the floor: where its middle is (m) and its turn, in quarter turns about y. */
-export interface Prop { kind: PropKind; x: number; z: number; rot: number }
+export interface Prop { kind: PropKind; x: number; z: number; rot: number; /** Its bottom's height (m): a loose one drops from there. And a crate's mass, if not PROP's (kg). */ y?: number; kg?: number }
 
 /**
  * Sizes (m) and masses (kg). A wall is long in x. A ramp rises toward +z (from 0 to rise over its slope), then has a flat
@@ -82,9 +82,14 @@ export const RAMP_CLIMB = {
  */
 export interface CourseRun {
   x: number; z: number; low: number; time: number; bumps: number; distance: number; tipped: boolean; onTop: number
-  items: { x: number; z: number }[]; itemsStart: { x: number; z: number }[]; strayed: boolean
-  /** Where the robot's middle was when the run started (and which way it faced, radians), and how many Wheel Encoders it has. */
-  start?: { x: number; z: number; yaw?: number }; encoders?: number
+  items: { x: number; z: number; y?: number }[]; itemsStart: { x: number; z: number }[]; strayed: boolean
+  /** Where the robot's middle was when the run started (which way it faced, radians, and how high its top was, m), and how many Wheel Encoders it has. */
+  start?: { x: number; z: number; yaw?: number; high?: number }; encoders?: number
+  /**
+   * How many parts the build has; whether a joint is bent past its limit now (the strength check); whether anything ever stood on
+   * the floor where the mission's keepOff says it mustn't; how high its top is now (m); and the most its first part has leaned (degrees).
+   */
+  parts?: number; strained?: boolean; wet?: boolean; high?: number; lean?: number
   /** The most it has turned from the way it faced at the start (degrees). */
   turned?: number
 }
@@ -116,8 +121,8 @@ export function judgeRamp(r: CourseRun): CourseChecks {
 }
 
 /** Paint on the floor: a circle (size: radius) or square (size: half its side), m. Line and Color Sensors see it. */
-export interface Patch { shape: 'circle' | 'square'; x: number; z: number; size: number; color: number }
-const inPatch = (p: Patch, x: number, z: number) => p.shape === 'circle' ? Math.hypot(x - p.x, z - p.z) <= p.size : Math.abs(x - p.x) <= p.size && Math.abs(z - p.z) <= p.size
+export interface Patch { shape: 'circle' | 'square'; x: number; z: number; size: number; color: number; /** A square's half size in z, if it isn't size: a strip. */ depth?: number }
+const inPatch = (p: Patch, x: number, z: number) => p.shape === 'circle' ? Math.hypot(x - p.x, z - p.z) <= p.size : Math.abs(x - p.x) <= p.size && Math.abs(z - p.z) <= (p.depth ?? p.size)
 /** The floor's color here under these patches (the last one on top), or null. */
 export const patchColor = (patches: Patch[], x: number, z: number) => [...patches].reverse().find((p) => inPatch(p, x, z))?.color ?? null
 
@@ -134,6 +139,12 @@ export interface CourseMission {
   onTarget(r: CourseRun): boolean
   /** Whether the robot is somewhere it mustn't go now (once is enough: CourseRun.strayed stays set). */
   stray?(r: CourseRun): boolean
+  /** Where no part may stand on the floor (CourseRun.wet). */
+  keepOff?(x: number, z: number): boolean
+  /** A wind blowing toward +x from 1 s on (reaching full in a second), Pa: it pushes each part by its side's area. */
+  wind?: number
+  /** What a finish scores, if not its time (lower is better unless more): fewest parts, greatest height. */
+  score?: { of(r: CourseRun): number; more?: boolean; text(v: number): string }
 }
 export const MAZE_MISSION: CourseMission = {
   title: 'Maze', brief: 'Find the way out to the green square without touching a wall.', props: MAZE.props, finish: MAZE.finish,

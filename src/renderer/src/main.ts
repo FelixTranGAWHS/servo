@@ -37,6 +37,7 @@ import { createFloorTape } from './ui/floor-tape'
 import { createCourse } from './ui/course'
 import { createCourseMission } from './ui/course-mission'
 import { CLEAN_MISSION, MAZE_MISSION, PROP_KINDS, RAMP_MISSION, RESCUE_MISSION, SUMO_MISSION, EXACT_MISSION, SIDEWAYS_MISSION } from './missions/course'
+import { BRIDGE_MISSION, CRANE_MISSION, TOWER_MISSION } from './missions/structures'
 import { askToReplace, toBlockly } from './ui/solution-box'
 import type { Blk, PartOf, Solution } from './missions/story'
 import { blinkLesson } from './lessons/lessons'
@@ -244,7 +245,7 @@ const codeUI = setupSecondWindow({
 
 // ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
-const courseMissions = [MAZE_MISSION, RAMP_MISSION, SUMO_MISSION, CLEAN_MISSION, RESCUE_MISSION, EXACT_MISSION, SIDEWAYS_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission, looseNow: course.looseNow }, def))
+const courseMissions = [MAZE_MISSION, RAMP_MISSION, SUMO_MISSION, CLEAN_MISSION, RESCUE_MISSION, EXACT_MISSION, SIDEWAYS_MISSION, BRIDGE_MISSION, CRANE_MISSION, TOWER_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission, looseNow: course.looseNow }, def))
 const lineMission = createLineMission({ scene: view.scene, assembly, meshes, pickSensor: () => pickTool('line') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 /** For solutions: the id of the build's nth part of a type, counting from the left, or null if there isn't one. */
@@ -309,6 +310,9 @@ const missions = setupMissionMenu([
   { id: 'rescue', title: 'Search and rescue', about: 'Find a survivor behind a wall.', set: courseMissions[4].set },
   { id: 'exact', title: 'Exact distance', about: 'Drive exactly 1 m: count wheel turns.', set: courseMissions[5].set },
   { id: 'sideways', title: 'Sideways', about: 'Into the next bay without turning.', set: courseMissions[6].set },
+  { id: 'bridge', title: 'Bridge', about: 'Span a river wider than any Bar; carry a crate.', set: courseMissions[7].set },
+  { id: 'crane', title: 'Crane', about: 'Hold a crate out over the water without tipping.', set: courseMissions[8].set },
+  { id: 'tower', title: 'Tallest tower', about: 'As tall as you can, standing in the wind.', set: courseMissions[9].set },
   { id: 'drawbridge', title: 'Drawbridge', about: 'Lift the bridge for each sailboat.', set: stories[14].set },
   { id: 'vending', title: 'Vending machine', about: 'One snack per press: a whole turn.', set: stories[17].set },
   { id: 'automaticDoor', title: 'Automatic door', about: 'A slow sliding door: open it before they get there.', set: stories[15].set },

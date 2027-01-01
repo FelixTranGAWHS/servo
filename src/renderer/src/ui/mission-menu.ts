@@ -28,5 +28,5 @@ export function setupMissionMenu(entries: { id: MissionId; title: string; about:
   }
   button.addEventListener('click', open)
 
-  return { current: () => current, set }
+  return { current: () => current, set, open }
 }

@@ -75,6 +75,7 @@ import { createDials } from './ui/dials'
 import { drawScreen, type ScreenView } from './ui/oled-screen'
 import { createBuzzerSound } from './ui/buzzer-sound'
 import { setupFileMenu } from './ui/file-menu'
+import { createStartMenu } from './ui/start-menu'
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -345,7 +346,19 @@ const file = setupFileMenu({
   stopPlay: () => { if (sim) togglePlay(); cables.carry = null },
   opened: () => { menu.refresh(); meter.refresh(); pickTool('select', false) },
   photo: () => view.photo([...meshes.values()]),
+  home: () => startMenu.show(),
 })
+const startMenu = createStartMenu({
+  last: file.lastBuild, resume: file.resume, fresh: file.fresh, starters: file.starters, open: file.open, missions: missions.open,
+  // Picks up where the student stopped: the build they closed with, if it was the tutorial's; else an empty floor.
+  tutorial: async () => {
+    if (missions.current() === 'tutorial') return
+    if (file.lastBuild()?.mission === 'tutorial') await file.resume()
+    else if (await file.fresh()) missions.set('tutorial')
+  },
+  firstTime: () => localStorage.getItem(tutorial.remember!) === null,
+})
+document.getElementById('home')!.addEventListener('click', startMenu.show)
 
 /** Why the Servo Pi can't run a program right now (no power), or null if it can. */
 function powerProblem(): string | null {
@@ -591,3 +604,4 @@ view.renderer.setAnimationLoop(() => {
   meter.update(reading)
   view.render()
 })
+startMenu.boot()

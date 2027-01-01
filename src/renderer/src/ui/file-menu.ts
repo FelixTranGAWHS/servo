@@ -16,7 +16,11 @@ const STARTERS = Object.entries(import.meta.glob('../starters/*.servo', { query:
   .map(([path, text]) => ({ title: path.split('/').pop()!.replace('.servo', '').replace(/^\d+-/, '').replace(/-/g, ' '), text, thumb: PICTURES[path.replace(/\.servo$/, '.jpg')] }))
 
 const AUTOSAVE_MINUTES = 10
-const when = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+/** Where the build is kept when Servo closes, for the main menu's Continue. */
+const LAST_KEY = 'servo.last'
+/** The build Servo closed with (the main menu's Continue). */
+export interface LastBuild { name: string; file?: string; mission?: MissionId; text: string; thumb: string; savedAt: number }
+export const when = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 const sizeOf = (type: string) => (type in CATALOG ? partSize(type as keyof typeof CATALOG) : null)
 
@@ -37,12 +41,15 @@ export function setupFileMenu(deps: {
   opened(): void
   /** A small picture of the build, for Open's gallery. */
   photo(): string
+  /** File ▸ Main menu. */
+  home(): void
 }) {
   const { assembly, tool, history, code, power } = deps
   let file: OpenedFile | null = null
   const current = (): SaveFile => ({ servo: FILE_VERSION, build: assembly.snapshot(), code: code.get(), unlimitedPower: power.unlimited(), ...(deps.mission.current() ? { mission: deps.mission.current()! } : {}), ...(deps.tape.get().length ? { tape: deps.tape.get() } : {}), ...(deps.course.get().length ? { props: deps.course.get() } : {}) })
   const key = () => JSON.stringify(current())
   let saved = key()
+  const blank = current() // Servo starts empty: New build goes back to this
   const dirty = () => key() !== saved
   const name = () => file?.name.replace(/\.servo$/, '') ?? 'Untitled'
 
@@ -159,7 +166,7 @@ export function setupFileMenu(deps: {
   // File ▾: one menu for all of these.
   const menu = document.getElementById('file-menu')!
   const fileButton = document.getElementById('file')!
-  const items: [string, string, () => void][] = [['Open…', 'Ctrl+O', open], ['Save', 'Ctrl+S', () => save()], ['Save as…', '', () => save(true)], ['Starters…', '', starters]]
+  const items: [string, string, () => void][] = [['Main menu', '', deps.home], ['Open…', 'Ctrl+O', open], ['Save', 'Ctrl+S', () => save()], ['Save as…', '', () => save(true)], ['Starters…', '', starters]]
   for (const [label, keys, run] of items) {
     const b = Object.assign(document.createElement('button'), { textContent: label })
     if (keys) b.append(Object.assign(document.createElement('kbd'), { textContent: keys }))
@@ -180,14 +187,37 @@ export function setupFileMenu(deps: {
     if (now === saved || now === autosaved || !assembly.parts.length) return
     autosaved = now
     rememberBuild({ id: `auto:${Date.now()}`, name: name(), text: JSON.stringify(current()), thumb: deps.photo(), savedAt: Date.now(), autosave: true }).catch(() => {})
+    keepLast() // if Servo crashes, Continue still has this
   }, AUTOSAVE_MINUTES * 60_000)
+
+  // Closing (or reloading) keeps the build on this computer, for Continue. localStorage, as it writes at once: the database may not finish in time.
+  function keepLast(): void {
+    if (!assembly.parts.length) return // an empty screen isn't worth going back to: keep the one before
+    const last: LastBuild = { name: name(), file: file?.name, mission: deps.mission.current() ?? undefined, text: JSON.stringify(current()), thumb: deps.photo(), savedAt: Date.now() }
+    try { localStorage.setItem(LAST_KEY, JSON.stringify(last)) } catch { /* full: Open's autosaves still have it */ }
+  }
+  addEventListener('pagehide', keepLast)
+  const lastBuild = (): LastBuild | null => { try { return JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as LastBuild | null } catch { return null } }
 
   // Closing the window with unsaved changes asks first (Electron shows the question: see src/main). Not in dev, where every
   // code change reloads the page.
   addEventListener('beforeunload', (e) => { if (!import.meta.env.DEV && dirty()) e.preventDefault() })
 
   return {
-    save, open, starters,
+    save, open, starters, lastBuild,
+    /** New build: an empty floor. False if the student kept their unsaved work. */
+    async fresh(): Promise<boolean> { if (!(await mayReplace())) return false; load(blank, null); return true },
+    /** Continue: the build Servo closed with, still linked to its file (so Save goes back to it) if it was one. */
+    async resume(): Promise<boolean> {
+      const last = lastBuild()
+      if (!last || !(await mayReplace())) return false
+      const f = parseSave(last.text, sizeOf)
+      if (typeof f === 'string') { tell(`${last.name}: ${f}`); return false }
+      const recent = last.file ? (await recentBuilds().catch(() => [])).find((b) => b.id === `file:${last.file}`) : undefined
+      load(f, last.file ? { name: last.file, handle: recent?.handle } : null)
+      if (!last.file) { saved = ''; title() } // never saved to a file: it counts as unsaved, so New build or closing asks first
+      return true
+    },
     /** After everything was deleted: the next Save asks for a new file, so it can't overwrite the saved build with nothing. */
     forgetIfEmpty(): void { if (!assembly.parts.length) { file = null; saved = key(); title() } }, // Clear all is a deliberate fresh start
     /** For tests and starter-making in dev: the build as a .servo file, and opening one from text. */

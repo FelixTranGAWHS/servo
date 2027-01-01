@@ -339,3 +339,24 @@ body.second-window .resize-handle { display: none; }
 #second-dock { grid-area: dock; padding: 14px; overflow: auto; background: var(--bg); border-left: 1px solid var(--line); }
 #second-dock:empty { display: none; }
 #second-dock #power-panel { position: static; }
+
+/* The logo: a button back to the main menu. */
+.home { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 4px; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; cursor: pointer; }
+.home:hover { background: var(--blue-soft); }
+
+/* The main menu (ui/start-menu.ts): big picture buttons over a pale screen. */
+dialog.start-menu { width: min(1100px, 92vw); max-width: none; max-height: 94vh; overflow: auto; padding: 26px 32px 18px; border: 0; border-radius: 22px; background: #fff; box-shadow: 0 24px 64px rgba(31, 38, 51, 0.18); color: var(--ink); }
+dialog.start-menu::backdrop { background: rgba(244, 246, 250, 0.94); }
+.sm-head { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+.sm-head svg { width: 46px; height: 46px; }
+.sm-head h2 { margin: 0; font-size: 36px; font-weight: 800; letter-spacing: -1px; }
+.sm-head span { margin-left: 10px; color: var(--ink-soft); font-size: 17px; }
+.sm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.sm-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 14px; border: 2px solid var(--line); border-radius: 16px; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.sm-card:hover, .sm-card:focus-visible { border-color: var(--blue); background: var(--blue-soft); outline: none; }
+.sm-card img, .sm-icon { width: 100%; aspect-ratio: 32 / 22; object-fit: cover; border-radius: 10px; background: #f3f5f9; }
+.sm-icon { display: flex; align-items: center; justify-content: center; font-size: 72px; }
+.sm-card b { padding: 6px 4px 0; font-size: 21px; }
+.sm-card small { padding: 0 4px; color: var(--ink-soft); font-size: 14px; }
+.sm-badge { position: absolute; top: 20px; left: 20px; padding: 4px 12px; border-radius: 999px; background: var(--yellow); font-size: 13px; font-weight: 800; }
+.sm-skip { display: flex; align-items: center; gap: 6px; margin-top: 16px; color: var(--ink-soft); font-size: 13px; cursor: pointer; }

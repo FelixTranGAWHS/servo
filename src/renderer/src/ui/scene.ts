@@ -98,6 +98,14 @@ export function createScene(container: HTMLElement) {
 
   const resetView = () => { camera.position.copy(HOME.position); controls.target.copy(HOME.target) }
 
+  // Fly in: the camera starts further out and higher, and glides to where it was (leaving the main menu). A drag stops it.
+  let fly: { from: THREE.Vector3; to: THREE.Vector3; start: number } | null = null
+  function flyIn(): void {
+    const to = camera.position.clone(), out = to.clone().sub(controls.target).multiplyScalar(2.2)
+    fly = { from: controls.target.clone().add(out).add(new THREE.Vector3(0, 0.3, 0)), to, start: performance.now() }
+  }
+  controls.addEventListener('start', () => (fly = null))
+
   // A small second view in a corner (during a story's Play: the build up close), drawn where the #build-inset box is.
   const insetBox = document.getElementById('build-inset')!
   const insetCamera = new THREE.PerspectiveCamera(35, 1, 0.005, 50)
@@ -126,6 +134,11 @@ export function createScene(container: HTMLElement) {
 
   /** Call once per frame. */
   const render = () => {
+    if (fly) {
+      const k = Math.min(1, (performance.now() - fly.start) / 1200)
+      camera.position.lerpVectors(fly.from, fly.to, 1 - (1 - k) ** 3) // fast, then easing to a stop
+      if (k === 1) fly = null
+    }
     controls.update()
     sun.target.position.copy(controls.target)
     sun.position.copy(controls.target).add(sunOffset)
@@ -166,7 +179,7 @@ export function createScene(container: HTMLElement) {
 
   /** Shows or hides the studio floor and its grids (a story with a stand has its own floor, lower down). Clicks still land on it. */
   const studioFloor = (v: boolean) => { for (const o of [floor, shadowCatcher, studGrid, majorGrid]) o.visible = v }
-  return { renderer, scene, camera, controls, floor, render, resetView, photo, setDaylight, inset, studioFloor }
+  return { renderer, scene, camera, controls, floor, render, resetView, flyIn, photo, setDaylight, inset, studioFloor }
 }
 
 /** Parts cast soft shadows on the floor and on each other. */

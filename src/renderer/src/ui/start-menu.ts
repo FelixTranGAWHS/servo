@@ -15,8 +15,10 @@ export function createStartMenu(deps: {
   resume(): void; fresh(): void; tutorial(): void; missions(): void; starters(): void; open(): void
   /** Never started the tutorial: it gets a "Start here" badge. */
   firstTime(): boolean
+  /** The menu has gone and the build shows: the camera flies in. */
+  entered(): void
 }) {
-  let open: HTMLDialogElement | null = null, showcase: ReturnType<typeof createShowcase> | null = null
+  let leaving = false, open: HTMLDialogElement | null = null, showcase: ReturnType<typeof createShowcase> | null = null
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
 
   function show(): void {
@@ -60,8 +62,23 @@ export function createStartMenu(deps: {
 
   return {
     show,
-    /** Something was picked (a build opened, a mission started): back to building. */
-    hide(): void { open?.close() },
+    /**
+     * Something was picked (a build opened, a mission started): back to building, through a quick loading screen (over the
+     * menu, so it too is a dialog) whose bar fills while the menu closes behind it. Then the camera flies in.
+     */
+    hide(): void {
+      if (!open || leaving) return
+      leaving = true
+      const warp = el('dialog', 'warp'), bar = el('div', 'warp-bar')
+      bar.append(el('i'))
+      warp.append(el('b', '', 'Servo'), bar)
+      warp.addEventListener('cancel', (e) => e.preventDefault()) // Esc can't stop it halfway
+      document.body.append(warp)
+      warp.showModal()
+      setTimeout(() => open?.close(), 200)
+      setTimeout(() => { warp.classList.add('out'); deps.entered() }, 800)
+      setTimeout(() => { warp.close(); warp.remove(); leaving = false }, 1100)
+    },
     /** When Servo opens: the menu, or (if the student ticked skip and there is one) the last build. Then the loading screen fades. */
     boot(): void {
       if (localStorage.getItem(SKIP_KEY) === '1' && deps.last()) deps.resume(); else show()

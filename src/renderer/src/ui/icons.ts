@@ -5,6 +5,7 @@ const icon = (body: string, fill = false) =>
 export const ICONS = {
   play: icon('<path d="M7 5l12 7-12 7z" />', true),
   stop: icon('<rect x="6" y="6" width="12" height="12" rx="2" />', true),
+  menu: icon('<path d="M4 6h16M4 12h16M4 18h16" />'),
   flag: icon('<path d="M5 21V4" /><path d="M5 4h12l-2.5 4 2.5 4H5" />'),
   sun: icon('<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />'),
   bolt: icon('<path d="M13 2L4 14h7l-1 8 9-12h-7z" />'),

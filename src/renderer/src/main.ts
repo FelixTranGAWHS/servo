@@ -361,8 +361,9 @@ const startMenu = createStartMenu({
     else if (await file.fresh()) missions.set('tutorial')
   },
   firstTime: () => localStorage.getItem(tutorial.remember!) === null,
+  entered: view.flyIn,
 })
-document.getElementById('home')!.addEventListener('click', startMenu.show)
+for (const id of ['home', 'to-menu']) document.getElementById(id)!.addEventListener('click', startMenu.show) // the logo, and Menu (top right)
 
 /** Why the Servo Pi can't run a program right now (no power), or null if it can. */
 function powerProblem(): string | null {

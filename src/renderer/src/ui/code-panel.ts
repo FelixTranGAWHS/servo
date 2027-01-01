@@ -3,6 +3,7 @@ import { javascriptGenerator } from 'blockly/javascript'
 import { pythonGenerator } from 'blockly/python'
 import { TOOLBOX, defineServoBlocks, motorIdsOf } from '../coding/blocks'
 import type { ProgramRunner } from '../coding/runner'
+import { ICONS } from './icons'
 import { hasHorn, isLed, isSlider, type Assembly } from '../parts/assembly'
 import { CATALOG } from '../parts/catalog'
 import type { SaveFile } from '../parts/save-file'
@@ -121,7 +122,8 @@ export function setupCodePanel(assembly: Assembly, runner: ProgramRunner, startP
     })
   }
 
-  const setRunning = (on: boolean) => { runButton.textContent = on ? '■ Stop program' : '▶ Run'; runButton.classList.toggle('running', on) }
+  const setRunning = (on: boolean) => { runButton.innerHTML = on ? `${ICONS.stop} Stop program` : `${ICONS.play} Run`; runButton.classList.toggle('running', on) }
+  setRunning(false)
   runButton.addEventListener('click', () => {
     if (runner.running) { runner.stop(); setRunning(false); codeLog('Stopped.', 'info'); return }
     if (!assembly.parts.some((p) => p.type === 'pi')) {
@@ -216,6 +218,6 @@ function makeResizable(panel: HTMLElement): void {
 /** Called when physics stops: a program can't keep running without its robot. */
 export function resetRunButton(): void {
   const b = document.getElementById('run-code')!
-  b.textContent = '▶ Run'
+  b.innerHTML = `${ICONS.play} Run`
   b.classList.remove('running')
 }

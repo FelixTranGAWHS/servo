@@ -3,7 +3,7 @@ import { U } from '../parts/catalog'
 import { textTag } from './text-tag'
 
 /**
- * 📏 Measure (a tool next to Select), like SolidWorks's: click a point on a part or the floor, then another, and a line
+ * Measure (a tool next to Select), like SolidWorks's: click a point on a part or the floor, then another, and a line
  * between them shows the distance in mm, with how far apart they are across (x), up (y) and along (z). Points snap to half
  * a grid step (4 mm), so face to face comes out exact. A third click starts a new measurement; another tool clears it.
  */

@@ -20,7 +20,7 @@ export interface SensorReadings {
   temperature: Record<number, number>
   /** Each Wheel Encoder's pin: the steps it has counted since Play (20 a motor turn; up, whichever way it turns). */
   encoders: Record<number, number>
-  /** The time of day on the clock (hours, 0–24, with minutes as a fraction: 7.5 is 7:30): the ☀ Light panel's or a story's. */
+  /** The time of day on the clock (hours, 0–24, with minutes as a fraction: 7.5 is 7:30): the Light panel's or a story's. */
   hour: number
 }
 

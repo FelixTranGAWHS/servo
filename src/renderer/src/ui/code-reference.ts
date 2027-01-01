@@ -2,7 +2,7 @@ import { REFERENCE, buildLines } from '../coding/reference'
 import type { Assembly } from '../parts/assembly'
 
 /**
- * 📖 Commands: a list over the code panel of every command, in the language open (blocks show Python: it's what they
+ * Help: a list over the code panel of every command, in the language open (blocks show Python: it's what they
  * become). "In your build" comes first: a line for each part, with its real pins. Insert puts an example where the cursor
  * is (and its import line at the top, if the program doesn't have it yet).
  */

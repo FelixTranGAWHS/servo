@@ -197,7 +197,7 @@ export function defineServoBlocks(motors: () => Part[], leds: () => Part[], sens
         this.appendDummyInput().appendField('hour of the day')
         this.setOutput(true, 'Number')
         this.setColour(290)
-        this.setTooltip('The time on the clock, in hours: 7 is 7:00 in the morning, 17.5 is 5:30 in the afternoon. Set it in ☀ Light (a story runs its own).')
+        this.setTooltip('The time on the clock, in hours: 7 is 7:00 in the morning, 17.5 is 5:30 in the afternoon. Set it in Light (a story runs its own).')
       },
     },
     servo_led: {

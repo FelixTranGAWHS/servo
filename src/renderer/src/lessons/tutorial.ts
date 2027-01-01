@@ -1,5 +1,5 @@
 import { B, BASE_PARTS, onPlate, type HoloPart } from '../missions/story.ts'
-import type { Lesson } from './lessons.ts'
+import type { Lesson, Look } from './lessons.ts'
 
 // The full tutorial: from an empty floor to a robot that drives from blocks, then from Python. One idea a step, each ticked
 // by itself when Servo sees it done (or skipped), in four chapters with a line on what each taught. Its progress is kept on
@@ -19,36 +19,50 @@ export const TUTORIAL_MIN = { turn: 0.6, zoom: 0.25, drive: 0.2, watch: 5 }
 
 const has = (parts: readonly { type: string }[], t: (type: string) => boolean) => parts.some((p) => t(p.type))
 
+/** The sidebar button for a part (a size pill if it has sizes), lit until the student picks it. */
+const pick = (part: string, pill = false) => (look: Look) => (look.ui?.tool === part ? null : pill ? `.size[data-part=${part}]` : `.part-card[data-part=${part}]`)
+/** In the code panel: open it, then the Blocks (or Python) tab, then this. */
+const inCode = (language: 'blocks' | 'python', then: string | null) => (look: Look) =>
+  !look.ui?.codeOpen ? '#toggle-code' : look.code?.language !== language ? `#code-tabs [data-lang=${language}]` : then
+
 export const tutorial: Lesson = {
   title: 'Tutorial: your first robot',
   about: 'From an empty screen to a robot that drives, step by step',
   remember: 'servo.tutorial',
   chapters: [
-    { title: 'Look around', from: 0, learned: 'Drag to turn the camera, scroll to zoom. WASD moves it, ⌂ brings it home.' },
-    { title: 'Build', from: 2, learned: 'Parts snap onto studs (a Fixed mate). R turns the part in your hand; Del deletes; Ctrl+Z undoes.' },
-    { title: 'Electronics', from: 5, learned: 'The Pi runs code, the battery powers it, the Motor Driver boosts its pins for motors. Every part wires to a numbered pin.' },
-    { title: 'Code', from: 13, learned: 'Blocks and Python are the same program. Play runs it, and the power meter shows what it costs.' },
+    { title: 'Look around', from: 0, learned: 'You can turn the camera and zoom.' },
+    { title: 'Build', from: 2, learned: 'Parts snap onto the bumps (studs). R turns a part before you place it.' },
+    { title: 'Electronics', from: 5, learned: 'The Pi runs your code, the battery powers it, and each part connects to a numbered pin.' },
+    { title: 'Code', from: 13, learned: 'Blocks and Python are the same program. Play runs it.' },
   ],
   steps: [
-    { title: 'Look around', hint: 'Drag the empty floor with the mouse to turn the camera.' },
-    { title: 'Zoom', hint: 'Scroll the mouse wheel to move closer, then back out.' },
-    { title: 'Put down a Plate', hint: 'Parts ▸ Structure ▸ Plate ▸ 6×8, then click the blue spot.', holo: [PLATE] },
-    { title: 'Turn a part', hint: 'Pick Brick ▸ 2×4, press R to turn it, then click the plate. It snaps onto the studs: a Fixed mate.' },
-    { title: 'Delete it', hint: 'Pick ✕ Delete (or press Del), then click the brick. Ctrl+Z would bring it back.' },
-    { title: 'Add a Servo Pi', hint: 'Electronics ▸ Servo Pi, on the blue spot. It runs your code.', holo: [PI] },
-    { title: 'Give it power', hint: 'Electronics ▸ Battery Pack. It plugs into the Pi by itself.', holo: [BATTERY] },
-    { title: 'Add a Motor Driver', hint: 'Electronics ▸ Motor Driver. A Pi pin is too weak to run a motor: the driver boosts it.', holo: [DRIVER] },
-    { title: 'Add two Motors', hint: 'Motion ▸ Motor, on the two front corners. They wire to the driver by themselves.', holo: MOTORS },
-    { title: 'A Wheel on each Motor', hint: 'Motion ▸ Wheel, then click the outer end of each motor.' },
-    { title: 'Add a Caster', hint: 'Motion ▸ Caster, at the back: a robot needs 3 points on the ground, or it tips.', holo: [CASTER] },
-    { title: 'Add an LED', hint: 'Electronics ▸ LED: a light to show the robot is on.', holo: [LED] },
-    { title: `Wire it to GPIO ${TUTORIAL_PIN}`, hint: `Right-click the LED ▸ Properties ▸ Pin ▸ GPIO ${TUTORIAL_PIN}. The motors have 17, 18, 22 and 23: one pin, one job.` },
-    { title: 'Drive forward, in blocks', hint: '{ } Code ▸ Motors: drag “run … forward” under “when program starts”, and pick All motors.' },
-    { title: 'Light the LED', hint: '{ } Code ▸ Lights: “turn LED … on”, under the motor block.' },
-    { title: 'Press ▶ Play', hint: 'Watch it drive! ■ Stop puts it back where it was.' },
-    { title: 'Watch the power', hint: `⚡ Power shows the battery's volts, current and time left. Play ${TUTORIAL_MIN.watch} s with it open.` },
-    { title: 'See it as Python', hint: '{ } Code ▸ Python: the same program, typed the way a real Pi runs it.' },
-    { title: 'Run your Python', hint: 'Change a speed: forward(1) is full power, try forward(0.5). Then ▶ Play.' },
+    { title: 'Turn the camera', hint: 'Click and hold on the floor, then move the mouse.' },
+    { title: 'Zoom in and out', hint: 'Roll the mouse wheel to zoom in, then zoom back out.' },
+    { title: 'Put down a plate', hint: 'Click Plate 6×8 on the left. Then click the blue shape on the floor.', holo: [PLATE], spot: pick('plate6x8', true) },
+    { title: 'Turn a brick', hint: 'Click Brick 2×4. Press R to turn it. Then click on the plate.', spot: pick('brick2x4', true) },
+    { title: 'Delete the brick', hint: 'Click Delete, then click the brick.', spot: (look) => (look.ui?.tool === 'delete' ? null : '[data-part=delete]') },
+    { title: 'Add the Servo Pi', hint: 'This small computer runs your code. Click Servo Pi, then the blue shape.', holo: [PI], spot: pick('pi') },
+    { title: 'Add a battery', hint: 'Click Battery Pack, then the blue shape. It connects to the Pi by itself.', holo: [BATTERY], spot: pick('battery') },
+    { title: 'Add a Motor Driver', hint: 'A Pi pin is too weak to spin a motor, so the Motor Driver helps. Click Motor Driver, then the blue shape.', holo: [DRIVER], spot: pick('driver') },
+    { title: 'Add two motors', hint: 'Click Motor, then the two blue shapes at the front. They connect to the Motor Driver by themselves.', holo: MOTORS, spot: pick('motor') },
+    { title: 'Put a wheel on each motor', hint: 'Click Wheel. Then click the outside end of each motor.', spot: pick('wheel') },
+    { title: 'Add a caster', hint: 'A robot needs 3 points on the ground, or it tips over. Click Caster, then the blue shape.', holo: [CASTER], spot: pick('caster') },
+    { title: 'Add an LED', hint: 'A light that shows the robot is on. Click LED, then the blue shape.', holo: [LED], spot: pick('led') },
+    {
+      title: `Connect the LED to pin ${TUTORIAL_PIN}`,
+      hint: `Right-click the LED and click Properties. Set Pin to GPIO ${TUTORIAL_PIN}. (The motors already use 17, 18, 22 and 23.)`,
+      spot: (look) => (look.ui?.propertiesOpen ? '#properties select' : look.ui?.menuOpen ? '#part-menu button|Properties' : '#build-tree .tree-row|LED'),
+    },
+    { title: 'Make it drive forward', hint: 'Click Code, then Motors. Drag the "run" block into "when program starts". In the block, pick All motors.', spot: inCode('blocks', '.blocklyToolboxCategory|Motors') },
+    { title: 'Turn the LED on', hint: 'Click Lights. Drag the "turn LED on" block under the "run" block.', spot: inCode('blocks', '.blocklyToolboxCategory|Lights') },
+    { title: 'Press Play', hint: 'Your robot drives! Press Stop to put it back where it started.', spot: (look) => (look.playing ? null : '#play') },
+    {
+      title: 'Watch the battery',
+      hint: `Click Power to see how much power the robot uses. Then press Play and watch for ${TUTORIAL_MIN.watch} seconds.`,
+      spot: (look) => (!look.powerShown ? '#toggle-power' : look.playing ? null : '#play'),
+    },
+    { title: 'See it as Python', hint: 'Click the Python tab. It is the same program, written as code.', spot: inCode('python', null) },
+    { title: 'Change the speed', hint: 'In both forward(1) lines, change 1 to 0.5 (1 is full speed). Then press Play.', spot: (look) => (look.playing ? null : '#play') },
   ],
   challenge: 'Make it drive forward 2 s, turn, and come back. Then try the Delivery Bot mission.',
   solution: (part) => {

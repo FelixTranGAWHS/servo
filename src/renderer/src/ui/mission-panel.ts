@@ -7,7 +7,7 @@ import { BUDGET_MAH, LINE, PAINT, ZONE_A, ZONE_B, better, judge, paintAt, type S
 const SETTLE = 1
 
 /**
- * The Delivery Bot mission (⚑ Mission in the top bar, M): paints its course on the floor and shows a card with the goals,
+ * The Delivery Bot mission (Mission in the top bar, M): paints its course on the floor and shows a card with the goals,
  * ticked live while the robot runs, and the score once it comes to rest. The best score stays until Servo is closed.
  */
 export function createMission(deps: { scene: THREE.Scene; assembly: Assembly; meshes: Map<number, THREE.Object3D>; pickCargo(): void }) {
@@ -25,7 +25,7 @@ export function createMission(deps: { scene: THREE.Scene; assembly: Assembly; me
   const goals = [goal('Cargo Box delivered to B'), goal('Stopped at the red line'), goal(`Within the power budget (${BUDGET_MAH} mAh)`)]
   const notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
   panel.append(
-    el('div', 'pm-title', '⚑ Delivery Bot'),
+    el('div', 'pm-title', 'Delivery Bot'),
     el('p', 'mp-brief', 'Get the box from A to B. Stop at the red line. Fewest parts wins.'),
     add, ...goals, notes, result,
   )

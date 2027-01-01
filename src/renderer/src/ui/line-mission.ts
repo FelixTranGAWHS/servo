@@ -4,7 +4,7 @@ import { COURSE, FINISH, FINISH_COLOR, TIME_LIMIT, better, fromCourse, judge, pa
 import { tapeMaterial, tapeMeshes } from './floor-tape'
 
 /**
- * The Line follow mission (⚑ Mission): the tape course on the floor and a card with its goals, ticked live, and the best time.
+ * The Line follow mission (Mission): the tape course on the floor and a card with its goals, ticked live, and the best time.
  * Like the Delivery Bot card (mission-panel.ts), and it uses the same styles.
  */
 export function createLineMission(deps: { scene: THREE.Scene; assembly: Assembly; meshes: Map<number, THREE.Object3D>; pickSensor(): void }) {
@@ -28,7 +28,7 @@ export function createLineMission(deps: { scene: THREE.Scene; assembly: Assembly
   const goal = (text: string) => { const row = el('div', 'mp-goal'); row.append(el('span', 'mp-tick'), el('span', '', text)); return row }
   const goals = [goal('Stayed on the line'), goal('Reached the green square'), goal(`In ${TIME_LIMIT} s or less`)]
   const notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
-  panel.append(el('div', 'pm-title', '⚑ Line follow'), el('p', 'mp-brief', 'Follow the tape to the green square. Fastest wins.'), add, ...goals, notes, result)
+  panel.append(el('div', 'pm-title', 'Line follow'), el('p', 'mp-brief', 'Follow the tape to the green square. Fastest wins.'), add, ...goals, notes, result)
   document.getElementById('viewport')!.append(panel)
 
   let on = false, best: number | null = null, record = false

@@ -119,7 +119,7 @@ class TemperatureSensor:
 
 
 class _Clock:
-    """The clock: clock.hour is the time of day in hours (7.5 is 7:30), clock.minute the minutes. The ☀ Light panel's, or a story's."""
+    """The clock: clock.hour is the time of day in hours (7.5 is 7:30), clock.minute the minutes. The Light panel's, or a story's."""
 
     @property
     def hour(self):

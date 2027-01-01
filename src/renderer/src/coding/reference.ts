@@ -1,4 +1,4 @@
-// The command reference in the code panel (📖 Commands): every command a program can use, with a short example in Python
+// The command reference in the code panel (Help): every command a program can use, with a short example in Python
 // and in JavaScript. Plain data, so adding a part's commands is one more entry here. The examples use the same names and
 // pin numbers as the Python a real Raspberry Pi runs (gpiozero), so they work there too.
 import type { Assembly, Part } from '../parts/assembly'
@@ -100,10 +100,10 @@ export const REFERENCE: Section[] = [
     { title: 'Joystick (two channels)', about: 'Its left–right is on one channel and up–down on the next. Each reads 0 to 1, 0.5 in the middle. Drag it during Play.',
       py: "x = MCP3008(channel=1)\ny = MCP3008(channel=2)\nif x.value > 0.7:\n    print('right')", pyImport: GPIO('MCP3008'),
       js: "const x = new MCP3008({ channel: 1 })\nconst y = new MCP3008({ channel: 2 })\nif (x.value > 0.7) print('right')" },
-    { title: 'Temperature Sensor', about: 'temperature is how warm the air is, in °C (a room is about 21). Set the room’s in ☀ Light, or a story sets it.',
+    { title: 'Temperature Sensor', about: 'temperature is how warm the air is, in °C (a room is about 21). Set the room’s in Light, or a story sets it.',
       py: 'sensor = TemperatureSensor(4)\nif sensor.temperature > 28:\n    print("Too hot!")', pyImport: 'from servo import TemperatureSensor',
       js: 'const sensor = new TemperatureSensor(4)\nif (sensor.temperature > 28) print("Too hot!")' },
-    { title: 'Clock', about: 'clock.hour is the time of day in hours: 7 is 7:00, 17.5 is 5:30 pm. Set it (or run it fast) in ☀ Light; a story runs its own.',
+    { title: 'Clock', about: 'clock.hour is the time of day in hours: 7 is 7:00, 17.5 is 5:30 pm. Set it (or run it fast) in Light; a story runs its own.',
       py: 'from time import sleep\nwhile clock.hour < 7:\n    sleep(0.2)\nprint("Breakfast!")', pyImport: 'from servo import clock',
       js: 'while (clock.hour < 7) await sleep(0.2)\nprint("Breakfast!")' },
     { title: 'Moisture Sensor (through the MCP3008 chip)', about: 'value is how wet the soil is: 0 dry, 1 soaked. Like a Knob, it goes through the MCP3008 chip.',

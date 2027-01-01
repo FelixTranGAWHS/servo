@@ -32,6 +32,7 @@ import { createLineMission } from './ui/line-mission'
 import { MotionSensors, readColors, readDistances, readLights, readLines, readLimits, type ColorReading, type DistanceReading, type LightReading, type LineReading, type MotionReading } from './physics/sensors'
 import { createLightPanel } from './ui/light-panel'
 import { createLessonPanel } from './ui/lesson-panel'
+import { createTutorialCoach } from './ui/tutorial-coach'
 import { createHolograms, gearKind, onShaft, teeth } from './ui/holograms'
 import { createFloorTape } from './ui/floor-tape'
 import { createCourse } from './ui/course'
@@ -76,6 +77,9 @@ import { drawScreen, type ScreenView } from './ui/oled-screen'
 import { createBuzzerSound } from './ui/buzzer-sound'
 import { setupFileMenu } from './ui/file-menu'
 import { createStartMenu } from './ui/start-menu'
+import { fillIcons, ICONS } from './ui/icons'
+
+fillIcons() // the top bar's and tools' icons (index.html's data-icon)
 
 // Wires the app together: the 3D scene, the build (assembly), the build tool, physics, and the student's program.
 const viewport = document.getElementById('viewport')!
@@ -85,10 +89,10 @@ const meshes = new Map<number, THREE.Object3D>()
 const runner = new ProgramRunner()
 const labels = createMotorLabels(assembly, meshes) // name tags over the motors, shown with the code panel
 const history = new History(assembly) // for Ctrl+Z
-const meter = createPowerMeter(assembly) // ⚡ Power: the budget while building, live readings while playing
+const meter = createPowerMeter(assembly) // Power: the budget while building, live readings while playing
 const burnouts = createBurnouts(assembly, meshes) // pins burnt by motors wired without a Motor Driver
 const strainMarks = createStrainMarks(view.scene) // joints bent past what their studs hold, while playing
-const measure = createMeasure(view.scene, view.camera, view.renderer.domElement, meshes, () => tool.tool) // 📏 distance between two points
+const measure = createMeasure(view.scene, view.camera, view.renderer.domElement, meshes, () => tool.tool) // distance between two points
 
 const connectors = createConnectors(view.scene, assembly) // pins where parts join: on the ghost, or under the mouse
 const status = document.getElementById('status')!
@@ -102,10 +106,10 @@ const changed = () => {
   history.record()
 }
 const tool = new BuildTool(view.scene, view.camera, view.renderer.domElement, view.floor, assembly, meshes, changed)
-// ✏ Line tape on the floor. A part under the mouse wins (it's clicked, not the floor below it).
+// Line tape on the floor. A part under the mouse wins (it's clicked, not the floor below it).
 const tape = createFloorTape(view.scene, view.camera, view.renderer.domElement, view.controls, () => tool.tool, () => !sim,
   (ray: THREE.Raycaster) => ray.intersectObjects([...meshes.values()].filter((m) => m.visible), false).length > 0)
-// 🧱 Course props on the floor: walls, ramps, blocks and balls.
+// Course props on the floor: walls, ramps, blocks and balls.
 const course = createCourse(view.scene, view.camera, view.renderer.domElement, () => tool.tool, () => !sim,
   (ray: THREE.Raycaster) => ray.intersectObjects([...meshes.values()].filter((m) => m.visible), false).length > 0)
 /** The floor's color where something is painted on it: tape, or a mission's course. */
@@ -179,7 +183,7 @@ function togglePlay(): void {
   codeGlow.clear() // glow shells don't follow moving parts
   document.getElementById('hint')!.hidden = !sim || assembly.looseMotors().length === 0
   playButton.classList.toggle('running', !!sim)
-  playButton.querySelector('.icon')!.textContent = sim ? '■' : '▶'
+  playButton.querySelector('.icon')!.innerHTML = sim ? ICONS.stop : ICONS.play
   playButton.querySelector('.label')!.textContent = sim ? 'Stop' : 'Play'
 }
 playButton.addEventListener('click', togglePlay)
@@ -246,14 +250,14 @@ const codeUI = setupSecondWindow({
   keys: { save: () => file.save(), open: () => { focus(); file.open() }, play: togglePlay },
 })
 
-// ⚑ Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
+// Mission ▾: the Delivery Bot course on the floor, and a card that checks each run and scores it.
 const mission = createMission({ scene: view.scene, assembly, meshes, pickCargo: () => pickTool('cargo') })
 const courseMissions = [MAZE_MISSION, RAMP_MISSION, SUMO_MISSION, CLEAN_MISSION, RESCUE_MISSION, EXACT_MISSION, SIDEWAYS_MISSION, BRIDGE_MISSION, CRANE_MISSION, TOWER_MISSION].map((def) => createCourseMission({ scene: view.scene, assembly, meshes, course: course.mission, looseNow: course.looseNow }, def))
 const lineMission = createLineMission({ scene: view.scene, assembly, meshes, pickSensor: () => pickTool('line') })
 // Stories: a life-size scene with characters walking set paths, and goals the build and its program must meet.
 /** For solutions: the id of the build's nth part of a type, counting from the left, or null if there isn't one. */
 const partOf: PartOf = (type, n = 0) => assembly.parts.filter((q) => q.type === type).sort((a, b) => a.x - b.x || a.z - b.z)[n]?.id ?? null
-/** 💡 Solution ▸ Show me the blocks: the solution goes in the Blocks tab (asking first if there are blocks there) and the code panel opens. */
+/** Solution ▸ Show me the blocks: the solution goes in the Blocks tab (asking first if there are blocks there) and the code panel opens. */
 async function useBlocks(blocks: Blk[]): Promise<void> {
   const c = codeUI.code.get()
   const mine = ((c.blocks as { blocks?: { blocks?: { inputs?: object; next?: object }[] } } | undefined)?.blocks?.blocks ?? [])
@@ -261,7 +265,7 @@ async function useBlocks(blocks: Blk[]): Promise<void> {
   codeUI.code.set({ ...c, language: 'blocks', blocks: toBlockly(blocks) as typeof c.blocks })
   if (codePanel.hidden) document.getElementById('toggle-code')!.click()
 }
-/** 💡 Solution's button: Add places the parts the build is missing (where the holograms are), then it shows the blocks. */
+/** Solution's button: Add places the parts the build is missing (where the holograms are), then it shows the blocks. */
 function useSolution(s: Solution): void {
   if (s.blocks) return void useBlocks(s.blocks)
   for (const h of holograms.missing(s.parts)) {
@@ -301,7 +305,7 @@ const stories = [
   storyOf({ make: () => waterPump(), scenery: greenhouseScene, walls: [], view: { position: [0.55, 0.4, 0.75], target: [0.1, 0.05, 0.15] } }),
 ]
 const lesson = createLessonPanel(blinkLesson, partOf, useSolution)
-const tutorialPanel = createLessonPanel(tutorial, partOf, useSolution) // the full tutorial: it remembers where the student stopped
+const tutorialPanel = createTutorialCoach(tutorial, () => missions.set(null)) // the full tutorial: a box at the bottom; it remembers where the student stopped
 const holograms = createHolograms(view.scene, assembly, view.camera, view.renderer.domElement)
 const missions = setupMissionMenu([
   { id: 'tutorial', title: tutorial.title, about: tutorial.about, set: tutorialPanel.set },
@@ -364,7 +368,7 @@ document.getElementById('home')!.addEventListener('click', startMenu.show)
 function powerProblem(): string | null {
   if (meter.unlimited()) return null
   const battery = assembly.battery()
-  if (!battery) return 'No power. Add a Battery Pack, or tick Unlimited power (⚡ Power).'
+  if (!battery) return 'No power. Add a Battery Pack, or tick Unlimited power in the Power panel.'
   if (battery.off) return 'The battery is switched off. Right-click it, choose Properties, and switch it on.'
   if (battery.charge === 0) return 'The battery is flat. Right-click it, choose Properties, and charge it up.'
   return null
@@ -441,7 +445,7 @@ const motionSensors = new MotionSensors()
 const cones = createMotionCones(view.scene)
 view.renderer.localClippingEnabled = true // cones stop at a story's walls
 let motions = new Map<number, MotionReading>()
-// Light Sensors read the sky (☀ Light's clock), the desk lamp and a story's lasers; people and parts in the way shade them.
+// Light Sensors read the sky (Light's clock), the desk lamp and a story's lasers; people and parts in the way shade them.
 const lightPanel = createLightPanel({ scene: view.scene, dom: view.renderer.domElement, camera: view.camera, meshes, setDaylight: view.setDaylight })
 let lights = new Map<number, LightReading>()
 let lineReads = new Map<number, LineReading>()
@@ -598,6 +602,7 @@ view.renderer.setAnimationLoop(() => {
     code: { language: code.language === 'python' ? 'python' : 'blocks', blocks: [...JSON.stringify(code.blocks ?? '').matchAll(/"type":"(\w+)"/g)].map((m) => m[1]) },
     playTime, moved: sim && first && playFrom ? Math.hypot(first.position.x - playFrom.x, first.position.z - playFrom.z) : 0,
     powerShown: !document.getElementById('power-panel')!.hidden,
+    ui: { tool: tool.tool, codeOpen: !codePanel.hidden, menuOpen: !document.getElementById('part-menu')!.hidden, propertiesOpen: !document.getElementById('properties')!.hidden },
   }
   lesson.update(look)
   tutorialPanel.update(look)

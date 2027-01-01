@@ -146,11 +146,11 @@ export interface Story {
    */
   pressing(t: number): boolean | number
   /**
-   * The story's light, if it sets it (otherwise the ☀ Light panel's): how bright the room or sky is (what a Light Sensor reads
+   * The story's light, if it sets it (otherwise the Light panel's): how bright the room or sky is (what a Light Sensor reads
    * from it, 0–1), the time on its clock (hours, to show), and its lamps and lasers (physics/light.ts).
    */
   light?(t: number): { ambient: number; hour?: number; lamps: Lamp[] }
-  /** The story's air and soil now, if it sets them (otherwise the ☀ panel's), for Temperature and Moisture Sensors. */
+  /** The story's air and soil now, if it sets them (otherwise the Light panel's), for Temperature and Moisture Sensors. */
   climate?(t: number): Climate
   /** Parcels it drops onto the start of the build's first Conveyor Belt: when (s) and what color. */
   drops?: { t: number; color: string }[]

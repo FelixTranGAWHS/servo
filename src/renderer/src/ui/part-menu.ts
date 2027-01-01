@@ -163,7 +163,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
             : item.type === 'line'
               ? 'Sees a dark line under its head. Keep it within 5 cm of the floor.'
             : item.type === 'temp'
-              ? 'Reads the air in °C. Set the room’s in ☀ Light (a story sets its own).'
+              ? 'Reads the air in °C. Set the room’s in Light (a story sets its own).'
             : item.type === 'relay'
               ? `Switches battery power to ${(() => { const l = assembly.parts.find((p) => p.relay === item.id); return l ? title(assembly, l.id) : 'a Fan or Water Pump (add one)' })()}.`
             : 'Lights up when its pin is on.'])
@@ -189,7 +189,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
         rows.push(['MCP3008', select])
         rows.push(['In code', joystick ? `MCP3008(channel=${item.channel})  # left–right\nMCP3008(channel=${item.channel + 1})  # up–down` : `MCP3008(channel=${item.channel}).value`])
         rows.push(['About', !assembly.parts.some((p) => p.type === 'adc') ? 'Add an MCP3008 Chip: a Pi can’t read a knob on its own.'
-          : joystick ? 'Drag it during Play. Reads 0–1 each way, 0.5 in the middle.' : item.type === 'moisture' ? 'How wet the soil is: 0 dry, 1 soaked. Set it in ☀ Light (a story plants it in its own pot).' : 'Drag it up or down during Play. Reads 0 to 1.'])
+          : joystick ? 'Drag it during Play. Reads 0–1 each way, 0.5 in the middle.' : item.type === 'moisture' ? 'How wet the soil is: 0 dry, 1 soaked. Set it in Light (a story plants it in its own pot).' : 'Drag it up or down during Play. Reads 0 to 1.'])
       }
       if (onRelay(item.type)) {
         const select = document.createElement('select')

@@ -26,7 +26,7 @@ function propMesh(kind: PropKind, mat: THREE.Material): THREE.Mesh {
 }
 
 /**
- * 🧱 Course tools (under Tools): click the floor to put down a Wall, Ramp, Block or Ball; R turns the next one; ✕ Delete
+ * Course tools (under Tools): click the floor to put down a Wall, Ramp, Block or Ball; R turns the next one; ✕ Delete
  * takes one away. Saved with the build. A mission can bring its own course: shown the same, but not saved or deletable.
  * From Play on, walls and ramps are fixed and blocks and balls are loose physics bodies; sensors see them all.
  */

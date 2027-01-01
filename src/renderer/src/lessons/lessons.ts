@@ -19,15 +19,17 @@ export interface Look {
   code?: { language: 'blocks' | 'python'; blocks: string[] }
   /** While playing: how long (s), and how far the build's first part has gone from where it started (m). */
   playTime?: number; moved?: number
-  /** Is the ⚡ Power meter showing? */
+  /** Is the Power meter showing? */
   powerShown?: boolean
+  /** What's open on screen, so the tutorial can point at the next thing to click: the tool in hand, the code panel, a part's right-click menu and Properties. */
+  ui?: { tool: string; codeOpen: boolean; menuOpen: boolean; propertiesOpen: boolean }
 }
 
 export interface Lesson {
   title: string
   about: string
   /** Each step, with holograms of the parts it adds, where they go. */
-  steps: { title: string; hint: string; holo?: HoloPart[] }[]
+  steps: { title: string; hint: string; holo?: HoloPart[]; spot?: (look: Look) => string | null }[]
   /** Shown when every step is done: something to try next, on their own. */
   challenge: string
   solution(part: PartOf): Solution
@@ -35,7 +37,8 @@ export interface Lesson {
   checker(): (look: Look) => boolean[]
   /**
    * For a long guided path (the tutorial): where its progress is kept on this computer, so it picks up where the student
-   * stopped. Its steps can be skipped, and its hints always show.
+   * stopped. It shows one step at a time at the bottom of the screen, with what to click next lit up (a step's spot: a CSS
+   * selector, or 'selector|text' for the one whose text has that in it), and its steps can be skipped.
    */
   remember?: string
   /** A long path's chapters: each from a step on, with a line on what it taught, shown once it's done. */
@@ -54,7 +57,7 @@ export const blinkLesson: Lesson = {
     { title: 'Plug the LED into GPIO 17', hint: 'Right-click the LED ▸ Properties ▸ Pin ▸ GPIO 17.' },
     {
       title: 'Make it blink',
-      hint: '{ } Code: repeat forever ▸ LED on, wait 1, LED off, wait 1. Then ▶ Play.',
+      hint: '{ } Code: repeat forever ▸ LED on, wait 1, LED off, wait 1. Then Play.',
     },
   ],
   challenge: 'Blink twice as fast. Then two LEDs taking turns.',

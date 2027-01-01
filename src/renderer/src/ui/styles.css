@@ -289,7 +289,7 @@ dialog.burnout h3 { color: #c93338; }
 .cp-reset, .cp-done { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-weight: 700; font-size: 12px; }
 .cp-done { border-color: var(--blue); background: var(--blue); color: #fff; }
 
-/* ⚑ Mission card: top left of the 3D view (the power meter is top right). */
+/* Mission card: top left of the 3D view (the power meter is top right). */
 .light-panel { position: absolute; bottom: 72px; right: 14px; width: 250px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); font-size: 12.5px; z-index: 3; }
 .light-panel[hidden] { display: none; }
 #viewport:has(.light-panel:not([hidden])) .help { max-width: calc(100% - 292px); } /* keys bar wraps beside the open Light panel, not under it */
@@ -308,7 +308,7 @@ body.mission-on #properties { left: 300px; } /* beside the mission's card, not o
 .mp-goal.bad .mp-tick::after { content: '✕'; }
 .mp-notes:empty { display: none; }
 .mp-notes { padding: 7px 9px; border-radius: 10px; border: 1px solid var(--yellow); background: #fff8e1; color: #4a3b12; line-height: 1.35; }
-.mission-panel { max-height: calc(100% - 28px); overflow-y: auto; } /* an open 💡 Solution can make a card tall */
+.mission-panel { max-height: calc(100% - 28px); overflow-y: auto; } /* an open Solution can make a card tall */
 .mp-solution { border-top: 1px solid var(--line); padding-top: 7px; display: flex; flex-direction: column; gap: 6px; }
 .mp-solution summary { cursor: pointer; font-weight: 700; color: var(--ink-soft); }
 .mp-solution[open] { gap: 6px; }
@@ -316,12 +316,24 @@ body.mission-on #properties { left: 300px; } /* beside the mission's card, not o
 .mp-solution .pill { align-self: flex-start; margin-top: 6px; }
 .lp-step .lp-hint { display: none; margin: 4px 0 0 24px; }
 .lesson-panel:has(.hint-btn.on) .lp-step.now .lp-hint { display: block; }
-.lesson-panel.guide .lp-step.now .lp-hint { display: block; } /* the tutorial always says how */
-.lp-skip { margin-left: auto; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: none; font: inherit; font-size: 11px; font-weight: 600; color: var(--ink-soft); cursor: pointer; }
-.lp-skip:hover { border-color: var(--ink-soft); color: var(--ink); }
-.lp-step:not(.now) .lp-skip { display: none; }
-.lp-recap { margin: 4px 0 6px; padding: 6px 8px; border-radius: 6px; background: #e8f6ec; color: #1d6b3a; font-size: 12px; line-height: 1.35; }
-.lp-done .lp-skip { margin-left: 0; align-self: flex-start; }
+/* The tutorial's coach (ui/tutorial-coach.ts): one step at a time, in a rounded box at the bottom of the 3D view. */
+body.coaching #help { display: none; } /* the coach says what to press */
+body.coaching.mission-on #properties { left: 14px; } /* no card top left in the tutorial */
+.coach { position: absolute; left: 50%; bottom: 18px; z-index: 6; width: min(680px, calc(100% - 40px)); transform: translateX(-50%); padding: 14px 20px 16px; border-radius: 22px; background: #fff; box-shadow: 0 12px 36px rgba(31, 38, 51, 0.16), 0 0 0 1px var(--line); }
+.coach-top { display: flex; align-items: center; gap: 10px; }
+.coach-where { color: var(--ink-soft); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.coach-bar { flex: 1; height: 6px; overflow: hidden; border-radius: 999px; background: var(--line); }
+.coach-bar div { height: 100%; background: var(--blue); transition: width 0.3s; }
+.coach-btn { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-soft); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.coach-btn:hover { border-color: var(--ink-soft); color: var(--ink); }
+.coach-recap { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; background: #e8f6ec; color: #1d6b3a; font-size: 14px; }
+.coach-title { margin: 10px 0 2px; font-size: 22px; font-weight: 800; }
+.coach-hint { margin: 0; font-size: 16px; line-height: 1.45; }
+.coach.coach-ok { animation: coach-ok 0.8s ease-out; }
+@keyframes coach-ok { from { box-shadow: 0 0 0 5px var(--green), 0 12px 36px rgba(31, 38, 51, 0.16); } }
+/* What to click next: a blue ring that pulses. */
+.coach-spot { animation: coach-spot 1.3s ease-in-out infinite; } /* a running animation wins over the element's own shadow */
+@keyframes coach-spot { 0%, 100% { box-shadow: 0 0 0 3px var(--blue), 0 0 0 7px rgba(79, 124, 255, 0.3); } 50% { box-shadow: 0 0 0 3px var(--blue), 0 0 0 13px rgba(79, 124, 255, 0.08); } }
 .hint-btn { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; background: none; font: inherit; font-size: 11px; font-weight: 600; color: var(--ink-soft); cursor: pointer; vertical-align: 1px; }
 .hint-btn:hover { border-color: var(--ink-soft); }
 .hint-btn.on { background: #fff4c2; border-color: #e8c84a; color: var(--ink); }
@@ -344,19 +356,23 @@ body.second-window .resize-handle { display: none; }
 .home { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 4px; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; cursor: pointer; }
 .home:hover { background: var(--blue-soft); }
 
-/* The main menu (ui/start-menu.ts): big picture buttons over a pale screen. */
-dialog.start-menu { width: min(1100px, 92vw); max-width: none; max-height: 94vh; overflow: auto; padding: 26px 32px 18px; border: 0; border-radius: 22px; background: #fff; box-shadow: 0 24px 64px rgba(31, 38, 51, 0.18); color: var(--ink); }
-dialog.start-menu::backdrop { background: rgba(244, 246, 250, 0.94); }
-.sm-head { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
-.sm-head svg { width: 46px; height: 46px; }
-.sm-head h2 { margin: 0; font-size: 36px; font-weight: 800; letter-spacing: -1px; }
-.sm-head span { margin-left: 10px; color: var(--ink-soft); font-size: 17px; }
-.sm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-.sm-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 14px; border: 2px solid var(--line); border-radius: 16px; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-.sm-card:hover, .sm-card:focus-visible { border-color: var(--blue); background: var(--blue-soft); outline: none; }
-.sm-card img, .sm-icon { width: 100%; aspect-ratio: 32 / 22; object-fit: cover; border-radius: 10px; background: #f3f5f9; }
-.sm-icon { display: flex; align-items: center; justify-content: center; font-size: 72px; }
-.sm-card b { padding: 6px 4px 0; font-size: 21px; }
-.sm-card small { padding: 0 4px; color: var(--ink-soft); font-size: 14px; }
-.sm-badge { position: absolute; top: 20px; left: 20px; padding: 4px 12px; border-radius: 999px; background: var(--yellow); font-size: 13px; font-weight: 800; }
-.sm-skip { display: flex; align-items: center; gap: 6px; margin-top: 16px; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
+/* The main menu (ui/start-menu.ts): the whole window, Servo's name and a list on the left, a robot on the right. */
+dialog.start-menu { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--ink);
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 56px 56px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 56px 56px, var(--bg); }
+dialog.start-menu[open] { display: grid; grid-template-columns: auto 1fr; gap: 6vw; align-items: center; padding: 6vh 7vw; }
+dialog.start-menu::backdrop { background: var(--bg); }
+.sm-left { display: flex; flex-direction: column; align-self: stretch; }
+.sm-title { display: flex; align-items: center; gap: 14px; margin: 0 0 7vh; font-size: 64px; font-weight: 800; letter-spacing: -2px; }
+.sm-title svg { width: 64px; height: 64px; }
+.sm-list { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sm-item { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 14px; margin-left: -14px; border: 0; border-radius: 14px; background: none; color: var(--ink); font: inherit; font-size: 30px; font-weight: 700; white-space: nowrap; text-align: left; cursor: pointer; }
+.sm-item:hover, .sm-item:focus-visible { background: #fff; color: var(--blue); box-shadow: var(--shadow); outline: none; }
+.sm-badge { padding: 3px 10px; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 13px; font-weight: 800; }
+.sm-skip { display: flex; align-items: center; gap: 6px; margin-top: auto; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
+.sm-right { margin: 0; justify-self: center; width: min(100%, 860px); }
+.sm-right img { display: block; width: 100%; border-radius: 24px; background: #fff; box-shadow: 0 24px 60px rgba(31, 38, 51, 0.14); }
+.sm-caption { min-height: 1.5em; margin: 18px 4px 0; color: var(--ink-soft); font-size: 18px; text-align: center; }
+
+/* Line icons (ui/icons.ts). */
+.ico { flex: none; width: 1.2em; height: 1.2em; vertical-align: -0.22em; }
+.play-button .icon .ico { width: 11px; height: 11px; vertical-align: 0; }

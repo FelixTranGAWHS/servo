@@ -27,7 +27,7 @@ const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.
 const lifeV = ([x, y, z]: [number, number, number]) => { const l = toLife({ x, y: 0, z }); return new THREE.Vector3(l.x, y * LIFE, l.z) }
 
 /**
- * A story (⚑ Mission ▸ a story): its scenery and characters, and a card with the story, its goals (ticked as they pass),
+ * A story (Mission ▸ a story): its scenery and characters, and a card with the story, its goals (ticked as they pass),
  * what's happening, and why a goal failed. Each Play starts the story again, with slightly different times.
  */
 export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; controls: OrbitControls; def: StoryDef; partOf: PartOf; useSolution: (s: Solution) => void
@@ -62,7 +62,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
   const goals = story.goals.map(goal)
   const caption = el('div', 'mp-story'), notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
   const solution = story.solution ? solutionBox(() => story.solution!(deps.partOf), deps.useSolution) : null
-  const name = el('div', 'pm-title', `⚑ ${story.title}`)
+  const name = el('div', 'pm-title', `${story.title}`)
   if (solution) name.append(solution.hint)
   panel.append(name, el('p', 'mp-brief', story.brief), caption, ...goals, notes, result, ...(solution ? [solution.el] : []))
   document.getElementById('viewport')!.append(panel)
@@ -112,7 +112,7 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
     const status = story.status(), done = story.done()
     status.forEach((ok, i) => { goals[i].classList.toggle('ok', ok === true); goals[i].classList.toggle('bad', ok === false) })
     caption.textContent = run.playing && !run.going ? 'Waiting for your program to start…' : story.caption(t)
-    // Which parts to add is a hint (💡 Hint); why a finished run failed is always shown.
+    // Which parts to add is a hint (Hint); why a finished run failed is always shown.
     notes.textContent = (done || (!run.playing && solution?.hinting()) ? story.notes(run.has) : []).join(' ')
     solution?.refresh()
     if (!done) { result.textContent = run.playing ? '' : 'Press Play to start the story.'; result.className = 'mp-result'; return }
@@ -142,16 +142,16 @@ export function createStory(deps: { scene: THREE.Scene; camera: THREE.Camera; co
       const p = c.walk.at(t)
       return p ? [{ name: c.name, speed: p.speed, points: [0.1, 0.5, 0.9].map((k) => v3(toLife({ x: p.x, y: c.height * k, z: p.z })).setY(toLife({ x: 0, y: c.height * k, z: 0 }).y - H)) }] : []
     }) : []),
-    /** The story's light now (its sky or room lights, and lasers), or null if it leaves that to the ☀ Light panel. Its lamps are aimed at the build: they stay at its height. */
+    /** The story's light now (its sky or room lights, and lasers), or null if it leaves that to the Light panel. Its lamps are aimed at the build: they stay at its height. */
     light: () => { const l = on ? story.light?.(t) : null; return l ? { ...l, lamps: l.lamps.map(toLife) } : null },
-    /** The story's air and soil now, or null if it leaves them to the ☀ panel. */
+    /** The story's air and soil now, or null if it leaves them to the Light panel. */
     climate: (): Climate | null => (on ? story.climate?.(t) ?? null : null),
     /** The characters, as upright cylinders that cast shadows on Light Sensors. */
     bodies: (): Body[] => (on ? story.cast.flatMap((c) => {
       const p = c.walk.at(t), at = p && toLife({ x: p.x, y: c.height, z: p.z })
       return at ? [{ x: at.x, z: at.z, r: bodyRadius(c.kind) * LIFE, height: at.y - H }] : []
     }) : []),
-    /** Where the solution's parts go, while 💡 Solution is open. */
+    /** Where the solution's parts go, while Solution is open. */
     holograms: (): HoloPart[] => (on && solution?.isOpen() ? story.solution!(deps.partOf).parts : []),
     /** The parcels the story drops (when and what color), and how far into the story it is (s). */
     drops: () => (on ? story.drops ?? [] : []),

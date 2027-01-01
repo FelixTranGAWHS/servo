@@ -18,7 +18,7 @@
         </div>
       </div>
       <div class="topbar-center">
-        <button id="play" class="play-button" title="Start or stop the physics (F5)"><span class="icon">▶</span><span class="label">Play</span></button>
+        <button id="play" class="play-button" title="Start or stop the physics (F5)"><span class="icon" data-icon="play"></span><span class="label">Play</span></button>
       </div>
       <div class="topbar-right">
         <span id="status" class="chip"></span>
@@ -26,9 +26,9 @@
         <button id="clear-all" class="icon-button" title="Delete everything and start over (you can undo with Ctrl+Z)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
         </button>
-        <button id="mission" class="pill" title="Lessons, missions and stories"><span class="icon">⚑</span> Mission</button>
-        <button id="toggle-light" class="pill" title="Day and night, and a desk lamp: light for your Light Sensors"><span class="icon">☀</span> Light</button>
-        <button id="toggle-power" class="pill" title="Show or hide the power meter: battery, current and time left"><span class="icon">⚡</span> Power</button>
+        <button id="mission" class="pill" title="Lessons, missions and stories"><span class="icon" data-icon="flag"></span> Mission</button>
+        <button id="toggle-light" class="pill" title="Day and night, and a desk lamp: light for your Light Sensors"><span class="icon" data-icon="sun"></span> Light</button>
+        <button id="toggle-power" class="pill" title="Show or hide the power meter: battery, current and time left"><span class="icon" data-icon="bolt"></span> Power</button>
         <button id="toggle-code" class="pill" title="Open or close the code panel (Tab)"><span class="icon">{ }</span> Code</button>
       </div>
     </header>
@@ -42,8 +42,8 @@
         <h4>Tools</h4>
         <div class="tool-row">
           <button data-part="select" class="tool-button" title="Point at parts and ports to see what they are (Esc puts down the part you're holding)">↖ Select</button>
-          <button data-part="measure" class="tool-button" title="Click two points on parts or the floor to see how far apart they are">📏 Measure</button>
-          <button data-part="tape" class="tool-button" title="Drag on the floor to lay black line tape (Delete takes it up)">✏ Line tape</button>
+          <button data-part="measure" class="tool-button" data-icon="ruler" title="Click two points on parts or the floor to see how far apart they are"> Measure</button>
+          <button data-part="tape" class="tool-button" data-icon="pencil" title="Drag on the floor to lay black line tape (Delete takes it up)"> Line tape</button>
           <button data-part="erase" class="tool-button" title="Drag over line tape, or click a wall, ramp, block or ball, to erase it">⌫ Erase</button>
           <button data-part="wall" class="tool-button" title="Click the floor to put down a wall, for mazes and courses (R turns it)">▬ Wall</button>
           <button data-part="ramp" class="tool-button" title="Click the floor to put down a ramp (R turns it)">◢ Ramp</button>
@@ -82,8 +82,8 @@
           <button data-lang="python">Python</button>
           <button data-lang="javascript">JavaScript</button>
         </span>
-        <button id="code-ref-toggle" title="Every command you can use, with examples, and the lines for the parts in your build">📖 Help</button>
-        <button id="run-code">▶ Run</button>
+        <button id="code-ref-toggle" title="Every command you can use, with examples, and the lines for the parts in your build" data-icon="book"> Help</button>
+        <button id="run-code"></button>
         <button id="pop-out" class="icon-button" title="Move the code to its own window, for a second monitor. Close that window to bring it back">⧉</button>
       </div>
       <aside id="code-ref" hidden></aside>

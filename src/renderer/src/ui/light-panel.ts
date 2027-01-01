@@ -9,7 +9,7 @@ const DAY_SECONDS = 120
 const LAMP = { height: 0.13, power: 1 }
 
 /**
- * ☀ Light (top bar): the time of day (a slider, or a clock that runs fast), and a desk lamp to drag around the floor, so
+ * Light (top bar): the time of day (a slider, or a clock that runs fast), and a desk lamp to drag around the floor, so
  * Light Sensors have something to read. The 3D view darkens at night. A story with its own light (Street lights, Museum
  * tripwire) sets it instead, and its lasers are drawn here as red beams that stop at whatever blocks them.
  */
@@ -20,7 +20,7 @@ export function createLightPanel(o: { scene: THREE.Scene; dom: HTMLElement; came
   panel.hidden = true
   const time = el('span', 'pm-battery')
   const head = el('div', 'pm-head')
-  head.append(el('span', 'pm-title', '☀ Light'), time)
+  head.append(el('span', 'pm-title', 'Light'), time)
   const slider = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: '24', step: '0.25', value: '12', title: 'The time of day' })
   const row = (text: string, hint: string) => {
     const box = el('label', 'pm-unlimited'), check = Object.assign(document.createElement('input'), { type: 'checkbox' })

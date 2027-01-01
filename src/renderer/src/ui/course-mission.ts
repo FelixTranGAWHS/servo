@@ -4,7 +4,7 @@ import { patchColor, type CourseChecks, type CourseMission, type CourseRun, type
 import type { Simulation } from '../physics/simulation'
 
 /**
- * A course mission's card (⚑ Mission): it sets the course on the floor and ticks its goals live while Play runs; the
+ * A course mission's card (Mission): it sets the course on the floor and ticks its goals live while Play runs; the
  * fastest finish is its best. Like the Line follow card (line-mission.ts), with the same styles.
  */
 export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assembly; meshes: Map<number, THREE.Object3D>; course(list: Prop[] | null): void; looseNow(): { x: number; z: number }[] }, def: CourseMission) {
@@ -35,7 +35,7 @@ export function createCourseMission(deps: { scene: THREE.Scene; assembly: Assemb
   const goal = (text: string) => { const row = el('div', 'mp-goal'); row.append(el('span', 'mp-tick'), el('span', '', text)); return row }
   const goals = def.goals.map(goal)
   const notes = el('div', 'mp-notes'), result = el('div', 'mp-result')
-  panel.append(el('div', 'pm-title', `⚑ ${def.title}`), el('p', 'mp-brief', def.brief), ...goals, notes, result)
+  panel.append(el('div', 'pm-title', `${def.title}`), el('p', 'mp-brief', def.brief), ...goals, notes, result)
   document.getElementById('viewport')!.append(panel)
 
   let on = false, best: number | null = null

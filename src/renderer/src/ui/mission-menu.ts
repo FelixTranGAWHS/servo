@@ -5,7 +5,7 @@ import { showGallery } from './gallery'
 const PICTURES = import.meta.glob('../missions/pictures/*.jpg', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 
 /**
- * ⚑ Mission: a gallery like File ▸ Starters, with a picture card for each lesson, the Delivery Bot mission and each story.
+ * Mission: a gallery like File ▸ Starters, with a picture card for each lesson, the Delivery Bot mission and each story.
  * One at a time; picking another turns the one that's on off, and "Turn off" ends it.
  */
 export function setupMissionMenu(entries: { id: MissionId; title: string; about: string; set(on: boolean): void }[]) {

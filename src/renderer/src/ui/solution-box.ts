@@ -1,16 +1,16 @@
 import type { Blk, Solution } from '../missions/story'
 
 /**
- * 💡 Solution, at the bottom of a story's or lesson's card: hidden until the card's small 💡 Hint button is on (try it yourself first!). Open, the build shows
+ * Solution, at the bottom of a story's or lesson's card: hidden until the card's small Hint button is on (try it yourself first!). Open, the build shows
  * the parts as holograms. "Add" places the missing parts, then "Show me the blocks" puts the program in the Blocks tab.
  */
 export function solutionBox(get: () => Solution, use: (s: Solution) => void) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text })
   const box = el('details', 'mp-solution')
   const build = el('p', 'mp-brief'), button = el('button', 'pill', '')
-  box.append(el('summary', '', '💡 Solution'), build, button)
+  box.append(el('summary', '', 'Solution'), build, button)
   box.hidden = true
-  const hint = el('button', 'hint-btn', '💡 Hint')
+  const hint = el('button', 'hint-btn', 'Hint')
   hint.title = 'Show hints and the solution'
   /** Hints on or off. Off also closes the solution, so its holograms go away. */
   function showHint(v: boolean): void { box.hidden = !v; if (!v) box.open = false; hint.classList.toggle('on', v) }

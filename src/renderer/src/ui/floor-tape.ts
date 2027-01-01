@@ -36,7 +36,7 @@ export function tapeMeshes(s: Stroke, mat: THREE.Material): THREE.Mesh[] {
 export const tapeMaterial = () => new THREE.MeshStandardMaterial({ color: TAPE.color, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })
 
 /**
- * ✏ Line tape (a tool next to Delete): drag on the floor to lay a piece of black tape; with ✕ Delete, click a piece to
+ * Line tape (a tool next to Delete): drag on the floor to lay a piece of black tape; with ✕ Delete, click a piece to
  * take it up. Line Sensors and Color Sensors see it (paint). Saved with the build (File ▾ notices it changed), but not part of undo.
  * shortcut: tape isn't in Ctrl+Z (undo stores the build, which can move about); add it if students miss it.
  */

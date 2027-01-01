@@ -60,7 +60,7 @@ export function judge(s: RunState): Checks {
   if (crossed) notes.push('Your robot (or its cargo) went past the red line. Stop when the Color Sensor sees red.')
   else if (!s.moving && s.front > LINE.z1 + STOP_WINDOW) notes.push('Your robot stopped short of the red line: go a little further.')
   const budget = !s.unlimited && s.usedMah <= BUDGET_MAH
-  if (s.unlimited) notes.push('Unlimited power is on: turn it off (⚡ Power), the mission counts your battery.')
+  if (s.unlimited) notes.push('Unlimited power is on. Turn it off in the Power panel: the mission counts your battery.')
   else if (s.usedMah > BUDGET_MAH) notes.push(`Over the power budget: try less power, or a quicker route.`)
   return { delivered, stopped, budget, notes }
 }

@@ -651,3 +651,29 @@ test('a worm turns a gear across it, 1 tooth a turn, and locks it', () => {
   assert.deepEqual(a.driveOf(axle.id), { motor, ratio: 1 / 8, locked: true })
   assert.equal(a.driveOf(motor.id)?.locked, undefined) // the motor itself isn't behind the worm
 })
+
+test('a Universal Joint on a motor turns a rod across it, round the corner, at the same speed', () => {
+  const a = new Assembly()
+  const motor = a.place('motor', { x: 0, y: 0, z: 0, w: 5, h: 4, d: 10 })! // its shaft along x at y 2, z 5, its end at x 5
+  const joint = a.attachWheel(motor.id, 1, undefined, undefined, undefined, 'ujoint')! // its middle at x 5.75
+  a.place('brick2x2', { x: 0, y: 0, z: 13, w: 10, h: 6, d: 10 })
+  a.place('bar1x4', { x: 3, y: 6, z: 3, w: 5, h: 2, d: 20 }) // lying flat on the brick: its first hole at x 5.5, z 5.5
+  const rod = a.place('rod4', { x: 5, y: 3, z: 5, w: 1, h: 20, d: 1 }, 0, 'x+')! // down through the hole, its end 1 step above the joint's middle
+  assert.deepEqual(a.ujointTurns(joint).map((p) => p.id), [rod.id])
+  assert.deepEqual(a.driveOf(rod.id), { motor, ratio: 1 })
+  assert.equal(wheelName(joint), 'Universal Joint')
+})
+
+test('an Axle Collar clamps on a rod, spins with it, and takes a gear anywhere along it', () => {
+  const a = new Assembly()
+  const barSize = worldSize({ w: 5, h: 2, d: 40 }, orientation('x+'))
+  a.place('bar1x8', { x: 0, y: 0, z: 0, ...barSize }, 0, 'x+')
+  a.place('bar1x8', { x: 20, y: 0, z: 0, ...barSize }, 0, 'x+')
+  const rod = a.place('rod8', { x: -1, y: 2, z: 2, w: 40, h: 1, d: 1 })! // its middle at y 2.5, z 2.5
+  assert.equal(a.place('collar', { x: 10, y: 5, z: 1.5, w: 1, h: 2, d: 2 }), null) // not round the rod
+  const collar = a.place('collar', { x: 10, y: 1.5, z: 1.5, w: 1, h: 2, d: 2 })!
+  assert.ok(a.mates.some((m) => m.a === collar.id && m.b === rod.id))
+  assert.ok(a.attachWheel(collar.id, 1, 8)) // the rod through the gear doesn't block it
+  const motor = a.place('motor', { x: 39, y: 0, z: -3, w: 5, h: 4, d: 10 })! // in line with the rod's end: it turns the rod
+  assert.deepEqual(a.driveOf(collar.id), { motor, ratio: 1 })
+})

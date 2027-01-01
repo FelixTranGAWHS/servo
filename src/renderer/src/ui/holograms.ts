@@ -11,9 +11,9 @@ import type { Dir } from '../parts/orientation'
  * Clicks and sensors pass through them; hovering one shows its part's name.
  */
 /** A gear hologram's teeth (its type is gear8, gear24 or gear40), or undefined for a part. */
-export const teeth = (type: string) => (type === 'worm' ? 8 : type === 'cam' || type === 'crank' ? 24 : /^(gear|pulley)(8|24|40)$/.test(type) ? (Number(type.replace(/\D/g, '')) as Teeth) : undefined)
+export const teeth = (type: string) => (type === 'worm' || type === 'ujoint' ? 8 : type === 'cam' || type === 'crank' ? 24 : /^(gear|pulley)(8|24|40)$/.test(type) ? (Number(type.replace(/\D/g, '')) as Teeth) : undefined)
 /** A pulley's or the Worm Gear's hologram (pulley8 to pulley40, worm): what it is, if not a gear. */
-export const gearKind = (type: string): GearKind | undefined => (type === 'worm' || type === 'cam' || type === 'crank' ? type : type.startsWith('pulley') ? 'pulley' : undefined)
+export const gearKind = (type: string): GearKind | undefined => (type === 'worm' || type === 'cam' || type === 'crank' || type === 'ujoint' ? type : type.startsWith('pulley') ? 'pulley' : undefined)
 /** Gears and wheels (type wheel) go on a shaft end: the hologram's box is their shaft's, side its end. */
 export const onShaft = (type: string) => type === 'wheel' || teeth(type) !== undefined
 

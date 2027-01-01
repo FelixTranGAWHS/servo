@@ -60,6 +60,8 @@ const GROUPS: { title: string; closed?: boolean; items: { tool: Item; name: stri
     { tool: 'mecanum', name: 'Mecanum Wheel', desc: 'rollers at 45°: four in an X drive sideways' },
     { tool: 'tread', name: 'Tank Tread', desc: 'on a motor: grips rough ground, turns by skidding' },
     { tool: 'pulley24', name: 'Pulley', desc: 'a belt joins two in line, any distance apart: like gears, but turning the same way', sizes: ['pulley8', 'pulley24', 'pulley40'] },
+    { tool: 'ujoint', name: 'Universal Joint', desc: 'on a shaft end: turns a Rod across it, round a corner, at the same speed' },
+    { tool: 'collar', name: 'Axle Collar', desc: 'clamps anywhere on a Rod: a gear or wheel goes against it, so one rod carries several' },
     { tool: 'worm', name: 'Worm Gear', desc: 'turns a gear on a shaft across it, 1 tooth a turn: very slow, very strong, and holds with the power off' },
     { tool: 'cam', name: 'Cam', desc: 'pear-shaped, on a shaft: each turn its lobe presses what rests on it, then lets go' },
     { tool: 'crank', name: 'Crank', desc: 'a disk off its shaft: each turn it pushes what rests on it out and back, smoothly' },

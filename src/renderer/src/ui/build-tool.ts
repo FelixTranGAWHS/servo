@@ -8,12 +8,12 @@ import { castShadows } from './scene'
 import { PROP_KINDS, type PropKind } from '../missions/course'
 
 /** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth); a pulley the same way; or the Worm Gear. */
-export type GearTool = `gear${Teeth}` | `pulley${Teeth}` | 'worm' | 'cam' | 'crank'
+export type GearTool = `gear${Teeth}` | `pulley${Teeth}` | 'worm' | 'cam' | 'crank' | 'ujoint'
 export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | Roller | GearTool | 'delete' | 'select' | 'measure' | 'paste' | 'tape' | 'erase' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
 /** The teeth of the gear a tool places, or undefined if it isn't a gear. */
-export const teethOf = (tool: Tool): Teeth | undefined => (tool === 'worm' ? 8 : tool === 'cam' || tool === 'crank' ? 24 : /^(gear|pulley)\d+$/.test(tool) ? (Number(tool.replace(/\D/g, '')) as Teeth) : undefined)
+export const teethOf = (tool: Tool): Teeth | undefined => (tool === 'worm' || tool === 'ujoint' ? 8 : tool === 'cam' || tool === 'crank' ? 24 : /^(gear|pulley)\d+$/.test(tool) ? (Number(tool.replace(/\D/g, '')) as Teeth) : undefined)
 /** What a gear-slot tool places, if not a gear: a Pulley or the Worm Gear. */
-export const kindOf = (tool: Tool): GearKind | undefined => (tool === 'worm' || tool === 'cam' || tool === 'crank' ? tool : tool.startsWith('pulley') ? 'pulley' : undefined)
+export const kindOf = (tool: Tool): GearKind | undefined => (tool === 'worm' || tool === 'cam' || tool === 'crank' || tool === 'ujoint' ? tool : tool.startsWith('pulley') ? 'pulley' : undefined)
 /** Does this tool put something on a shaft end (a wheel or a gear)? */
 export const onShaft = (tool: Tool) => tool === 'wheel' || tool === 'wheelBig' || tool === 'tread' || !!rollerOf(tool) || !!teethOf(tool)
 const rollerOf = (tool: Tool): Roller | undefined => (tool === 'omni' || tool === 'mecanum' ? tool : undefined)
@@ -283,15 +283,16 @@ export class BuildTool {
       const axis = shaftAxis(part)
       const along = n[axis]
       const middle = (part[axis] + part[({ x: 'w', y: 'h', z: 'd' } as const)[axis]] / 2) * U
-      if (!isRod(part.type) && Math.abs(along) < 0.5) return
-      // A rod is thin: anywhere on it picks its nearer end.
-      const side = isRod(part.type) ? (hit.point[axis] > middle ? 1 : -1) : along > 0 ? 1 : -1
+      const thin = isRod(part.type) || part.type === 'collar'
+      if (!thin && Math.abs(along) < 0.5) return
+      // A rod (or a collar on one) is thin: anywhere on it picks its nearer end.
+      const side = thin ? (hit.point[axis] > middle ? 1 : -1) : along > 0 ? 1 : -1
       this.wheelTarget = { motorId: part.id, side }
       const teeth = teethOf(this.tool), big = this.tool === 'wheelBig', tread = this.tool === 'tread', kind = kindOf(this.tool)
       if (tread) turned(this.ghost, part) // a tread runs along its motor: turn the whole thing with it
       else this.ghost.children.forEach((c) => orient(c, axis))
       this.showGhost(wheelCenter(part, side, teeth, this.assembly.outset(part.id, side, teeth), kind), this.assembly.canAttachWheel(part.id, side, teeth, big, tread, kind))
-      if (teeth) showHoverLabel(e, this.dom, kind === 'worm' ? 'Worm Gear' : kind === 'cam' ? 'Cam' : kind === 'crank' ? 'Crank' : kind ? `Pulley ${PULLEY_NAME[teeth]}` : `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth, kind))
+      if (teeth) showHoverLabel(e, this.dom, kind === 'worm' ? 'Worm Gear' : kind === 'ujoint' ? 'Universal Joint' : kind === 'cam' ? 'Cam' : kind === 'crank' ? 'Crank' : kind ? `Pulley ${PULLEY_NAME[teeth]}` : `Gear ${teeth}T`, this.gearPreview(part.id, side, teeth, kind))
       else {
         const blocked = this.assembly.blockedBy(part.id, side, { big, tread })
         const name = big ? 'Large Wheel' : tread ? 'Tank Tread' : this.tool === 'omni' ? 'Omni Wheel' : this.tool === 'mecanum' ? 'Mecanum Wheel' : 'Wheel'
@@ -303,6 +304,7 @@ export class BuildTool {
 
     const type = this.tool as PartType
     if (isRod(type)) return this.aimRod(e, type, part, n, hit.point)
+    if (type === 'collar') return this.aimCollar(e, part, hit.point)
     if (part && isRod(part.type)) { // 8 mm thick: nothing but a wheel or gear can hang on it
       showHoverLabel(e, this.dom, this.tool === 'paste' ? 'Paste' : CATALOG[type].name, 'Rods hold wheels and gears. Build on the Bars instead')
       return
@@ -470,6 +472,24 @@ export class BuildTool {
     this.showGhost(partCenter(box), ok)
   }
 
+  /** An Axle Collar clamps round a Rod: pointed anywhere on one, it goes at the step under the cursor. */
+  private aimCollar(e: PointerEvent, part: Part | undefined, at: THREE.Vector3): void {
+    const name = CATALOG.collar.name
+    if (!part || !isRod(part.type)) return showHoverLabel(e, this.dom, name, 'Point at a Rod: it clamps on, and a gear or wheel goes against it')
+    const key = ['x', 'y', 'z'] as const, dim = ['w', 'h', 'd'] as const
+    const a = AXES.indexOf(shaftAxis(part)), box = { x: 0, y: 0, z: 0, w: 2, h: 2, d: 2 }
+    for (const i of [0, 1, 2]) {
+      if (i === a) { box[key[i]] = Math.max(part[key[i]], Math.min(part[key[i]] + part[dim[i]] - 1, Math.floor(at[key[i]] / U))); box[dim[i]] = 1 }
+      else box[key[i]] = part[key[i]] + part[dim[i]] / 2 - 1 // round the rod's middle
+    }
+    this.face(a === 1 ? 'x+' : 'y+', a === 2 ? 1 : 0) // its own x along the rod, like the rod's
+    this.target = box
+    const ok = this.assembly.canPlace(box, 'collar')
+    if (ok) this.aimedBox = box
+    showHoverLabel(e, this.dom, name, ok ? `On ${CATALOG[part.type].name} #${part.id}: put a gear or wheel against it` : 'Something is in the way here')
+    this.showGhost(partCenter(box), ok)
+  }
+
   /** Placing a bar: the keys that shape it, right where the student is looking. */
   private barHint(e: PointerEvent, type: PartType): void {
     if (type === 'pi' && this.assembly.hasPi()) return showHoverLabel(e, this.dom, CATALOG.pi.name, 'A build has one Servo Pi, and it already has one')
@@ -544,6 +564,12 @@ export class BuildTool {
     const trial = new Trial()
     trial.load(this.assembly.snapshot())
     const gear = trial.attachWheel(shaftId, side, teeth, undefined, undefined, kind)!
+    if (kind === 'ujoint') {
+      const across = trial.ujointTurns(gear)[0]
+      if (!across) return 'Not meeting a shaft yet: put a Rod across it (through a bar’s hole), its end against the joint'
+      const drive = trial.driveOf(across.id)
+      return `Turns ${name(across.id)} round the corner` + (drive && across.id !== drive.motor.id ? ` · ${ratioWords(drive.ratio)}` : '')
+    }
     const partners = kind === 'pulley' ? [trial.beltedTo(gear)].filter((g) => !!g) : kind === 'worm' ? trial.wormTurns(gear) : trial.meshingWith(gear)
     if (!partners.length) return kind === 'pulley' ? 'No pulley in line with it yet: put one on a shaft beside, the same way out' : kind === 'worm' ? 'Not touching a gear: put a gear on a shaft across it, its teeth on the worm' : 'Not touching another gear'
     if (kind) {

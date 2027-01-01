@@ -63,7 +63,8 @@ export function createBuildTree(container: HTMLElement, assembly: Assembly, tool
     if (wheel?.teeth) {
       const partners = wheel.kind === 'pulley' ? [assembly.beltedTo(wheel)].filter((g) => !!g) : wheel.kind === 'worm' ? assembly.wormTurns(wheel) : [...assembly.meshingWith(wheel), ...assembly.wheels.filter((w) => assembly.wormTurns(w).includes(wheel))]
       const verb = wheel.kind === 'pulley' ? 'belted to' : wheel.kind === 'worm' ? 'turns' : 'meshes with'
-      detail(partners.length ? `${verb} #${partners.map((g) => g.id).join(', #')}` : wheel.kind === 'pulley' ? 'no belt' : 'not meshing', !partners.length)
+      if (wheel.kind === 'ujoint') { const across = assembly.ujointTurns(wheel); detail(across.length ? `turns #${across.map((p) => p.id).join(', #')}` : 'not joined', !across.length) }
+      else detail(partners.length ? `${verb} #${partners.map((g) => g.id).join(', #')}` : wheel.kind === 'pulley' ? 'no belt' : 'not meshing', !partners.length)
     }
     const drive = part?.type === 'axle' ? assembly.driveOf(part.id) : null
     if (drive && drive.ratio !== 1) detail(ratioWords(drive.ratio))

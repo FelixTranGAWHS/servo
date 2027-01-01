@@ -1,4 +1,4 @@
-import { LAYER_U, STUD_U, WORM_U, CAM_U, canRecolor, isRod, isRack, isBracket, isPivot, hasHorn, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
+import { LAYER_U, STUD_U, WORM_U, CAM_U, UJOINT_U, canRecolor, isRod, isRack, isBracket, isPivot, hasHorn, pinsOf, gearRadius, isBattery, isLed, onOnePin, onRelay, onHorn, SPI_PINS, ratioWords, wheelName, type Assembly, type Part, type Wheel, type WireEnd } from '../parts/assembly'
 import { CATALOG, GEAR, LAYER, STUD, TREAD, U, WHEEL, defaultColor, gearMass, partMass, wheelRadius } from '../parts/catalog'
 import { openColorPicker } from './color-picker'
 import { BATTERIES, PHYSICS, type BatteryType } from '../physics/config'
@@ -77,18 +77,20 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
     shownId = id
     const rows: [string, string | HTMLElement][] = [['Name', title(assembly, id)]]
     if ('motorId' in item && item.teeth) {
-      const worm = item.kind === 'worm', pulley = item.kind === 'pulley', cam = item.kind === 'cam' || item.kind === 'crank'
+      const worm = item.kind === 'worm', pulley = item.kind === 'pulley', cam = item.kind === 'cam' || item.kind === 'crank', joint = item.kind === 'ujoint'
       if (!item.kind) rows.push(['Teeth', String(item.teeth)])
-      rows.push(['Size', cam ? `${mm((CAM_U.base + CAM_U.lobe) * U)} across × ${mm(GEAR.width)}` : worm ? `⌀ ${mm(WORM_U.radius * U * 2)} × ${mm(WORM_U.length * U)}` : `⌀ ${mm(gearRadius(item.teeth) * U * 2)} × ${mm(GEAR.width)}`])
+      rows.push(['Size', cam ? `${mm((CAM_U.base + CAM_U.lobe) * U)} across × ${mm(GEAR.width)}` : worm ? `⌀ ${mm(WORM_U.radius * U * 2)} × ${mm(WORM_U.length * U)}` : joint ? `⌀ ${mm(UJOINT_U.radius * U * 2)} × ${mm(GEAR.width)}` : `⌀ ${mm(gearRadius(item.teeth) * U * 2)} × ${mm(GEAR.width)}`])
       rows.push(['Mass', grams(gearMass(item.teeth))])
       rows.push(['Mates', `Concentric with ${title(assembly, item.motorId)}`])
       const partners = pulley ? [assembly.beltedTo(item)].filter((g) => !!g) : worm ? assembly.wormTurns(item) : [...assembly.meshingWith(item), ...assembly.wheels.filter((w) => assembly.wormTurns(w).includes(item))]
-      if (!cam) rows.push([pulley ? 'Belted to' : worm ? 'Turns' : 'Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet'])
+      if (joint) rows.push(['Turns', assembly.ujointTurns(item).map((p) => title(assembly, p.id)).join('\n') || 'Nothing yet'])
+      else if (!cam) rows.push([pulley ? 'Belted to' : worm ? 'Turns' : 'Meshes with', partners.map((g) => title(assembly, g.id)).join('\n') || 'Nothing yet'])
       const drive = assembly.driveOf(item.motorId)
       if (drive) rows.push(['Turned by', `${title(assembly, drive.motor.id)} · ${ratioWords(drive.ratio)}${drive.locked ? ' · holds with the power off' : ''}`])
       if (pulley) rows.push(['About', 'A belt joins it to the nearest pulley in line: a shaft beside it, the same way out. Like gears, small turning big is slower and stronger, but both turn the same way, and they can be far apart.'])
       if (item.kind === 'cam') rows.push(['About', 'A pear-shaped disk: each turn, its bump presses whatever rests on its edge (a Spring’s top) quickly, then lets it rest.'])
       if (item.kind === 'crank') rows.push(['About', 'A disk off-center on its shaft: each turn it pushes what rests on it smoothly in and out. A Spring brings it back.'])
+      if (joint) rows.push(['About', 'Turns a Rod across it, round a corner, at the same speed: one whose end meets it (held by a bar’s hole). A real one only bends about 45°; Servo lets it turn a right angle.'])
       if (worm) rows.push(['About', 'Each turn of the worm moves a gear on a shaft across it by one tooth: a 24-tooth gear turns 24× slower and stronger. Nothing can turn it back, so what it lifts stays up with the power off.'])
     } else if ('motorId' in item) {
       const R = wheelRadius(item.big), rollers = item.tread ? 3 : 1
@@ -231,6 +233,7 @@ export function setupPartMenu(tool: BuildTool, assembly: Assembly, edit: EditAct
       }
       if (isBracket(item.type)) rows.push(['About', 'An L shape: one leaf lies flat, one stands up. Parts snap onto either leaf.'])
       if (item.type === 'panel') rows.push(['About', 'A thin metal sheet: light walls, decks and boxes. Rods go through its holes.'])
+      if (item.type === 'collar') rows.push(['About', 'Clamps onto a Rod and spins with it. A gear or wheel goes against either side, so one long rod can carry gears anywhere along it, not just at its ends.'])
       if (item.type === 'standoff') rows.push(['About', 'A hollow post: lifts what’s on it as high as a brick, at a fifth of the weight.'])
       if (item.type === 'weight') rows.push(['About', 'Heavy for its size. Put it on the far side of a crane’s pivot to balance the load.'])
       if (item.type === 'hinge' || item.type === 'turntable') {

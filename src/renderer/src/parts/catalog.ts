@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { CAM_U, LAYER_U, STUD_U, TREAD_U, WHEEL_U, WORM_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Assembly, type Box, type PartType, type Placed, type GearKind, type Roller, type Teeth, type Wheel } from './assembly'
+import { CAM_U, LAYER_U, STUD_U, TREAD_U, UJOINT_U, WHEEL_U, WORM_U, gearRadius, isBattery, isLed, isRod, onOnePin, shaftAxis, shaftBox, type Assembly, type Box, type PartType, type Placed, type GearKind, type Roller, type Teeth, type Wheel } from './assembly'
 import { orientation, type Axis } from './orientation'
 import { servoPiBoard } from './servo-pi'
 import { batteryPack, driverBoard } from './power-parts'
@@ -45,6 +45,7 @@ export const CATALOG: Record<PartType, { name: string; w: number; h: number; d: 
   rod4: { name: 'Rod 4', w: 4, h: 0.5, d: 0.2, color: 0xc4cad1, size: '4' },
   rod8: { name: 'Rod 8', w: 8, h: 0.5, d: 0.2, color: 0xc4cad1, size: '8' },
   rod12: { name: 'Rod 12', w: 12, h: 0.5, d: 0.2, color: 0xc4cad1, size: '12' },
+  collar: { name: 'Axle Collar', w: 0.2, h: 1, d: 0.4, color: 0xc4cad1 }, // a ring clamped on a Rod (its length along x, like a rod's): a gear or wheel goes against it
   // Motor and axle are short enough (2 layers), with the shaft at their center, that they can't touch the floor
   // however they turn on a wheel.
   motor: { name: 'Gear Motor', w: 1, h: 2, d: 2, color: 0x3a3f47 }, // graphite right-angle gear motor, shaft out both sides
@@ -178,11 +179,11 @@ export function makePartMesh(type: PartType, p: Placed, ghost?: THREE.Material, 
   const W = b.w * U, H = b.h * U, D = b.d * U
   const blockGeo = new THREE.BoxGeometry(W - GAP, H, D - GAP)
   let mesh: THREE.Mesh
-  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump' || type === 'bracket' || type === 'bracket2' || type === 'hinge' || type === 'turntable' || type.startsWith('rack') || type === 'conveyor' || type === 'solar' || type === 'spring' || type === 'standoff') {
+  if (type === 'motor' || type === 'axle' || type === 'pi' || type === 'caster' || type === 'driver' || isBattery(type) || isRod(type) || onOnePin(type) || type === 'distance' || type === 'color' || type === 'rgb' || type === 'adc' || type === 'knob' || type === 'joystick' || type === 'oled' || type === 'temp' || type === 'moisture' || type === 'relay' || type === 'fan' || type === 'pump' || type === 'bracket' || type === 'bracket2' || type === 'hinge' || type === 'turntable' || type.startsWith('rack') || type === 'conveyor' || type === 'solar' || type === 'spring' || type === 'standoff' || type === 'collar') {
     mesh = new THREE.Mesh(type.startsWith('bracket') ? bracketHitBox(W, H, D) : blockGeo, hitBoxMat)
     mesh.userData.keepMaterial = true // the ghost recolor must not make the hit box visible
     // Motor and axle models are built with the shaft along x and the length along z; the Pi with its long side along x.
-    const model = isRod(type) ? rodModel(W, ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
+    const model = isRod(type) ? rodModel(W, ghost) : type === 'collar' ? collarModel(ghost) : type === 'motor' ? motorModel(ghost) : type === 'axle' ? axleModel(ghost) : type === 'caster' ? casterModel(ghost)
       : type === 'driver' ? boardModel(driverBoard(ghost), ghost, 2, 2) : type === 'battery' ? boardModel(batteryPack('4aa', ghost), ghost, 2, 2)
       : type === 'battery2s' ? boardModel(batteryPack('2s', ghost), ghost, 1, 2) : isLed(type) ? ledModel(type, ghost) : type === 'rgb' ? ledModel(type, ghost, ['red', 'ground', 'green', 'blue']) : type === 'adc' ? adcModel(ghost) : type === 'oled' ? oledModel(ghost) : type.startsWith('bracket') ? bracketModel(W, H, D, ghost) : type === 'hinge' ? hingeModel(W, H, D, ghost) : type === 'turntable' ? turntableModel(W, H, D, ghost) : type.startsWith('rack') ? rackModel(W, H, D, ghost) : type === 'conveyor' ? conveyorModel(W, H, D, ghost) : type === 'temp' ? tempModel(ghost) : type === 'moisture' ? moistureModel(ghost) : type === 'relay' ? relayModel(ghost) : type === 'fan' ? fanModel(ghost) : type === 'pump' ? pumpModel(ghost) : type === 'knob' ? knobModel(ghost) : type === 'joystick' ? joystickModel(ghost) : type === 'button' ? buttonModel(ghost) : type === 'buzzer' ? buzzerModel(ghost) : type === 'motion' ? motionModel(ghost) : type === 'lightSensor' ? lightSensorModel(ghost) : type === 'servo' || type === 'servo360' ? servoModel(ghost, type) : type === 'stepper' ? stepperModel(ghost) : type === 'actuator' || type === 'solenoid' ? sliderModel(type, ghost) : type === 'spring' ? springModel(ghost) : type === 'standoff' ? standoffModel(H, ghost) : type === 'encoder' ? encoderModel(ghost) : type === 'claw' ? clawModel(ghost) : type === 'solar' ? solarModel(ghost) : type === 'distance' ? distanceModel(ghost) : type === 'color' ? colorModel(ghost) : type === 'line' ? lineSensorModel(ghost) : type === 'limit' ? limitModel(ghost) : piModel(ghost)
     mesh.add(model)
@@ -1093,6 +1094,14 @@ function rodModel(length: number, ghost?: THREE.Material): THREE.Group {
   return g
 }
 
+/** Axle Collar: a steel ring round a rod (along x), with its set screw on top. */
+function collarModel(ghost?: THREE.Material): THREE.Group {
+  const g = new THREE.Group()
+  put(g, alongX(new THREE.CylinderGeometry(0.0072, 0.0072, U - 0.001, 20)), ghost ?? metal, 0, 0, 0)
+  put(g, new THREE.CylinderGeometry(0.0016, 0.0016, 0.002, 8), ghost ?? metal, 0, 0.0078, 0)
+  return g
+}
+
 /** Servo Pi: the board (see servo-pi.ts) on a 3 × 2 stud mount. */
 function piModel(ghost?: THREE.Material): THREE.Group {
   const g = new THREE.Group()
@@ -1226,6 +1235,15 @@ function camGeometry(kind: 'cam' | 'crank'): THREE.BufferGeometry {
   return geo
 }
 
+/** A Universal Joint standing on y: a hub on its shaft and the cross (its spider) that the shaft across it grips. */
+let ujointGeo: THREE.BufferGeometry | null = null
+function ujointGeometry(): THREE.BufferGeometry {
+  if (ujointGeo) return ujointGeo
+  const R = UJOINT_U.radius * U, W = GEAR.width
+  ujointGeo = mergeGeometries([new THREE.CylinderGeometry(R * 0.55, R * 0.55, W, 16), new THREE.BoxGeometry(R * 1.8, W * 0.35, W * 0.35), new THREE.BoxGeometry(W * 0.35, W * 0.35, R * 1.8)])
+  return ujointGeo
+}
+
 /** A Worm Gear standing on y: a core with a thread winding round it (gear-tooth size), the length of the worm. */
 let wormGeo: THREE.BufferGeometry | null = null
 function wormGeometry(): THREE.BufferGeometry {
@@ -1261,7 +1279,7 @@ export function makeGearMesh(teeth: Teeth, axis: Axis, ghost?: THREE.Material, c
   const group = new THREE.Group()
   const body = color === undefined ? gearMat : own(gearMat)
   if (color !== undefined) body.color.setHex(color)
-  group.add(new THREE.Mesh(bossGeo, ghost ?? bossMat), new THREE.Mesh(kind === 'pulley' ? pulleyGeometry(teeth) : kind === 'worm' ? wormGeometry() : kind === 'cam' || kind === 'crank' ? camGeometry(kind) : gearGeometry(teeth), ghost ?? body))
+  group.add(new THREE.Mesh(bossGeo, ghost ?? bossMat), new THREE.Mesh(kind === 'pulley' ? pulleyGeometry(teeth) : kind === 'worm' ? wormGeometry() : kind === 'ujoint' ? ujointGeometry() : kind === 'cam' || kind === 'crank' ? camGeometry(kind) : gearGeometry(teeth), ghost ?? body))
   group.children.forEach((c) => orient(c, axis))
   return group
 }

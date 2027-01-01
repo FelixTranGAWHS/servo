@@ -2,8 +2,9 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { PROP, rampProfile, type PropKind } from '../missions/course'
 import { ELECTRIC, PHYSICS } from './config'
+import { jointsOf, strain, type Joint, type Push } from './strength'
 import { BELT_ROLLER, CASTER, CLAW, GEAR, STROKE, camOutline, mecanumHand, TREAD, runTread, LAYER, U, WHEEL, axisVector, gearMass, partCenter, partMass, partQuaternion, wheelCenter, wheelRadius } from '../parts/catalog'
-import { cellsOf, gearRadius, hasHorn, isBattery, isPivot, isSlider, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
+import { cellsOf, pinsOf, gearRadius, hasHorn, isBattery, isPivot, isSlider, isRack, isRod, shaftAxis, treadAxis, type Assembly, type Part } from '../parts/assembly'
 
 await RAPIER.init()
 
@@ -18,6 +19,8 @@ const tire = (radius: number) => new Float32Array(Array.from({ length: 128 }, (_
 const TIRE = tire(WHEEL.radius), BIG_TIRE = tire(WHEEL.bigRadius)
 /** A Tank Tread's rollers overlap (they're closer than their size), so they skip each other but touch everything else. */
 const TREAD_GROUPS = (0x0002 << 16) | 0xfffd
+/** Strain is measured every this many steps (10 a second), from half a second in (after the build settles on the floor). */
+const STRAIN_EVERY = 12, STRAIN_FROM = 60
 
 /** A mesh that follows a body. offset is the mesh's spot in the body's frame; home is where it was built, turned homeTurn. */
 interface Link { mesh: THREE.Object3D; body: RAPIER.RigidBody; offset: THREE.Vector3; home: THREE.Vector3; homeTurn: THREE.Quaternion }
@@ -55,6 +58,11 @@ export class Simulation {
   private loose = new Set<number>()
   private claws: { part: Part; body: RAPIER.RigidBody; angle: number; goal: number | null; jaws: THREE.Object3D[]; gap: number; grip: RAPIER.ImpulseJoint | null; held: RAPIER.RigidBody | null }[] = []
   private leftover = 0 // seconds not yet simulated
+  /** Each rigid body of two or more parts, with its cuts (see strength.ts) and how strained each is now (smoothed). */
+  private frames: { body: RAPIER.RigidBody; parts: { id: number; center: THREE.Vector3; kg: number }[]; colliders: RAPIER.Collider[]; joints: Joint[]; share: number[] }[] = []
+  /** Which part each build collider is, and where its middle is in its body (as built). */
+  private owner = new Map<number, { part: number; offset: THREE.Vector3 }>()
+  private steps = 0
 
   constructor(assembly: Assembly, meshes: Map<number, THREE.Object3D>) {
     this.world.timestep = PHYSICS.timestep
@@ -92,6 +100,7 @@ export class Simulation {
           if (isBattery(p.type) || p.type === 'weight' || p.type === 'standoff') collider.setMass(partMass(p.type, p)); else collider.setDensity(PHYSICS.partDensity)
           if (p.type === 'conveyor') collider.setFriction(PHYSICS.beltSlide).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
           const made = this.world.createCollider(collider, body)
+          this.owner.set(made.handle, { part: p.id, offset: at.clone() })
           if (p.type === 'conveyor') {
             const model = meshes.get(p.id)?.children[0]
             this.belts.push({ part: p, body, collider: made, drive: assembly.driveOf(p.id), speed: 0, run: 0, cleats: (model?.userData.belt as THREE.Object3D) ?? null, spacing: (model?.userData.spacing as number) ?? 1 })
@@ -110,6 +119,19 @@ export class Simulation {
         const mesh = meshes.get(p.id)!
         this.links.push({ mesh, body, offset: c, home: c, homeTurn: mesh.quaternion.clone() })
         bodyOf.set(p.id, body)
+      }
+      if (group.length > 1) {
+        const ids = new Set(group.map((p) => p.id))
+        const centers = new Map(group.map((p) => [p.id, partCenter(p)]))
+        const mates = assembly.mates.filter((m) => m.kind === 'fixed' && ids.has(m.a) && ids.has(m.b)).map((m) => {
+          const a = group.find((p) => p.id === m.a)!, b = group.find((p) => p.id === m.b)!
+          return { a: m.a, b: m.b, pins: pinsOf(a, b).map((pin) => new THREE.Vector3(pin.x, pin.y, pin.z).multiplyScalar(U)) }
+        })
+        const joints = jointsOf(centers, mates)
+        const colliders: RAPIER.Collider[] = []
+        for (let i = 0; i < body.numColliders(); i++) colliders.push(body.collider(i))
+        const kg = (id: number) => colliders.filter((c) => this.owner.get(c.handle)?.part === id).reduce((s, c) => s + c.mass(), 0)
+        if (joints.length) this.frames.push({ body, parts: group.map((p) => ({ id: p.id, center: centers.get(p.id)!, kg: kg(p.id) })), colliders, joints, share: joints.map(() => 0) })
       }
     }
 
@@ -443,6 +465,7 @@ export class Simulation {
       this.stepClaws(PHYSICS.timestep)
       this.world.step()
       this.measureServos()
+      if (++this.steps % STRAIN_EVERY === 0 && this.steps > STRAIN_FROM) this.measureStrain()
       this.leftover -= PHYSICS.timestep
     }
     const turn = new THREE.Quaternion()
@@ -459,6 +482,50 @@ export class Simulation {
       t.run -= ((w.x - c.x) * a.x + (w.y - c.y) * a.y + (w.z - c.z) * a.z) * WHEEL.radius * Math.min(dt, 0.1) // so the links on the ground stay still
       runTread(t.mesh, t.run)
     }
+  }
+
+  /**
+   * How strained each joint of the build is (see strength.ts): every part's weight, and every push on it from anything
+   * else (the floor, a support, a load, a robot), in its body's own frame. Smoothed, so a bump doesn't flash it red.
+   * shortcut: friction pushes are left out (only pushes straight into a surface count); fine for loads resting on top.
+   */
+  private measureStrain(): void {
+    const turn = new THREE.Quaternion(), back = new THREE.Quaternion()
+    for (const f of this.frames) {
+      const r = f.body.rotation()
+      back.copy(turn.set(r.x, r.y, r.z, r.w)).invert()
+      const down = new THREE.Vector3(0, PHYSICS.gravity, 0).applyQuaternion(back)
+      const pushes: Push[] = f.parts.map((p) => ({ part: p.id, at: p.center, force: down.clone().multiplyScalar(p.kg) }))
+      for (const c of f.colliders) {
+        const own = this.owner.get(c.handle)
+        if (!own) continue // a caster's ball
+        this.world.contactPairsWith(c, (other) => {
+          if (other.parent()?.handle === f.body.handle) return
+          this.world.contactPair(c, other, (m, flipped) => {
+            const n = m.normal() as THREE.Vector3
+            for (let i = 0; i < m.numContacts(); i++) {
+              const push = m.contactImpulse(i) / PHYSICS.timestep
+              const point = flipped ? m.localContactPoint2(i) : m.localContactPoint1(i)
+              if (push <= 0 || !point) continue
+              // The normal points from the pair's first collider to its second: the other one pushes this one back along it.
+              const force = new THREE.Vector3(n.x, n.y, n.z).multiplyScalar(flipped ? push : -push).applyQuaternion(back)
+              pushes.push({ part: own.part, at: own.offset.clone().add(point as THREE.Vector3), force })
+            }
+          })
+        })
+      }
+      strain(f.joints, pushes, PHYSICS.pinStrength).forEach((s, i) => { f.share[i] += (s - f.share[i]) * 0.3 })
+    }
+  }
+
+  /** The joints bent past what their pins hold: the two parts, how far over (1 = at the limit), and where (in the world). */
+  overloaded(): { a: number; b: number; share: number; at: THREE.Vector3 }[] {
+    const turn = new THREE.Quaternion()
+    return this.frames.flatMap((f) => f.joints.flatMap((j, i) => {
+      if (f.share[i] < 1) return []
+      const r = f.body.rotation(), t = f.body.translation()
+      return [{ a: j.a, b: j.b, share: f.share[i], at: j.at.clone().applyQuaternion(turn.set(r.x, r.y, r.z, r.w)).add(new THREE.Vector3(t.x, t.y, t.z)) }]
+    }))
   }
 
   /**

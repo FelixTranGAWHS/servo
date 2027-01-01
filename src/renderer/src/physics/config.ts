@@ -8,6 +8,7 @@ export const PHYSICS = {
   solverPasses: 4,
   partDensity: 600, // kg/m³: average for hollow plastic parts (solid ABS is about 1050)
   counterweightKg: 0.5, // the Counterweight block (real cast-iron ones are 0.25–1 kg)
+  pinStrength: 0.5, // N·m of bending one stud joint holds before it's overloaded (see strength.ts)
   standoffFill: 0.2, // a Standoff weighs this share of a solid part its size: it's a thin post
   partFriction: 0.6,
   floorFriction: 0.8,

@@ -25,6 +25,8 @@ import { confirmDelete } from './ui/confirm-delete'
 import { PowerSystem, type PowerReading } from './electricity/power'
 import { createPowerMeter } from './ui/power-meter'
 import { createBurnouts } from './ui/burnout'
+import { createStrainMarks } from './ui/strain-marks'
+import { createMeasure } from './ui/measure-tool'
 import { createMission } from './ui/mission-panel'
 import { createLineMission } from './ui/line-mission'
 import { MotionSensors, readColors, readDistances, readLights, readLines, readLimits, type ColorReading, type DistanceReading, type LightReading, type LineReading, type MotionReading } from './physics/sensors'
@@ -82,6 +84,8 @@ const labels = createMotorLabels(assembly, meshes) // name tags over the motors,
 const history = new History(assembly) // for Ctrl+Z
 const meter = createPowerMeter(assembly) // ⚡ Power: the budget while building, live readings while playing
 const burnouts = createBurnouts(assembly, meshes) // pins burnt by motors wired without a Motor Driver
+const strainMarks = createStrainMarks(view.scene) // joints bent past what their studs hold, while playing
+const measure = createMeasure(view.scene, view.camera, view.renderer.domElement, meshes, () => tool.tool) // 📏 distance between two points
 
 const connectors = createConnectors(view.scene, assembly) // pins where parts join: on the ghost, or under the mouse
 const status = document.getElementById('status')!
@@ -117,12 +121,13 @@ function pickTool(next: Tool, clicked = true): void {
   tool.setTool(next)
   document.querySelectorAll<HTMLElement>('[data-part]').forEach((el) => el.classList.toggle('active', el.dataset.part === next))
   course.toolChanged()
+  measure.toolChanged()
   // Rotate, Stand up, Under and On edge only matter with a part in hand.
-  placeBar.hidden = (['select', 'delete', 'tape', 'erase', ...PROP_KINDS] as string[]).includes(next)
+  placeBar.hidden = (['select', 'measure', 'delete', 'tape', 'erase', ...PROP_KINDS] as string[]).includes(next)
 }
 const placeBar = document.getElementById('place-bar')!
 buildLibrary(document.getElementById('library')!, pickTool)
-for (const t of ['delete', 'select', 'tape', 'erase', ...PROP_KINDS] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
+for (const t of ['delete', 'select', 'measure', 'tape', 'erase', ...PROP_KINDS] as const) document.querySelector(`[data-part=${t}]`)!.addEventListener('click', () => pickTool(t))
 pickTool('select', false)
 tool.onSelect = menu.showProperties
 tool.onAimed = connectors.show
@@ -491,6 +496,7 @@ view.renderer.setAnimationLoop(() => {
   for (const m of courseMissions) m.update(sim, dt)
   mission.update(sim ? { fastest: sim.fastest(), usedMah: reading?.usedMah ?? 0, unlimited: meter.unlimited() } : null, dt)
   burnouts.update(dt)
+  strainMarks.update(sim?.overloaded() ?? [], dt)
   lightPanel.update(dt, story?.light() ?? null, story?.bodies() ?? [])
   lightPanel.updateClimate(story?.climate() ?? null)
   sinceSensed += dt

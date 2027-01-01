@@ -9,7 +9,7 @@ import { PROP_KINDS, type PropKind } from '../missions/course'
 
 /** Picking a gear from the parts menu: gear8, gear24 or gear40 (by its number of teeth); a pulley the same way; or the Worm Gear. */
 export type GearTool = `gear${Teeth}` | `pulley${Teeth}` | 'worm' | 'cam' | 'crank'
-export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | Roller | GearTool | 'delete' | 'select' | 'paste' | 'tape' | 'erase' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
+export type Tool = PartType | 'wheel' | 'wheelBig' | 'tread' | Roller | GearTool | 'delete' | 'select' | 'measure' | 'paste' | 'tape' | 'erase' | PropKind // tape: floor-tape.ts lays it; props: course.ts places them
 /** The teeth of the gear a tool places, or undefined if it isn't a gear. */
 export const teethOf = (tool: Tool): Teeth | undefined => (tool === 'worm' ? 8 : tool === 'cam' || tool === 'crank' ? 24 : /^(gear|pulley)\d+$/.test(tool) ? (Number(tool.replace(/\D/g, '')) as Teeth) : undefined)
 /** What a gear-slot tool places, if not a gear: a Pulley or the Worm Gear. */
@@ -105,7 +105,7 @@ export class BuildTool {
 
   setTool(tool: Tool): void { this.tool = tool; hideHoverLabel(); this.rebuildGhost() }
   /** Whether this tool works on the floor, not on parts: tape, or a course prop. */
-  floorTool(): boolean { return this.tool === 'tape' || this.tool === 'erase' || (PROP_KINDS as readonly string[]).includes(this.tool) }
+  floorTool(): boolean { return this.tool === 'measure' || this.tool === 'tape' || this.tool === 'erase' || (PROP_KINDS as readonly string[]).includes(this.tool) }
   rotate(): void { this.turns = (this.turns + 1) % 4; this.rebuildGhost() }
   tip(): void { this.tipped = !this.tipped; this.rebuildGhost() }
   lieOnEdge(): void { this.edge = !this.edge; this.rebuildGhost() }
@@ -269,7 +269,7 @@ export class BuildTool {
       if (this.deleteTarget !== null) this.glow.show(this.meshes.get(this.deleteTarget)!, GLOW.danger)
       return
     }
-    if (this.floorTool()) return // floor-tape.ts and course.ts do these
+    if (this.floorTool()) return // floor-tape.ts, course.ts and measure-tool.ts do these
 
     this.cast(e)    // Not recursive: hits only part blocks and the floor, never studs, shafts or wheels.
     const hit = this.raycaster.intersectObjects([...this.visibleMeshes(), this.floor], false)[0]

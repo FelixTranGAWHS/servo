@@ -119,6 +119,48 @@
     "h": 4,
     "d": 5,
     "gpio": 8
+   },
+   {
+    "id": 12,
+    "type": "standoff",
+    "x": 0,
+    "y": 2,
+    "z": 30,
+    "w": 5,
+    "h": 6,
+    "d": 5
+   },
+   {
+    "id": 13,
+    "type": "standoff",
+    "x": 0,
+    "y": 2,
+    "z": 35,
+    "w": 5,
+    "h": 6,
+    "d": 5
+   },
+   {
+    "id": 14,
+    "type": "oled",
+    "x": 0,
+    "y": 8,
+    "z": 30,
+    "w": 5,
+    "h": 2,
+    "d": 10,
+    "rot": 1
+   },
+   {
+    "id": 15,
+    "type": "buzzer",
+    "x": 25,
+    "y": 2,
+    "z": 35,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 9
    }
   ],
   "mates": [
@@ -181,10 +223,50 @@
     "kind": "fixed",
     "a": 11,
     "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 12
+   },
+   {
+    "kind": "fixed",
+    "a": 14,
+    "b": 12
+   },
+   {
+    "kind": "fixed",
+    "a": 14,
+    "b": 13
+   },
+   {
+    "kind": "fixed",
+    "a": 15,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 15,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 15,
+    "b": 10
    }
   ],
   "wheels": [],
-  "nextId": 12,
+  "nextId": 16,
   "raised": 0
  },
  "code": {
@@ -195,14 +277,14 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "T:F**t8{y]@3:l[lPo2n",
-      "x": 30,
-      "y": 30,
+      "id": "?qHprj[$GdwQyk|eJ`KW",
+      "x": 24,
+      "y": 24,
       "inputs": {
        "DO": {
         "block": {
          "type": "servo_led",
-         "id": "_ro0cFGc=x9dUa:3~ih[",
+         "id": "?ucXsL!GnxTnOBye1M~V",
          "fields": {
           "LED": "9",
           "STATE": "on"
@@ -210,7 +292,7 @@
          "next": {
           "block": {
            "type": "servo_led",
-           "id": "5:@7Z+}T?P^(M]c]g0dM",
+           "id": "#Y/m8==FiNK[BH-RFUS!",
            "fields": {
             "LED": "10",
             "STATE": "off"
@@ -218,15 +300,15 @@
            "next": {
             "block": {
              "type": "servo_servo_angle",
-             "id": "hBJ+T0mKOg|!!rL/3ul]",
+             "id": "SMD@4w-tz5Rtpy)H,Vn~",
              "fields": {
               "SERVO": "4"
              },
              "inputs": {
               "ANGLE": {
-               "shadow": {
+               "block": {
                 "type": "math_number",
-                "id": "RCSl!ZTBu?9@O4DDJ]VM",
+                "id": "~E=GUt8,L!By~C?}u;}t",
                 "fields": {
                  "NUM": 90
                 }
@@ -236,15 +318,15 @@
              "next": {
               "block": {
                "type": "servo_servo_angle",
-               "id": "*LX+0u8HXO!1~ThtrI{S",
+               "id": ":eD7FZ=Fo7M~hb@~rH~/",
                "fields": {
                 "SERVO": "7"
                },
                "inputs": {
                 "ANGLE": {
-                 "shadow": {
+                 "block": {
                   "type": "math_number",
-                  "id": "6QU4i#g).r92qjV}mN$K",
+                  "id": ".u6iyyBC{UkULdY[/+#*",
                   "fields": {
                    "NUM": 90
                   }
@@ -253,45 +335,59 @@
                },
                "next": {
                 "block": {
-                 "type": "servo_forever",
-                 "id": "L9kA76UuXz*bEi_F82*B",
+                 "type": "servo_screen",
+                 "id": "U+b2++b,QEf_b.kIRMag",
                  "inputs": {
-                  "DO": {
+                  "TEXT": {
                    "block": {
-                    "type": "servo_button_wait",
-                    "id": "d790_}aO*nTmh^,q0gc%",
+                    "type": "text",
+                    "id": ")E)564pgD*A_Z[S+#MLy",
                     "fields": {
-                     "BUTTON": "11",
-                     "WHEN": "press"
-                    },
-                    "next": {
+                     "TEXT": "PRESS"
+                    }
+                   }
+                  }
+                 },
+                 "next": {
+                  "block": {
+                   "type": "servo_forever",
+                   "id": "yBxKbc4y85Z%yXf{M3rF",
+                   "inputs": {
+                    "DO": {
                      "block": {
-                      "type": "servo_led",
-                      "id": "jmKixt=GWe;Q6:YksKgd",
+                      "type": "servo_button_wait",
+                      "id": "Vz4t![+P)i7kIA],F+=J",
                       "fields": {
-                       "LED": "9",
-                       "STATE": "off"
+                       "BUTTON": "11",
+                       "WHEN": "press"
                       },
                       "next": {
                        "block": {
-                        "type": "servo_led",
-                        "id": "E`F}ms#+FO,:m$]N:~~!",
-                        "fields": {
-                         "LED": "10",
-                         "STATE": "on"
+                        "type": "servo_screen",
+                        "id": "43hX69yL-EEZe:u-f(F;",
+                        "inputs": {
+                         "TEXT": {
+                          "block": {
+                           "type": "text",
+                           "id": "BM%TzqSF!Rfgm;CMK,`i",
+                           "fields": {
+                            "TEXT": "TICKET"
+                           }
+                          }
+                         }
                         },
                         "next": {
                          "block": {
                           "type": "servo_servo_angle",
-                          "id": "`r[hS[:[0F@N-YM+)[gU",
+                          "id": "T8B6yUav8G7F:lPN`RAT",
                           "fields": {
-                           "SERVO": "4"
+                           "SERVO": "7"
                           },
                           "inputs": {
                            "ANGLE": {
-                            "shadow": {
+                            "block": {
                              "type": "math_number",
-                             "id": "j}V$%GKf@!-(EU!iCl*C",
+                             "id": ";zatkiT{mq5{2/eF`z+|",
                              "fields": {
                               "NUM": 0
                              }
@@ -300,80 +396,163 @@
                           },
                           "next": {
                            "block": {
-                            "type": "servo_servo_angle",
-                            "id": "!M%wkVM0.D|A6^}c:%$D",
+                            "type": "servo_buzzer",
+                            "id": "/3Qq~xcWH_AeY/ZhfZq8",
                             "fields": {
-                             "SERVO": "7"
-                            },
-                            "inputs": {
-                             "ANGLE": {
-                              "shadow": {
-                               "type": "math_number",
-                               "id": "gFX1T^Y#;yM9BVT~::[{",
-                               "fields": {
-                                "NUM": 0
-                               }
-                              }
-                             }
+                             "BUZZER": "15",
+                             "STATE": "on"
                             },
                             "next": {
                              "block": {
                               "type": "servo_wait",
-                              "id": ")RP.16z0(!v|U#ctA@Eh",
+                              "id": ":d,WEnq9p~SHpAjOQF~|",
                               "fields": {
-                               "SECONDS": 3
+                               "SECONDS": 0.2
                               },
                               "next": {
                                "block": {
-                                "type": "servo_servo_angle",
-                                "id": "3W}?b%@18E2B0F[?8Ui.",
+                                "type": "servo_buzzer",
+                                "id": "VG+!^YlC};PK_rCQqZ]3",
                                 "fields": {
-                                 "SERVO": "4"
-                                },
-                                "inputs": {
-                                 "ANGLE": {
-                                  "shadow": {
-                                   "type": "math_number",
-                                   "id": "hpp5Iuq9yXC[qACF+(ha",
-                                   "fields": {
-                                    "NUM": 90
-                                   }
-                                  }
-                                 }
+                                 "BUZZER": "15",
+                                 "STATE": "off"
                                 },
                                 "next": {
                                  "block": {
-                                  "type": "servo_servo_angle",
-                                  "id": "!$FQ32UC/GCy-mYJ:iO%",
+                                  "type": "servo_led",
+                                  "id": "ppy^~HUWPC]GYgCdk2+X",
                                   "fields": {
-                                   "SERVO": "7"
-                                  },
-                                  "inputs": {
-                                   "ANGLE": {
-                                    "shadow": {
-                                     "type": "math_number",
-                                     "id": "[-;}LnkK]~YvvvEIU,?(",
-                                     "fields": {
-                                      "NUM": 90
-                                     }
-                                    }
-                                   }
+                                   "LED": "9",
+                                   "STATE": "off"
                                   },
                                   "next": {
                                    "block": {
                                     "type": "servo_led",
-                                    "id": "lXt4VzWnD|()@6+W/,HX",
+                                    "id": "%_Q=rfKIrhJ%jc.mD@Sg",
                                     "fields": {
                                      "LED": "10",
-                                     "STATE": "off"
+                                     "STATE": "on"
                                     },
                                     "next": {
                                      "block": {
-                                      "type": "servo_led",
-                                      "id": "/Hk3|OerS3k61@7Ik2|m",
+                                      "type": "servo_servo_angle",
+                                      "id": "5QH_x}mNEDuV50lmnaI]",
                                       "fields": {
-                                       "LED": "9",
-                                       "STATE": "on"
+                                       "SERVO": "4"
+                                      },
+                                      "inputs": {
+                                       "ANGLE": {
+                                        "block": {
+                                         "type": "math_number",
+                                         "id": "H4t|^g]M4B.o8O^2QG~4",
+                                         "fields": {
+                                          "NUM": 0
+                                         }
+                                        }
+                                       }
+                                      },
+                                      "next": {
+                                       "block": {
+                                        "type": "servo_screen",
+                                        "id": "j{r.wR|]~n1Ega#xzJbb",
+                                        "inputs": {
+                                         "TEXT": {
+                                          "block": {
+                                           "type": "text",
+                                           "id": "iO:;By8gos0jO^trwubH",
+                                           "fields": {
+                                            "TEXT": "WELCOME"
+                                           }
+                                          }
+                                         }
+                                        },
+                                        "next": {
+                                         "block": {
+                                          "type": "servo_wait",
+                                          "id": "wl,g4U?n%oS2;jIImH7+",
+                                          "fields": {
+                                           "SECONDS": 3
+                                          },
+                                          "next": {
+                                           "block": {
+                                            "type": "servo_servo_angle",
+                                            "id": "y7U39^o4Q;7sJxeR2At3",
+                                            "fields": {
+                                             "SERVO": "4"
+                                            },
+                                            "inputs": {
+                                             "ANGLE": {
+                                              "block": {
+                                               "type": "math_number",
+                                               "id": "PvUU.XOG=X=C/XYp0^2:",
+                                               "fields": {
+                                                "NUM": 90
+                                               }
+                                              }
+                                             }
+                                            },
+                                            "next": {
+                                             "block": {
+                                              "type": "servo_servo_angle",
+                                              "id": "Q2)Ni%LgrgE{ShcaaPSX",
+                                              "fields": {
+                                               "SERVO": "7"
+                                              },
+                                              "inputs": {
+                                               "ANGLE": {
+                                                "block": {
+                                                 "type": "math_number",
+                                                 "id": "J`.H)H6^8--o#+7TD:`E",
+                                                 "fields": {
+                                                  "NUM": 90
+                                                 }
+                                                }
+                                               }
+                                              },
+                                              "next": {
+                                               "block": {
+                                                "type": "servo_led",
+                                                "id": "(K`N`P*A99V@@u$%:I5e",
+                                                "fields": {
+                                                 "LED": "10",
+                                                 "STATE": "off"
+                                                },
+                                                "next": {
+                                                 "block": {
+                                                  "type": "servo_led",
+                                                  "id": "LiiqerO|P[z9x4Ov^^lB",
+                                                  "fields": {
+                                                   "LED": "9",
+                                                   "STATE": "on"
+                                                  },
+                                                  "next": {
+                                                   "block": {
+                                                    "type": "servo_screen",
+                                                    "id": "7#Gu.bf)J3@=Tgib)C}4",
+                                                    "inputs": {
+                                                     "TEXT": {
+                                                      "block": {
+                                                       "type": "text",
+                                                       "id": "U$DJEXBgUK*L*p~UiYoO",
+                                                       "fields": {
+                                                        "TEXT": "PRESS"
+                                                       }
+                                                      }
+                                                     }
+                                                    }
+                                                   }
+                                                  }
+                                                 }
+                                                }
+                                               }
+                                              }
+                                             }
+                                            }
+                                           }
+                                          }
+                                         }
+                                        }
+                                       }
                                       }
                                      }
                                     }
@@ -414,5 +593,5 @@
   "javascript": "",
   "python": "# Parking gate: press the button and the barrier lifts, the sign turns, and the light goes green.\n# After 3 seconds it all goes back. Try changing the angles, or the wait.\nfrom gpiozero import AngularServo, LED, Button\nfrom time import sleep\n\nbarrier = AngularServo(4, min_angle=0, max_angle=180)  # 90 = down (across the road), 0 = straight up\nsign = AngularServo(14, min_angle=0, max_angle=180)     # 90 = facing the cars, 0 = turned away\nred = LED(15)\ngreen = LED(7)\nbutton = Button(8)\n\nred.on()\nbarrier.angle = 90\nsign.angle = 90\n\nwhile True:\n    button.wait_for_press()\n    red.off()\n    green.on()\n    barrier.angle = 0\n    sign.angle = 0\n    sleep(3)\n    barrier.angle = 90\n    sign.angle = 90\n    green.off()\n    red.on()\n"
  },
- "unlimitedPower": false
+ "unlimitedPower": true
 }

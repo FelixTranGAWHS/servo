@@ -140,6 +140,39 @@
     "w": 10,
     "h": 6,
     "d": 10
+   },
+   {
+    "id": 24,
+    "type": "oled",
+    "x": 20,
+    "y": 2,
+    "z": 15,
+    "w": 5,
+    "h": 2,
+    "d": 10,
+    "rot": 1
+   },
+   {
+    "id": 25,
+    "type": "ledGreen",
+    "x": 20,
+    "y": 2,
+    "z": 30,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 4
+   },
+   {
+    "id": 26,
+    "type": "led",
+    "x": 20,
+    "y": 2,
+    "z": 35,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 14
    }
   ],
   "mates": [
@@ -272,6 +305,51 @@
     "kind": "fixed",
     "a": 23,
     "b": 22
+   },
+   {
+    "kind": "fixed",
+    "a": 24,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 24,
+    "b": 6
+   },
+   {
+    "kind": "fixed",
+    "a": 24,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 24,
+    "b": 9
+   },
+   {
+    "kind": "fixed",
+    "a": 25,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 25,
+    "b": 10
+   },
+   {
+    "kind": "fixed",
+    "a": 26,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 26,
+    "b": 10
+   },
+   {
+    "kind": "fixed",
+    "a": 26,
+    "b": 25
    }
   ],
   "wheels": [
@@ -342,7 +420,7 @@
     "big": true
    }
   ],
-  "nextId": 24,
+  "nextId": 27,
   "raised": 0
  },
  "code": {
@@ -353,32 +431,96 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "-R(X*}RZ(4G.7EQ[hPWK",
-      "x": 40,
-      "y": 40,
+      "id": "f6Ji,37h{W^Obhgpjeq)",
+      "x": 24,
+      "y": 24,
       "inputs": {
        "DO": {
         "block": {
-         "type": "servo_motor_run",
-         "id": "rpXYjq[I:*q*@BM#I[},",
-         "fields": {
-          "MOTOR": "all",
-          "DIR": "forward",
-          "SPEED": 40
+         "type": "servo_screen",
+         "id": "w:X%Sqa?Xyf(f-HWod`k",
+         "inputs": {
+          "TEXT": {
+           "block": {
+            "type": "text",
+            "id": ".^/%CK1[/ow$6DM6DV/V",
+            "fields": {
+             "TEXT": "GEARS 3x"
+            }
+           }
+          }
          },
          "next": {
           "block": {
-           "type": "servo_wait",
-           "id": "4g8zE^.m)4MJ/oF9a4Zm",
+           "type": "servo_led",
+           "id": "cn~?v8jwjwlz`$GC7Lag",
            "fields": {
-            "SECONDS": 4
+            "LED": "25",
+            "STATE": "on"
            },
            "next": {
             "block": {
-             "type": "servo_motor_stop",
-             "id": "i$y.mVBKu}8m]*9_/b:P",
+             "type": "servo_motor_run",
+             "id": "BY/9CJoS^XxlOGvT#i-o",
              "fields": {
-              "MOTOR": "all"
+              "MOTOR": "all",
+              "DIR": "forward",
+              "SPEED": 40
+             },
+             "next": {
+              "block": {
+               "type": "servo_wait",
+               "id": "Qds?0p+r`_eJ9;3*q(Mm",
+               "fields": {
+                "SECONDS": 4
+               },
+               "next": {
+                "block": {
+                 "type": "servo_motor_stop",
+                 "id": "S.Py]!?Lv;;D0%4KS_`-",
+                 "fields": {
+                  "MOTOR": "all"
+                 },
+                 "next": {
+                  "block": {
+                   "type": "servo_led",
+                   "id": ".iE$0oIC!A,+:;|_#d?H",
+                   "fields": {
+                    "LED": "25",
+                    "STATE": "off"
+                   },
+                   "next": {
+                    "block": {
+                     "type": "servo_led",
+                     "id": "VP/TkvGWhtYizt;#TsTR",
+                     "fields": {
+                      "LED": "26",
+                      "STATE": "on"
+                     },
+                     "next": {
+                      "block": {
+                       "type": "servo_screen",
+                       "id": "vplK}W^xBro/0#V4ZzYF",
+                       "inputs": {
+                        "TEXT": {
+                         "block": {
+                          "type": "text",
+                          "id": "2?p2Ef7p_kO!~v4=x3lh",
+                          "fields": {
+                           "TEXT": "DONE"
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
              }
             }
            }

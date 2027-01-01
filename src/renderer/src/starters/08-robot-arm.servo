@@ -42,6 +42,103 @@
     "h": 4,
     "d": 5,
     "gpio": 4
+   },
+   {
+    "id": 5,
+    "type": "plate2x4",
+    "x": 15,
+    "y": 6,
+    "z": 20,
+    "w": 20,
+    "h": 2,
+    "d": 10,
+    "rot": 1
+   },
+   {
+    "id": 6,
+    "type": "servo",
+    "x": 20,
+    "y": 8,
+    "z": 25,
+    "w": 4,
+    "h": 5,
+    "d": 5,
+    "up": "x+",
+    "gpio": 14
+   },
+   {
+    "id": 7,
+    "type": "plate2x4",
+    "x": 24,
+    "y": 9,
+    "z": 25,
+    "w": 2,
+    "h": 10,
+    "d": 20,
+    "up": "x+"
+   },
+   {
+    "id": 8,
+    "type": "claw",
+    "x": 20,
+    "y": 12,
+    "z": 45,
+    "w": 10,
+    "h": 4,
+    "d": 5,
+    "gpio": 15
+   },
+   {
+    "id": 9,
+    "type": "standoff",
+    "x": 0,
+    "y": 2,
+    "z": 15,
+    "w": 5,
+    "h": 6,
+    "d": 5
+   },
+   {
+    "id": 10,
+    "type": "standoff",
+    "x": 5,
+    "y": 2,
+    "z": 15,
+    "w": 5,
+    "h": 6,
+    "d": 5
+   },
+   {
+    "id": 11,
+    "type": "oled",
+    "x": 0,
+    "y": 8,
+    "z": 15,
+    "w": 10,
+    "h": 2,
+    "d": 5
+   },
+   {
+    "id": 12,
+    "type": "ledGreen",
+    "x": 0,
+    "y": 2,
+    "z": 25,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 7
+   },
+   {
+    "id": 13,
+    "type": "led",
+    "x": 5,
+    "y": 2,
+    "z": 25,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 8
    }
   ],
   "mates": [
@@ -64,10 +161,70 @@
     "kind": "fixed",
     "a": 4,
     "b": 1
+   },
+   {
+    "kind": "revolute",
+    "a": 5,
+    "b": 4
+   },
+   {
+    "kind": "fixed",
+    "a": 6,
+    "b": 5
+   },
+   {
+    "kind": "revolute",
+    "a": 7,
+    "b": 6
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 9
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 9
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 10
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 12
    }
   ],
   "wheels": [],
-  "nextId": 5,
+  "nextId": 14,
   "raised": 0
  },
  "code": {
@@ -78,9 +235,315 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "h%aYZ~=go8*vH1qJ94F+",
+      "id": "#.S(+-(://vRejMfa8[E",
       "x": 24,
-      "y": 24
+      "y": 24,
+      "inputs": {
+       "DO": {
+        "block": {
+         "type": "servo_screen",
+         "id": "h@-=_bzhz,no@CkJ/bb_",
+         "inputs": {
+          "TEXT": {
+           "block": {
+            "type": "text",
+            "id": "_ydiQjIR=e0mWq(yteMb",
+            "fields": {
+             "TEXT": "PICK"
+            }
+           }
+          }
+         },
+         "next": {
+          "block": {
+           "type": "servo_led",
+           "id": "Khh),q/i2]@,V@mDW*[R",
+           "fields": {
+            "LED": "12",
+            "STATE": "on"
+           },
+           "next": {
+            "block": {
+             "type": "servo_servo_angle",
+             "id": "{D!+Uue]E:u-Dz;z4Qim",
+             "fields": {
+              "SERVO": "4"
+             },
+             "inputs": {
+              "ANGLE": {
+               "block": {
+                "type": "math_number",
+                "id": "9bZ@EI{k[%Nj]+mXiJ06",
+                "fields": {
+                 "NUM": 90
+                }
+               }
+              }
+             },
+             "next": {
+              "block": {
+               "type": "servo_servo_angle",
+               "id": "ijtSBl~x]%@IgNlnG(Tw",
+               "fields": {
+                "SERVO": "6"
+               },
+               "inputs": {
+                "ANGLE": {
+                 "block": {
+                  "type": "math_number",
+                  "id": "r+^{n:IdjZUusmYUxIrL",
+                  "fields": {
+                   "NUM": 90
+                  }
+                 }
+                }
+               },
+               "next": {
+                "block": {
+                 "type": "servo_wait",
+                 "id": "~#!@D|qnXLUpuLiwtUJ*",
+                 "fields": {
+                  "SECONDS": 0.5
+                 },
+                 "next": {
+                  "block": {
+                   "type": "servo_servo_angle",
+                   "id": "znp4RDwBK5Hal|K_;YAT",
+                   "fields": {
+                    "SERVO": "6"
+                   },
+                   "inputs": {
+                    "ANGLE": {
+                     "block": {
+                      "type": "math_number",
+                      "id": "/GlY.]1$,Q7|MYr!hg{d",
+                      "fields": {
+                       "NUM": 113
+                      }
+                     }
+                    }
+                   },
+                   "next": {
+                    "block": {
+                     "type": "servo_wait",
+                     "id": "dJjkiWJ7Ii`sR;+qQ/#J",
+                     "fields": {
+                      "SECONDS": 1
+                     },
+                     "next": {
+                      "block": {
+                       "type": "servo_claw",
+                       "id": "nvtX?$()y.Y1z1SIsdJ/",
+                       "fields": {
+                        "STATE": "close",
+                        "CLAW": "8"
+                       },
+                       "next": {
+                        "block": {
+                         "type": "servo_wait",
+                         "id": "wAy3~W4}iCIN,ipc3@[j",
+                         "fields": {
+                          "SECONDS": 0.5
+                         },
+                         "next": {
+                          "block": {
+                           "type": "servo_screen",
+                           "id": "|slZomN4{=$V$^#iBRG#",
+                           "inputs": {
+                            "TEXT": {
+                             "block": {
+                              "type": "text",
+                              "id": "Q[8G0IvMX7Lf{)B|QI7`",
+                              "fields": {
+                               "TEXT": "MOVE"
+                              }
+                             }
+                            }
+                           },
+                           "next": {
+                            "block": {
+                             "type": "servo_servo_angle",
+                             "id": "qp:pyqsnhYK/OFVBuI+a",
+                             "fields": {
+                              "SERVO": "6"
+                             },
+                             "inputs": {
+                              "ANGLE": {
+                               "block": {
+                                "type": "math_number",
+                                "id": "n?#N{4*5i!)y)lG+P*NP",
+                                "fields": {
+                                 "NUM": 70
+                                }
+                               }
+                              }
+                             },
+                             "next": {
+                              "block": {
+                               "type": "servo_wait",
+                               "id": "$b)xt=6kb9nouT+icDT%",
+                               "fields": {
+                                "SECONDS": 1
+                               },
+                               "next": {
+                                "block": {
+                                 "type": "servo_servo_angle",
+                                 "id": "xGMzDySgorTfVIlXK[:b",
+                                 "fields": {
+                                  "SERVO": "4"
+                                 },
+                                 "inputs": {
+                                  "ANGLE": {
+                                   "block": {
+                                    "type": "math_number",
+                                    "id": "qjw+.Qx[@BNsociXkqen",
+                                    "fields": {
+                                     "NUM": 180
+                                    }
+                                   }
+                                  }
+                                 },
+                                 "next": {
+                                  "block": {
+                                   "type": "servo_wait",
+                                   "id": "3:,S.!DU(`I.Ac8yge];",
+                                   "fields": {
+                                    "SECONDS": 1.5
+                                   },
+                                   "next": {
+                                    "block": {
+                                     "type": "servo_servo_angle",
+                                     "id": "or;TX^(xpuI#U/xFa1{s",
+                                     "fields": {
+                                      "SERVO": "6"
+                                     },
+                                     "inputs": {
+                                      "ANGLE": {
+                                       "block": {
+                                        "type": "math_number",
+                                        "id": "EkyH3L-XD-IZY//6:Q.8",
+                                        "fields": {
+                                         "NUM": 113
+                                        }
+                                       }
+                                      }
+                                     },
+                                     "next": {
+                                      "block": {
+                                       "type": "servo_wait",
+                                       "id": "6{C|e~hnH.7f*pfj-hKT",
+                                       "fields": {
+                                        "SECONDS": 1
+                                       },
+                                       "next": {
+                                        "block": {
+                                         "type": "servo_claw",
+                                         "id": "Gst7EkQC*,b]:pN4539r",
+                                         "fields": {
+                                          "STATE": "open",
+                                          "CLAW": "8"
+                                         },
+                                         "next": {
+                                          "block": {
+                                           "type": "servo_wait",
+                                           "id": "/G~SPT!H-uNV4DQIl~Ue",
+                                           "fields": {
+                                            "SECONDS": 0.5
+                                           },
+                                           "next": {
+                                            "block": {
+                                             "type": "servo_servo_angle",
+                                             "id": "APB*u4HIhM[;:1a#O~|.",
+                                             "fields": {
+                                              "SERVO": "6"
+                                             },
+                                             "inputs": {
+                                              "ANGLE": {
+                                               "block": {
+                                                "type": "math_number",
+                                                "id": "-@_}+_NWD0=m%AON:34q",
+                                                "fields": {
+                                                 "NUM": 90
+                                                }
+                                               }
+                                              }
+                                             },
+                                             "next": {
+                                              "block": {
+                                               "type": "servo_led",
+                                               "id": "z?*Qy@)RF0SKk5Ax3|hG",
+                                               "fields": {
+                                                "LED": "12",
+                                                "STATE": "off"
+                                               },
+                                               "next": {
+                                                "block": {
+                                                 "type": "servo_led",
+                                                 "id": "y:%u2{hh6vP_]iEst4?V",
+                                                 "fields": {
+                                                  "LED": "13",
+                                                  "STATE": "on"
+                                                 },
+                                                 "next": {
+                                                  "block": {
+                                                   "type": "servo_screen",
+                                                   "id": "E*Ny4$@%6r~.v2=dSR`b",
+                                                   "inputs": {
+                                                    "TEXT": {
+                                                     "block": {
+                                                      "type": "text",
+                                                      "id": "K:A!wuI)D%Au=0p-Y#OV",
+                                                      "fields": {
+                                                       "TEXT": "PLACED"
+                                                      }
+                                                     }
+                                                    }
+                                                   }
+                                                  }
+                                                 }
+                                                }
+                                               }
+                                              }
+                                             }
+                                            }
+                                           }
+                                          }
+                                         }
+                                        }
+                                       }
+                                      }
+                                     }
+                                    }
+                                   }
+                                  }
+                                 }
+                                }
+                               }
+                              }
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
      }
     ]
    }

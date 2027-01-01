@@ -110,6 +110,38 @@
     "w": 10,
     "h": 6,
     "d": 10
+   },
+   {
+    "id": 13,
+    "type": "oled",
+    "x": 15,
+    "y": 2,
+    "z": 30,
+    "w": 10,
+    "h": 2,
+    "d": 5
+   },
+   {
+    "id": 14,
+    "type": "ledGreen",
+    "x": 0,
+    "y": 2,
+    "z": 30,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 4
+   },
+   {
+    "id": 15,
+    "type": "led",
+    "x": 5,
+    "y": 2,
+    "z": 30,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 14
    }
   ],
   "mates": [
@@ -167,6 +199,36 @@
     "kind": "fixed",
     "a": 12,
     "b": 11
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 14,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 15,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 15,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 15,
+    "b": 14
    }
   ],
   "wheels": [
@@ -181,7 +243,7 @@
     "side": 1
    }
   ],
-  "nextId": 13,
+  "nextId": 16,
   "raised": 0
  },
  "code": {
@@ -192,32 +254,96 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "-R(X*}RZ(4G.7EQ[hPWK",
-      "x": 40,
-      "y": 40,
+      "id": "se9,P20GkI]r|aAp]$jb",
+      "x": 24,
+      "y": 24,
       "inputs": {
        "DO": {
         "block": {
-         "type": "servo_motor_run",
-         "id": "rpXYjq[I:*q*@BM#I[},",
-         "fields": {
-          "MOTOR": "all",
-          "DIR": "forward",
-          "SPEED": 40
+         "type": "servo_screen",
+         "id": "s}A?6RQYph.V8WwHb2G!",
+         "inputs": {
+          "TEXT": {
+           "block": {
+            "type": "text",
+            "id": "h7w8y}z_Xx{ydmC.Pv1G",
+            "fields": {
+             "TEXT": "NO GEARS"
+            }
+           }
+          }
          },
          "next": {
           "block": {
-           "type": "servo_wait",
-           "id": "4g8zE^.m)4MJ/oF9a4Zm",
+           "type": "servo_led",
+           "id": ";qg`?cB+v/qIFM1S5iYv",
            "fields": {
-            "SECONDS": 4
+            "LED": "14",
+            "STATE": "on"
            },
            "next": {
             "block": {
-             "type": "servo_motor_stop",
-             "id": "i$y.mVBKu}8m]*9_/b:P",
+             "type": "servo_motor_run",
+             "id": "lxpD[^l-N(eKiQGPj^M,",
              "fields": {
-              "MOTOR": "all"
+              "MOTOR": "all",
+              "DIR": "forward",
+              "SPEED": 40
+             },
+             "next": {
+              "block": {
+               "type": "servo_wait",
+               "id": "Zd8.d;dM1~HeGE)n?,4J",
+               "fields": {
+                "SECONDS": 4
+               },
+               "next": {
+                "block": {
+                 "type": "servo_motor_stop",
+                 "id": "2%h9?94mCX/9]n{bh=MJ",
+                 "fields": {
+                  "MOTOR": "all"
+                 },
+                 "next": {
+                  "block": {
+                   "type": "servo_led",
+                   "id": "FxY,Yywo[=z8ax#dtlPj",
+                   "fields": {
+                    "LED": "14",
+                    "STATE": "off"
+                   },
+                   "next": {
+                    "block": {
+                     "type": "servo_led",
+                     "id": "bxa)4YSEQ:!(kC~hyvll",
+                     "fields": {
+                      "LED": "15",
+                      "STATE": "on"
+                     },
+                     "next": {
+                      "block": {
+                       "type": "servo_screen",
+                       "id": ".=)YJ6D#YVz(]^)-57MA",
+                       "inputs": {
+                        "TEXT": {
+                         "block": {
+                          "type": "text",
+                          "id": "{|yk).MeSwG0*E.{C=zu",
+                          "fields": {
+                           "TEXT": "DONE"
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
              }
             }
            }

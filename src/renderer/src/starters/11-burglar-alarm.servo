@@ -4,13 +4,14 @@
   "parts": [
    {
     "id": 1,
-    "type": "plate6x8",
+    "type": "plate",
     "x": 0,
     "y": 0,
     "z": 0,
     "w": 30,
     "h": 2,
-    "d": 40
+    "d": 20,
+    "rot": 1
    },
    {
     "id": 2,
@@ -34,14 +35,100 @@
    },
    {
     "id": 4,
-    "type": "buzzer",
-    "x": 20,
+    "type": "motion",
+    "x": 0,
     "y": 2,
-    "z": 25,
+    "z": 15,
     "w": 5,
     "h": 4,
     "d": 5,
+    "rot": 3,
     "gpio": 4
+   },
+   {
+    "id": 5,
+    "type": "buzzer",
+    "x": 25,
+    "y": 2,
+    "z": 0,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 14
+   },
+   {
+    "id": 6,
+    "type": "standoff",
+    "x": 10,
+    "y": 2,
+    "z": 15,
+    "w": 5,
+    "h": 6,
+    "d": 5
+   },
+   {
+    "id": 7,
+    "type": "standoff",
+    "x": 15,
+    "y": 2,
+    "z": 15,
+    "w": 5,
+    "h": 6,
+    "d": 5
+   },
+   {
+    "id": 8,
+    "type": "oled",
+    "x": 10,
+    "y": 8,
+    "z": 15,
+    "w": 10,
+    "h": 2,
+    "d": 5
+   },
+   {
+    "id": 9,
+    "type": "led",
+    "x": 25,
+    "y": 2,
+    "z": 5,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 15
+   },
+   {
+    "id": 10,
+    "type": "ledGreen",
+    "x": 25,
+    "y": 2,
+    "z": 10,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 7
+   },
+   {
+    "id": 11,
+    "type": "brick1x2",
+    "x": 0,
+    "y": 2,
+    "z": 10,
+    "w": 10,
+    "h": 6,
+    "d": 5,
+    "rot": 1
+   },
+   {
+    "id": 12,
+    "type": "brick1x2",
+    "x": 20,
+    "y": 2,
+    "z": 15,
+    "w": 10,
+    "h": 6,
+    "d": 5,
+    "rot": 1
    }
   ],
   "mates": [
@@ -64,10 +151,100 @@
     "kind": "fixed",
     "a": 4,
     "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 5,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 5,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
+    "a": 6,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 6
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 6
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 9
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 4
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 10
    }
   ],
   "wheels": [],
-  "nextId": 5,
+  "nextId": 13,
   "raised": 0
  },
  "code": {
@@ -78,9 +255,131 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "K[B)cBDC#=([|RMS0Cn?",
+      "id": "3w9+=hxxbVC2QA;gC.so",
       "x": 24,
-      "y": 24
+      "y": 24,
+      "inputs": {
+       "DO": {
+        "block": {
+         "type": "servo_led",
+         "id": "~XCRG}L5rQMK}uRR#l:[",
+         "fields": {
+          "LED": "10",
+          "STATE": "on"
+         },
+         "next": {
+          "block": {
+           "type": "servo_screen",
+           "id": "JrWFb-]#7i^1#/@)epqf",
+           "inputs": {
+            "TEXT": {
+             "block": {
+              "type": "text",
+              "id": "B])3}UXCffCIYdk4uddu",
+              "fields": {
+               "TEXT": "ARMED"
+              }
+             }
+            }
+           },
+           "next": {
+            "block": {
+             "type": "servo_motion_wait",
+             "id": "Y_JZ!uPKuAS,D9BlUz,E",
+             "fields": {
+              "SENSOR": "4",
+              "WHEN": "motion"
+             },
+             "next": {
+              "block": {
+               "type": "servo_buzzer",
+               "id": "m?qSIKdXCmqtunDsK3(H",
+               "fields": {
+                "BUZZER": "5",
+                "STATE": "on"
+               },
+               "next": {
+                "block": {
+                 "type": "servo_led",
+                 "id": "@Fq9e{,B|)/F`9e]hsZ$",
+                 "fields": {
+                  "LED": "10",
+                  "STATE": "off"
+                 },
+                 "next": {
+                  "block": {
+                   "type": "servo_screen",
+                   "id": "HRi?[rnB~0|A=GC+Mfka",
+                   "inputs": {
+                    "TEXT": {
+                     "block": {
+                      "type": "text",
+                      "id": "~eH@8lX[U2y#]Itp1~w2",
+                      "fields": {
+                       "TEXT": "INTRUDER"
+                      }
+                     }
+                    }
+                   },
+                   "next": {
+                    "block": {
+                     "type": "servo_forever",
+                     "id": "57k$C^--hvmGz,Qu=}/2",
+                     "inputs": {
+                      "DO": {
+                       "block": {
+                        "type": "servo_led",
+                        "id": "yCYkR(#qaQ2g4llg2DTx",
+                        "fields": {
+                         "LED": "9",
+                         "STATE": "on"
+                        },
+                        "next": {
+                         "block": {
+                          "type": "servo_wait",
+                          "id": "M)TCMJFa:oO.};J2:8[(",
+                          "fields": {
+                           "SECONDS": 0.25
+                          },
+                          "next": {
+                           "block": {
+                            "type": "servo_led",
+                            "id": "lo8Rbz~5{?nAU|ag[]Ur",
+                            "fields": {
+                             "LED": "9",
+                             "STATE": "off"
+                            },
+                            "next": {
+                             "block": {
+                              "type": "servo_wait",
+                              "id": "nk.0#u$[k#,H?K-En,]?",
+                              "fields": {
+                               "SECONDS": 0.25
+                              }
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
      }
     ]
    }

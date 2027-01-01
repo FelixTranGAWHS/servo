@@ -4,13 +4,14 @@
   "parts": [
    {
     "id": 1,
-    "type": "plate6x8",
+    "type": "plate",
     "x": 0,
     "y": 0,
     "z": 0,
     "w": 30,
     "h": 2,
-    "d": 40
+    "d": 20,
+    "rot": 1
    },
    {
     "id": 2,
@@ -35,9 +36,9 @@
    {
     "id": 4,
     "type": "temp",
-    "x": 5,
+    "x": 25,
     "y": 2,
-    "z": 30,
+    "z": 0,
     "w": 5,
     "h": 4,
     "d": 5,
@@ -45,13 +46,100 @@
    },
    {
     "id": 5,
+    "type": "relay",
+    "x": 25,
+    "y": 2,
+    "z": 5,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 14
+   },
+   {
+    "id": 6,
     "type": "fan",
     "x": 25,
     "y": 2,
-    "z": 30,
+    "z": 15,
+    "w": 5,
+    "h": 6,
+    "d": 5,
+    "relay": 5
+   },
+   {
+    "id": 7,
+    "type": "standoff",
+    "x": 0,
+    "y": 2,
+    "z": 15,
     "w": 5,
     "h": 6,
     "d": 5
+   },
+   {
+    "id": 8,
+    "type": "standoff",
+    "x": 5,
+    "y": 2,
+    "z": 15,
+    "w": 5,
+    "h": 6,
+    "d": 5
+   },
+   {
+    "id": 9,
+    "type": "oled",
+    "x": 0,
+    "y": 8,
+    "z": 15,
+    "w": 10,
+    "h": 2,
+    "d": 5
+   },
+   {
+    "id": 10,
+    "type": "ledGreen",
+    "x": 0,
+    "y": 2,
+    "z": 10,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 15
+   },
+   {
+    "id": 11,
+    "type": "led",
+    "x": 5,
+    "y": 2,
+    "z": 10,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 7
+   },
+   {
+    "id": 12,
+    "type": "brick2x2",
+    "x": 10,
+    "y": 2,
+    "z": 10,
+    "w": 10,
+    "h": 6,
+    "d": 10
+   },
+   {
+    "id": 13,
+    "type": "rgb",
+    "x": 20,
+    "y": 2,
+    "z": 10,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "red": 8,
+    "green": 9,
+    "blue": 10
    }
   ],
   "mates": [
@@ -77,12 +165,132 @@
    },
    {
     "kind": "fixed",
+    "a": 4,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
     "a": 5,
     "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 5,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
+    "a": 5,
+    "b": 4
+   },
+   {
+    "kind": "fixed",
+    "a": 6,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 8
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 8
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 10
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 8
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 11
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 12
    }
   ],
   "wheels": [],
-  "nextId": 6,
+  "nextId": 14,
   "raised": 0
  },
  "code": {
@@ -93,9 +301,145 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "J,eY7A`8#k}KL0L!tC=c",
+      "id": "PxQq#-q?u#EmW!CALOq*",
       "x": 24,
-      "y": 24
+      "y": 24,
+      "inputs": {
+       "DO": {
+        "block": {
+         "type": "servo_forever",
+         "id": "^uqRwCB(I}IyIMn9Ynj:",
+         "inputs": {
+          "DO": {
+           "block": {
+            "type": "servo_screen",
+            "id": "A9)u]a|0@]*pC-1kVU~T",
+            "inputs": {
+             "TEXT": {
+              "block": {
+               "type": "servo_temperature",
+               "id": "#^wdnAx0,j{K472fK8Tc",
+               "fields": {
+                "SENSOR": "4"
+               }
+              }
+             }
+            },
+            "next": {
+             "block": {
+              "type": "controls_if",
+              "id": "e$R8T_^~#b+1uJ`*eUCU",
+              "extraState": {
+               "hasElse": true
+              },
+              "inputs": {
+               "IF0": {
+                "block": {
+                 "type": "logic_compare",
+                 "id": "t=^13mz8i`T1uRMHW!P~",
+                 "fields": {
+                  "OP": "GT"
+                 },
+                 "inputs": {
+                  "A": {
+                   "block": {
+                    "type": "servo_temperature",
+                    "id": "QL6qy]_4K4f]H$3z0Nzs",
+                    "fields": {
+                     "SENSOR": "4"
+                    }
+                   }
+                  },
+                  "B": {
+                   "block": {
+                    "type": "math_number",
+                    "id": "p6A?wHns7}(62AtFoByi",
+                    "fields": {
+                     "NUM": 26
+                    }
+                   }
+                  }
+                 }
+                }
+               },
+               "DO0": {
+                "block": {
+                 "type": "servo_relay",
+                 "id": "v[PI4RjV_C/oGg_!*K-w",
+                 "fields": {
+                  "RELAY": "5",
+                  "STATE": "on"
+                 },
+                 "next": {
+                  "block": {
+                   "type": "servo_led",
+                   "id": "!XH/@.kY{{d:H-$2;c~^",
+                   "fields": {
+                    "LED": "11",
+                    "STATE": "on"
+                   },
+                   "next": {
+                    "block": {
+                     "type": "servo_led",
+                     "id": "?=.Giw/@,qt{)w=oO`,4",
+                     "fields": {
+                      "LED": "10",
+                      "STATE": "off"
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               },
+               "ELSE": {
+                "block": {
+                 "type": "servo_relay",
+                 "id": "XsR)w@88SWcgbp]^9g7J",
+                 "fields": {
+                  "RELAY": "5",
+                  "STATE": "off"
+                 },
+                 "next": {
+                  "block": {
+                   "type": "servo_led",
+                   "id": "pQa=D%Fo}6b!63v+ku|V",
+                   "fields": {
+                    "LED": "11",
+                    "STATE": "off"
+                   },
+                   "next": {
+                    "block": {
+                     "type": "servo_led",
+                     "id": "rGuO-Lg8A`t_+RTK?/@~",
+                     "fields": {
+                      "LED": "10",
+                      "STATE": "on"
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "next": {
+               "block": {
+                "type": "servo_wait",
+                "id": "QMrL`vyZ;/Xcsd;^@|/h",
+                "fields": {
+                 "SECONDS": 0.2
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
      }
     ]
    }

@@ -4,13 +4,14 @@
   "parts": [
    {
     "id": 1,
-    "type": "plate6x8",
+    "type": "plate",
     "x": 0,
     "y": 0,
     "z": 0,
     "w": 30,
     "h": 2,
-    "d": 40
+    "d": 20,
+    "rot": 1
    },
    {
     "id": 2,
@@ -24,36 +25,122 @@
    },
    {
     "id": 3,
-    "type": "led",
-    "x": 5,
+    "type": "battery",
+    "x": 20,
     "y": 2,
-    "z": 25,
+    "z": 10,
+    "w": 10,
+    "h": 4,
+    "d": 10
+   },
+   {
+    "id": 4,
+    "type": "brick2x4",
+    "x": 0,
+    "y": 2,
+    "z": 10,
+    "w": 20,
+    "h": 6,
+    "d": 10,
+    "rot": 1
+   },
+   {
+    "id": 5,
+    "type": "brick2x4",
+    "x": 0,
+    "y": 8,
+    "z": 10,
+    "w": 20,
+    "h": 6,
+    "d": 10,
+    "rot": 1
+   },
+   {
+    "id": 6,
+    "type": "led",
+    "x": 0,
+    "y": 14,
+    "z": 15,
     "w": 5,
     "h": 4,
     "d": 5,
     "gpio": 4
    },
    {
-    "id": 4,
+    "id": 7,
     "type": "ledYellow",
-    "x": 15,
-    "y": 2,
-    "z": 25,
+    "x": 5,
+    "y": 14,
+    "z": 15,
     "w": 5,
     "h": 4,
     "d": 5,
     "gpio": 14
    },
    {
-    "id": 5,
+    "id": 8,
     "type": "ledGreen",
-    "x": 25,
-    "y": 2,
-    "z": 25,
+    "x": 10,
+    "y": 14,
+    "z": 15,
     "w": 5,
     "h": 4,
     "d": 5,
     "gpio": 15
+   },
+   {
+    "id": 9,
+    "type": "button",
+    "x": 15,
+    "y": 2,
+    "z": 5,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 7
+   },
+   {
+    "id": 10,
+    "type": "buzzer",
+    "x": 15,
+    "y": 14,
+    "z": 15,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 8
+   },
+   {
+    "id": 11,
+    "type": "oled",
+    "x": 0,
+    "y": 14,
+    "z": 10,
+    "w": 10,
+    "h": 2,
+    "d": 5
+   },
+   {
+    "id": 12,
+    "type": "ledGreen",
+    "x": 20,
+    "y": 2,
+    "z": 0,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 9
+   },
+   {
+    "id": 13,
+    "type": "led",
+    "x": 25,
+    "y": 2,
+    "z": 0,
+    "w": 5,
+    "h": 4,
+    "d": 5,
+    "gpio": 10
    }
   ],
   "mates": [
@@ -74,12 +161,102 @@
    },
    {
     "kind": "fixed",
+    "a": 4,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 4,
+    "b": 3
+   },
+   {
+    "kind": "fixed",
     "a": 5,
+    "b": 4
+   },
+   {
+    "kind": "fixed",
+    "a": 6,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 7,
+    "b": 6
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 8,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
     "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 2
+   },
+   {
+    "kind": "fixed",
+    "a": 9,
+    "b": 4
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 10,
+    "b": 8
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 5
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 6
+   },
+   {
+    "kind": "fixed",
+    "a": 11,
+    "b": 7
+   },
+   {
+    "kind": "fixed",
+    "a": 12,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 1
+   },
+   {
+    "kind": "fixed",
+    "a": 13,
+    "b": 12
    }
   ],
   "wheels": [],
-  "nextId": 6,
+  "nextId": 14,
   "raised": 0
  },
  "code": {
@@ -90,83 +267,266 @@
     "blocks": [
      {
       "type": "servo_on_start",
-      "id": "jVI..aEwUpZb_);manzm",
-      "x": 40,
-      "y": 40,
+      "id": "%VpQa#7)!y+Y~3`yM66[",
+      "x": 24,
+      "y": 24,
       "inputs": {
        "DO": {
         "block": {
-         "type": "servo_forever",
-         "id": "{4La+aZ87!($:YZE~Q_K",
-         "inputs": {
-          "DO": {
-           "block": {
-            "type": "servo_led",
-            "id": "2FZO$6YLfbqwgx4FMNjy",
-            "fields": {
-             "LED": "5",
-             "STATE": "on"
-            },
-            "next": {
+         "type": "servo_led",
+         "id": "L.M=~*V78W[uE4-aDHrE",
+         "fields": {
+          "LED": "13",
+          "STATE": "on"
+         },
+         "next": {
+          "block": {
+           "type": "servo_forever",
+           "id": "#|)QWOsllJ2QgG7AV|MX",
+           "inputs": {
+            "DO": {
              "block": {
-              "type": "servo_wait",
-              "id": "ognurYP846WwddSkm3Mu",
+              "type": "servo_led",
+              "id": "X!]/cs?($WRP,g[nwKF4",
               "fields": {
-               "SECONDS": 3
+               "LED": "8",
+               "STATE": "on"
               },
               "next": {
                "block": {
-                "type": "servo_led",
-                "id": "Y^QY5W)G;u)Uh{cAOU#!",
-                "fields": {
-                 "LED": "5",
-                 "STATE": "off"
+                "type": "servo_screen",
+                "id": "8[Tl4/G;|N;(UW$;L:0H",
+                "inputs": {
+                 "TEXT": {
+                  "block": {
+                   "type": "text",
+                   "id": "iG.`]1`cwA+dl1d;:b72",
+                   "fields": {
+                    "TEXT": "GO"
+                   }
+                  }
+                 }
                 },
                 "next": {
                  "block": {
-                  "type": "servo_led",
-                  "id": "ns`TJ(JaPgi7_*^W6{%s",
+                  "type": "servo_button_wait",
+                  "id": ":at$U)W0DQFBO2fNnXXa",
                   "fields": {
-                   "LED": "4",
-                   "STATE": "on"
+                   "BUTTON": "9",
+                   "WHEN": "press"
                   },
                   "next": {
                    "block": {
-                    "type": "servo_wait",
-                    "id": "=I*MStB{wzu~1E*S3.,P",
-                    "fields": {
-                     "SECONDS": 1
+                    "type": "servo_screen",
+                    "id": "/6=j=jVPTt0%U:;PT[o`",
+                    "inputs": {
+                     "TEXT": {
+                      "block": {
+                       "type": "text",
+                       "id": "e}R?Cj_;mbR.I5[}r-ib",
+                       "fields": {
+                        "TEXT": "WAIT"
+                       }
+                      }
+                     }
                     },
                     "next": {
                      "block": {
-                      "type": "servo_led",
-                      "id": "(];McN#iqFk3)yCmW)~`",
+                      "type": "servo_wait",
+                      "id": "O2CZDi@MOeEwA07=_Os2",
                       "fields": {
-                       "LED": "4",
-                       "STATE": "off"
+                       "SECONDS": 2
                       },
                       "next": {
                        "block": {
                         "type": "servo_led",
-                        "id": "lyk^sL[[{v]RPdSlTyx9",
+                        "id": "1Db4l|C|u=y-8TZR?#Js",
                         "fields": {
-                         "LED": "3",
-                         "STATE": "on"
+                         "LED": "8",
+                         "STATE": "off"
                         },
                         "next": {
                          "block": {
-                          "type": "servo_wait",
-                          "id": "_8lDQ9aP;CUy`fstn_|b",
+                          "type": "servo_led",
+                          "id": "m+$#/B7E;m%z_B901Oo5",
                           "fields": {
-                           "SECONDS": 3
+                           "LED": "7",
+                           "STATE": "on"
                           },
                           "next": {
                            "block": {
-                            "type": "servo_led",
-                            "id": "aFIOYtMU~|RFF*@YHyHa",
+                            "type": "servo_wait",
+                            "id": "-[Omu12,X#zcOv+eyS[c",
                             "fields": {
-                             "LED": "3",
-                             "STATE": "off"
+                             "SECONDS": 2
+                            },
+                            "next": {
+                             "block": {
+                              "type": "servo_led",
+                              "id": "7Wi=gYF9$V^rK;.}y@[6",
+                              "fields": {
+                               "LED": "7",
+                               "STATE": "off"
+                              },
+                              "next": {
+                               "block": {
+                                "type": "servo_led",
+                                "id": "!#U#nWA0U1(Q;F~S%]@?",
+                                "fields": {
+                                 "LED": "6",
+                                 "STATE": "on"
+                                },
+                                "next": {
+                                 "block": {
+                                  "type": "servo_led",
+                                  "id": "K5YGU(N]*PntvKVn)yQR",
+                                  "fields": {
+                                   "LED": "13",
+                                   "STATE": "off"
+                                  },
+                                  "next": {
+                                   "block": {
+                                    "type": "servo_led",
+                                    "id": "A%H96d39Is8xP~EX)H_F",
+                                    "fields": {
+                                     "LED": "12",
+                                     "STATE": "on"
+                                    },
+                                    "next": {
+                                     "block": {
+                                      "type": "servo_screen",
+                                      "id": "Zb^Z;aZ*!IT):QrGJmN1",
+                                      "inputs": {
+                                       "TEXT": {
+                                        "block": {
+                                         "type": "text",
+                                         "id": "3OG1]Mum},7xBotMakoZ",
+                                         "fields": {
+                                          "TEXT": "WALK"
+                                         }
+                                        }
+                                       }
+                                      },
+                                      "next": {
+                                       "block": {
+                                        "type": "controls_repeat_ext",
+                                        "id": "xb=U%/+[hX:0n@o9hO4I",
+                                        "inputs": {
+                                         "TIMES": {
+                                          "block": {
+                                           "type": "math_number",
+                                           "id": "l8}W-,H!3^33D,gu_jv3",
+                                           "fields": {
+                                            "NUM": 5
+                                           }
+                                          }
+                                         },
+                                         "DO": {
+                                          "block": {
+                                           "type": "servo_buzzer",
+                                           "id": "n/b:8x=d`Z-21E(GZA1p",
+                                           "fields": {
+                                            "BUZZER": "10",
+                                            "STATE": "on"
+                                           },
+                                           "next": {
+                                            "block": {
+                                             "type": "servo_wait",
+                                             "id": ".RUShq;BAT]en-?R.z!j",
+                                             "fields": {
+                                              "SECONDS": 0.3
+                                             },
+                                             "next": {
+                                              "block": {
+                                               "type": "servo_buzzer",
+                                               "id": "!-y8w4cUD3/iTc5y|3CA",
+                                               "fields": {
+                                                "BUZZER": "10",
+                                                "STATE": "off"
+                                               },
+                                               "next": {
+                                                "block": {
+                                                 "type": "servo_wait",
+                                                 "id": "~nqjRvR!GhG[*0U+vxk:",
+                                                 "fields": {
+                                                  "SECONDS": 0.7
+                                                 }
+                                                }
+                                               }
+                                              }
+                                             }
+                                            }
+                                           }
+                                          }
+                                         }
+                                        },
+                                        "next": {
+                                         "block": {
+                                          "type": "servo_screen",
+                                          "id": "hwEQMVU~d}Gm|(e_u=DS",
+                                          "inputs": {
+                                           "TEXT": {
+                                            "block": {
+                                             "type": "text",
+                                             "id": "_yrwJr`W[@v@f-qz*@F[",
+                                             "fields": {
+                                              "TEXT": "HURRY"
+                                             }
+                                            }
+                                           }
+                                          },
+                                          "next": {
+                                           "block": {
+                                            "type": "servo_wait",
+                                            "id": "j=@#=G9!}exg#5ilYK6i",
+                                            "fields": {
+                                             "SECONDS": 2
+                                            },
+                                            "next": {
+                                             "block": {
+                                              "type": "servo_led",
+                                              "id": "|/DyOuwE$Vnv/psmb$M?",
+                                              "fields": {
+                                               "LED": "12",
+                                               "STATE": "off"
+                                              },
+                                              "next": {
+                                               "block": {
+                                                "type": "servo_led",
+                                                "id": "-29s3snR6H`MR,F(r`IV",
+                                                "fields": {
+                                                 "LED": "13",
+                                                 "STATE": "on"
+                                                },
+                                                "next": {
+                                                 "block": {
+                                                  "type": "servo_led",
+                                                  "id": "C4DWxcW,AtBtpb${CG,d",
+                                                  "fields": {
+                                                   "LED": "6",
+                                                   "STATE": "off"
+                                                  }
+                                                 }
+                                                }
+                                               }
+                                              }
+                                             }
+                                            }
+                                           }
+                                          }
+                                         }
+                                        }
+                                       }
+                                      }
+                                     }
+                                    }
+                                   }
+                                  }
+                                 }
+                                }
+                               }
+                              }
+                             }
                             }
                            }
                           }
@@ -194,7 +554,8 @@
     ]
    }
   },
-  "javascript": ""
+  "javascript": "",
+  "python": ""
  },
  "unlimitedPower": true
 }
